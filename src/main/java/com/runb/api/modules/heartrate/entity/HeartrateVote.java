@@ -1,0 +1,36 @@
+package com.runb.api.modules.heartrate.entity;
+
+import com.runb.api.global.entity.BaseEntity;
+import com.runb.api.modules.user.entity.User;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+
+@Entity
+@Table(name = "HEARTRATE_VOTE")
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@EntityListeners(AuditingEntityListener.class)
+public class HeartrateVote extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "heartrate_vote_id", columnDefinition = "INT UNSIGNED")
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "voter_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    private User voter;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    private User target;
+
+    @Column(name = "vote_type")
+    private Boolean voteType;
+}

@@ -1,4 +1,4 @@
-package com.runb.api.global;
+package com.runb.api.global.entity;
 
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.MappedSuperclass;
