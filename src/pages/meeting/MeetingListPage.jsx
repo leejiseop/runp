@@ -1,16 +1,20 @@
 import { useState } from 'react'
-import { EmptyState, Notice, PageTitle, SelectSheet, Tabs } from '@/components/common'
+import { Checkbox, EmptyState, Notice, PageTitle, SelectSheet, Tabs } from '@/components/common'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
 import { ALL_REGIONS, REGION_OPTIONS } from '@/constants/regions'
 import { getCourse } from '@/mocks/courses'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { getDistanceKm } from '@/utils/geo'
+import { isRecruiting } from '@/utils/meeting'
 import styles from './MeetingListPage.module.css'
 
 const SORT_OPTIONS = [
   { value: 'DISTANCE', label: '거리 가까운순' },
-  { value: 'DATE', label: '날짜순' },
+  { value: 'UPCOMING', label: '출발 예정순' },
 ]
+
+/** 출발 일시 문자열 "2026-10-24 06:30" — 문자열 비교만으로 시간 순서가 맞아요 */
+const getStartAt = (meeting) => `${meeting.date} ${meeting.time}`
 
 /** 모임 출발 지점(= 코스 출발 지점)까지의 거리(km) */
 const getDistanceFromMe = (meeting, myPosition) => {
@@ -21,7 +25,8 @@ const getDistanceFromMe = (meeting, myPosition) => {
 export default function MeetingListPage() {
   const allMeetings = useMeetingStore((state) => state.meetings)
   const [region, setRegion] = useState(ALL_REGIONS)
-  const [sort, setSort] = useState('DATE')
+  const [sort, setSort] = useState('UPCOMING')
+  const [hideClosed, setHideClosed] = useState(false) // 마감된 모임 제외
   const [myPosition, setMyPosition] = useState(null) // { lat, lng }
   const [locationError, setLocationError] = useState(null)
 
@@ -45,17 +50,20 @@ export default function MeetingListPage() {
   }
 
   // TODO: API 연동 시 GET /api/meetings?region=&sort=&lat=&lng= 로 교체
-  // 1) 종료된 모임은 빼고, 지역으로 거르기
+  // 1) 거르기: 종료된 모임 제외 → 지역 → (체크 시) 마감된 모임 제외
   const filtered = allMeetings.filter((meeting) => {
     if (meeting.status === 'FINISHED') return false
-    return region === ALL_REGIONS || getCourse(meeting.courseId).district === region
+    if (region !== ALL_REGIONS && getCourse(meeting.courseId).district !== region) return false
+    if (hideClosed && !isRecruiting(meeting)) return false
+    return true
   })
 
-  // 2) 정렬: 위치를 아직 모르면 날짜순으로 보여줘요
+  // 2) 정렬: 출발 예정순 = 출발이 임박한(빠른) 모임이 맨 위
+  //    거리 가까운순인데 아직 내 위치를 모르면 출발 예정순으로 보여줘요
   const sortByDistance = sort === 'DISTANCE' && myPosition
   const meetings = [...filtered].sort((a, b) => {
     if (sortByDistance) return getDistanceFromMe(a, myPosition) - getDistanceFromMe(b, myPosition)
-    return `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)
+    return getStartAt(a).localeCompare(getStartAt(b))
   })
 
   return (
@@ -67,11 +75,18 @@ export default function MeetingListPage() {
         <Tabs variant="chip" items={SORT_OPTIONS} value={sort} onChange={handleSortChange} ariaLabel="정렬" />
       </div>
 
+      <div className={styles.listHeader}>
+        <span>
+          모임 <strong>{meetings.length}</strong>개
+        </span>
+        <Checkbox label="마감된 모임 제외" checked={hideClosed} onChange={setHideClosed} />
+      </div>
+
       {sort === 'DISTANCE' && locationError && <Notice title="내 위치를 확인할 수 없어요">{locationError}</Notice>}
       {sort === 'DISTANCE' && !myPosition && !locationError && <p className={styles.status}>내 위치를 확인하고 있어요…</p>}
 
       {meetings.length === 0 ? (
-        <EmptyState icon="users" title="조건에 맞는 모임이 없어요" description="다른 지역을 선택해 보세요." />
+        <EmptyState icon="users" title="조건에 맞는 모임이 없어요" description="다른 지역을 선택하거나 필터를 바꿔보세요." />
       ) : (
         <ul className={styles.list}>
           {meetings.map((meeting) => (

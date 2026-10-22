@@ -70,7 +70,7 @@ src/
 | `/courses/new` | 코스 만들기 | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
 | `/courses/:id` | 코스 상세 + 리뷰 모달 | `pages/course/CourseDetailPage` | 뒤로가기 |
-| `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/날짜순) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
+| `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
 | `/meetings/new?courseId=1` | 모임 개설 | `pages/meeting/MeetingCreatePage` | 뒤로가기 |
 | `/meetings/:id` | 모임방 (참가자·댓글) | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
 | `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
@@ -86,7 +86,8 @@ src/
 ```
 - 모임방 하단 버튼은 상황마다 하나만 보여요: 방장이면 `러닝 시작하기`, 참가자면 `참가 취소`, 아니면 `참가하기`. 정원이 찼으면 `모집 마감`이에요.
 - **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
-- 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 날짜순으로 보여줘요.
+- 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
+- **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
 
 ---
@@ -140,6 +141,7 @@ src/
 | `SelectSheet` | 누르면 아래에서 선택 창이 뜨는 셀렉트 | 지역 선택, 정렬 |
 | `Modal` | 아래에서 올라오는 모달 (ESC·바깥 클릭 시 닫힘) | 리뷰, 러닝 종료 확인 |
 | `Stepper` | − 숫자 + | 모집 인원 |
+| `Checkbox` | 체크박스 + 라벨 | 마감된 모임 제외 |
 | `ListItem` | 한 줄 목록 + `>` 또는 오른쪽 요소 | 더보기 메뉴, 공지 목록 |
 | `Accordion` | 접고 펼치는 카드 | 더보기 메뉴 그룹, FAQ |
 | `Notice` | 노란/파란 안내 박스 | 인원 제한, GPS 오류 |
