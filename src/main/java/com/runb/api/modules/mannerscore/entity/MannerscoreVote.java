@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "HEARTRATE_VOTE")
+@Table(name = "MANNERSCORE_VOTE")
 @Getter
 @Builder
 @NoArgsConstructor
