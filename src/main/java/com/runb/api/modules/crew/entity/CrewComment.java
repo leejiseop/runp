@@ -1,6 +1,6 @@
 package com.runb.api.modules.crew.entity;
 
-import com.runb.api.modules.user.entity.User;
+import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
@@ -26,8 +26,8 @@ public class CrewComment {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false, columnDefinition = "INT UNSIGNED")
-    private User user;
+    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    private Member member;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "crew_id", nullable = false, columnDefinition = "INT UNSIGNED")

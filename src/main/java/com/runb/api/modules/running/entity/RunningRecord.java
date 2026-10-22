@@ -2,7 +2,7 @@ package com.runb.api.modules.running.entity;
 
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.course.entity.Course;
-import com.runb.api.modules.user.entity.User;
+import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
@@ -26,8 +26,8 @@ public class RunningRecord extends BaseEntity {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false, columnDefinition = "INT UNSIGNED")
-    private User user;
+    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    private Member member;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false, columnDefinition = "INT UNSIGNED")

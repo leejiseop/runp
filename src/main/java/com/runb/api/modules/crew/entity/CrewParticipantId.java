@@ -18,6 +18,6 @@ public class CrewParticipantId implements Serializable {
     @Column(name = "crew_id", columnDefinition = "INT UNSIGNED")
     private Long crewId;
 
-    @Column(name = "user_id", columnDefinition = "INT UNSIGNED")
-    private Long userId;
+    @Column(name = "member_id", columnDefinition = "INT UNSIGNED")
+    private Long memberId;
 }

@@ -1,6 +1,6 @@
 package com.runb.api.modules.crew.entity;
 
-import com.runb.api.modules.user.entity.User;
+import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import lombok.AccessLevel;
@@ -22,10 +22,10 @@ public class CrewParticipant {
     @JoinColumn(name = "crew_id", columnDefinition = "INT UNSIGNED")
     private Crew crew;
 
-    @MapsId("userId")
+    @MapsId("memberId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", columnDefinition = "INT UNSIGNED")
-    private User user;
+    @JoinColumn(name = "member_id", columnDefinition = "INT UNSIGNED")
+    private Member member;
 
     @Column(name = "host_yn")
     private Boolean hostYn;
@@ -40,10 +40,10 @@ public class CrewParticipant {
     private OffsetDateTime canceledAt;
 
     @Builder
-    private CrewParticipant(Crew crew, User user, Boolean hostYn, String randomNickname, OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
-        this.id = new CrewParticipantId(crew.getId(), user.getId());
+    private CrewParticipant(Crew crew, Member member, Boolean hostYn, String randomNickname, OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
+        this.id = new CrewParticipantId(crew.getId(), member.getId());
         this.crew = crew;
-        this.user = user;
+        this.member = member;
         this.hostYn = hostYn;
         this.randomNickname = randomNickname;
         this.joinedAt = joinedAt;

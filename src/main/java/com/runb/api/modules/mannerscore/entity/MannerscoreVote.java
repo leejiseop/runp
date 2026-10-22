@@ -1,7 +1,7 @@
 package com.runb.api.modules.mannerscore.entity;
 
 import com.runb.api.global.entity.BaseEntity;
-import com.runb.api.modules.user.entity.User;
+import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,11 +25,11 @@ public class MannerscoreVote extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "voter_id", nullable = false, columnDefinition = "INT UNSIGNED")
-    private User voter;
+    private Member voter;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "target_id", nullable = false, columnDefinition = "INT UNSIGNED")
-    private User target;
+    private Member target;
 
     @Column(name = "vote_type")
     private Boolean voteType;
