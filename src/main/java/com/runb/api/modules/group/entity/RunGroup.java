@@ -34,8 +34,8 @@ public class RunGroup extends BaseEntity {
     @Column(name = "group_date")
     private OffsetDateTime groupDate;
 
-    @Column(name = "heartrate_limit")
-    private String heartrateLimit;
+    @Column(name = "mannerscore_limit")
+    private String mannerscoreLimit;
 
     @Column(name = "goal_pace")
     private String goalPace;

@@ -1,9 +1,9 @@
-package com.runb.api.modules.heartrate.service;
+package com.runb.api.modules.mannerscore.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
-public class HeartrateService {
+public class MannerscoreService {
 }

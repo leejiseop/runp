@@ -1,4 +1,4 @@
-package com.runb.api.modules.heartrate.entity;
+package com.runb.api.modules.mannerscore.entity;
 
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.user.entity.User;
@@ -16,11 +16,11 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @NoArgsConstructor
 @AllArgsConstructor
 @EntityListeners(AuditingEntityListener.class)
-public class HeartrateVote extends BaseEntity {
+public class MannerscoreVote extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "heartrate_vote_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "mannerscore_vote_id", columnDefinition = "INT UNSIGNED")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
