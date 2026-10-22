@@ -39,3 +39,10 @@
 .summary strong {
   color: var(--color-primary);
 }
+
+/* TODO(임시): [(임시)그리기 완료] 버튼 — 나중에 삭제 */
+.tempButton {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+}

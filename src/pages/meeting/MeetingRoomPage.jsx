@@ -5,7 +5,7 @@ import SubHeader from '@/components/layout/SubHeader'
 import CommentSection from '@/components/meeting/CommentSection'
 import { meetingRunPath } from '@/constants/navigation'
 import { CURRENT_USER } from '@/constants/user'
-import { getCourse } from '@/mocks/courses'
+import { getCourse } from '@/stores/useCourseStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatPace } from '@/utils/format'
 import { formatMeetingDate, getMeetingStatus, isFull } from '@/utils/meeting'
@@ -56,7 +56,7 @@ export default function MeetingRoomPage() {
       <SubHeader title="모임방" />
 
       <div className={styles.map}>
-        <MapThumbnail seed={course.mapSeed} height={200}>
+        <MapThumbnail seed={course.mapSeed} points={course.points} height={200}>
           <Badge tone={status.tone}>{status.label}</Badge>
         </MapThumbnail>
       </div>

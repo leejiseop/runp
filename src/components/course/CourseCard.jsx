@@ -14,7 +14,7 @@ export default function CourseCard({ course }) {
   return (
     <Card padding="none" className={styles.card}>
       <div className={styles.thumb}>
-        <MapThumbnail seed={course.mapSeed} height={110} />
+        <MapThumbnail seed={course.mapSeed} points={course.points} height={110} />
         <IconButton
           icon="heart"
           size={18}

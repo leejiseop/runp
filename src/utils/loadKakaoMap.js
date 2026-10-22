@@ -14,7 +14,8 @@ export default function loadKakaoMap() {
     loadingPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script')
       // autoload=false: 스크립트를 받은 뒤 kakao.maps.load()로 직접 초기화
-      script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_MAP_KEY}&autoload=false`
+      // libraries=services: 좌표 → 주소(구 이름) 변환 기능 포함
+      script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_MAP_KEY}&autoload=false&libraries=services`
       script.onload = () => window.kakao.maps.load(() => resolve(window.kakao))
       script.onerror = () => {
         loadingPromise = null // 다음에 다시 시도할 수 있게
@@ -24,4 +25,22 @@ export default function loadKakaoMap() {
     })
   }
   return loadingPromise
+}
+
+/**
+ * 좌표 → 구 이름 (예: { lat, lng } → '영등포구')
+ * 지도 키가 없거나 찾지 못하면 null
+ */
+export async function getDistrictName({ lat, lng }) {
+  try {
+    const kakao = await loadKakaoMap()
+    const geocoder = new kakao.maps.services.Geocoder()
+    return await new Promise((resolve) => {
+      geocoder.coord2RegionCode(lng, lat, (result, status) => {
+        resolve(status === kakao.maps.services.Status.OK ? result[0].region_2depth_name : null)
+      })
+    })
+  } catch {
+    return null
+  }
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, EmptyState, Input, PageTitle, SelectSheet } from '@/components/common'
 import CourseCard from '@/components/course/CourseCard'
 import { ALL_REGIONS, REGION_OPTIONS } from '@/constants/regions'
-import { COURSES } from '@/mocks/courses'
+import useCourseStore from '@/stores/useCourseStore'
 import useReviewStore from '@/stores/useReviewStore'
 import styles from './CourseListPage.module.css'
 
@@ -14,7 +14,7 @@ const SORT_OPTIONS = [
 ]
 
 // TODO: API 연동 시 GET /api/courses?keyword=&region=&sort= 로 교체
-const searchCourses = ({ keyword, region, sort, reviews }) => {
+const searchCourses = ({ courses, keyword, region, sort, reviews }) => {
   const q = keyword.trim()
   const reviewCountOf = (course) => reviews.filter((review) => review.courseId === course.id).length
 
@@ -25,16 +25,17 @@ const searchCourses = ({ keyword, region, sort, reviews }) => {
     LATEST: (a, b) => b.createdAt.localeCompare(a.createdAt),
   }
 
-  return COURSES.filter((course) => (region === ALL_REGIONS || course.district === region) && (!q || course.title.includes(q)))
+  return courses.filter((course) => (region === ALL_REGIONS || course.district === region) && (!q || course.title.includes(q)))
     .sort(sorters[sort])
 }
 
 export default function CourseListPage() {
   const [keyword, setKeyword] = useState('')
   const [region, setRegion] = useState(ALL_REGIONS)
-  const [sort, setSort] = useState('COMPLETIONS')
+  const [sort, setSort] = useState('LATEST') // 기본 최신순: 방금 만든 코스가 맨 위에 보이도록
+  const allCourses = useCourseStore((state) => state.courses)
   const reviews = useReviewStore((state) => state.reviews)
-  const courses = searchCourses({ keyword, region, sort, reviews })
+  const courses = searchCourses({ courses: allCourses, keyword, region, sort, reviews })
 
   const resetFilters = () => {
     setKeyword('')

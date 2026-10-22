@@ -61,6 +61,7 @@ src/
 │  ├─ user.js               현재 사용자 (로그인 전 임시)
 │  ├─ meeting.js            모임 인원 규칙 (최소 2명 ~ 최대 4명)
 │  ├─ review.js             리뷰 태그 목록 · 태그/사진 최대 개수
+│  ├─ courseTags.js         코스 태그 그룹 (지형·노면·화장실·기타)
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
 │  └─ guide.js, terms.js    이용안내 · 약관 본문
 │
@@ -79,7 +80,7 @@ src/
 | `/` | 홈 | `pages/home/HomePage` | 로고 + 햄버거 |
 | `/courses/new` | 코스 만들기 — 방법 선택 (GPS / 직접 그리기) | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
 | `/courses/new/draw` | 코스 직접 그리기 (카카오맵 터치로 지점 찍기 · 되돌리기 · 그리기 완료) | `pages/course/CourseDrawPage` | 뒤로가기 |
-| `/courses/new/form?method=draw` | 코스 정보 입력 (그린 경로 미리보기 + 이름·난이도·소개) | `pages/course/CourseFormPage` | 뒤로가기 |
+| `/courses/new/confirm?method=draw` | 코스 확인 (경로 썸네일·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
 | `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
 | `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
@@ -103,6 +104,8 @@ src/
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - **리뷰는 한 사람당 코스별로 하나**예요. 내 리뷰가 없으면 리뷰 모달에 [리뷰 작성하기], 있으면 내 리뷰가 맨 위에 오고 [수정] 버튼이 생겨요. 남의 리뷰는 수정할 수 없어요. 태그는 `constants/review.js`의 목록에서만 골라요(최대 5개).
+- **코스 생성 흐름**: 방법 선택 → (직접 그리기) → **코스 확인** → 코스 목록. 코스 확인 화면은 `useCourseDraftStore`의 경로만 읽으니 **GPS 방식도 경로만 store에 넣으면 그대로 재사용**돼요. 그리던 경로는 선택 화면에서 새로 시작할 때 비워요(확인 화면에서 비우면 '경로 없음' 규칙 때문에 그리기 화면으로 튕겨요).
+- 코스 목록은 **기본 최신순**이라 방금 만든 코스가 맨 위에 보여요. 코스 태그는 그룹별로 지형·화장실은 하나만, 노면·기타는 여러 개 고를 수 있어요.
 - 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
 
 ---
@@ -163,6 +166,8 @@ src/
 | `StatGrid` | 라벨 + 큰 숫자 가로 나열 | 거리·시간·완주·별점 |
 | `StatItem` | 아이콘 + 작은 수치 | 카드 안 `5.0km` |
 | `Rating` | 별점 (읽기 전용) | 리뷰 |
+| `ImagePicker` | 이미지 첨부 (최대 장수 지정) | 리뷰 사진(3장), 코스 이미지(1장) |
+| `TagChip` | 눌러서 고르는 태그 버튼 | 리뷰 태그, 코스 태그 |
 | `Avatar` | 프로필 동그라미 (이름 첫 글자) | 참가자, 댓글 |
 | `PageTitle` / `SectionHeader` | 페이지 제목 / 섹션 제목 + 전체보기 | |
 | `ScrollRow` | 화면 끝까지 이어지는 가로 스크롤 | 홈 모집 중 모임 |
@@ -192,6 +197,7 @@ src/
 | 파일 | 내용 | 저장 위치 |
 |---|---|---|
 | `useMeetingStore.js` | 모임 목록 + 개설·참가·취소·댓글·시작·종료 | **sessionStorage** (새로고침해도 유지, 탭을 닫으면 초기화) |
+| `useCourseStore.js` | 코스 목록 + 코스 생성 (`getCourse(id)`도 여기) | **sessionStorage** |
 | `useReviewStore.js` | 리뷰 목록 + 작성·수정 | 메모리 (새로고침하면 초기화) |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록) — 그리기 ↔ 정보 입력 화면 공유 | 메모리 (코스 등록 시 초기화) |

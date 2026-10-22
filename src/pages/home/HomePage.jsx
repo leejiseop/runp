@@ -2,7 +2,7 @@ import { Button, ScrollRow, SectionHeader } from '@/components/common'
 import CourseCard from '@/components/course/CourseCard'
 import MeetingCard from '@/components/meeting/MeetingCard'
 import { PATHS } from '@/constants/navigation'
-import { COURSES } from '@/mocks/courses'
+import useCourseStore from '@/stores/useCourseStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { isRecruiting } from '@/utils/meeting'
 import styles from './HomePage.module.css'
@@ -10,7 +10,8 @@ import styles from './HomePage.module.css'
 export default function HomePage() {
   const meetings = useMeetingStore((state) => state.meetings)
   const openMeetings = meetings.filter(isRecruiting)
-  const popularCourses = COURSES.slice(0, 4)
+  const courses = useCourseStore((state) => state.courses)
+  const popularCourses = courses.filter((course) => course.recommended).slice(0, 4)
 
   return (
     <div className={styles.page}>

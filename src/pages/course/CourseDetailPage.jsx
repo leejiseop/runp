@@ -6,7 +6,7 @@ import ReviewModal from '@/components/course/ReviewModal'
 import SubHeader from '@/components/layout/SubHeader'
 import MeetingRow from '@/components/meeting/MeetingRow'
 import { meetingCreatePath, PATHS } from '@/constants/navigation'
-import { getCourse } from '@/mocks/courses'
+import { getCourse } from '@/stores/useCourseStore'
 import useLikeStore from '@/stores/useLikeStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import useReviewStore from '@/stores/useReviewStore'
@@ -70,7 +70,7 @@ export default function CourseDetailPage() {
       />
 
       <div className={styles.map}>
-        <MapThumbnail seed={course.mapSeed} height={200}>
+        <MapThumbnail seed={course.mapSeed} points={course.points} height={200}>
           <div className={styles.mapOverlay}>
             {course.recommended ? <Badge>추천</Badge> : <span />}
             <span className={styles.distanceChip}>{formatDistance(course.distanceKm)}</span>
@@ -84,6 +84,8 @@ export default function CourseDetailPage() {
           <Icon name="mapPin" size={14} />
           {course.district} {course.dong}
         </p>
+        {course.description && <p className={styles.description}>{course.description}</p>}
+        {course.imageUrl && <img src={course.imageUrl} alt={`${course.title} 사진`} className={styles.image} />}
         <ul className={styles.tags}>
           {course.tags.map((tag) => (
             <li key={tag.label}>

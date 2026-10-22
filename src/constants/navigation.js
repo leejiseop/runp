@@ -3,7 +3,7 @@ export const PATHS = {
   HOME: '/',
   COURSE_CREATE: '/courses/new', // 생성 방법 선택 (GPS / 직접 그리기)
   COURSE_DRAW: '/courses/new/draw', // 지도에서 지점을 찍어 경로 그리기
-  COURSE_FORM: '/courses/new/form', // 코스 정보 입력 ?method=gps | draw
+  COURSE_CONFIRM: '/courses/new/confirm', // 코스 확인·정보 입력 ?method=draw | gps
   COURSE_LIST: '/courses',
   COURSE_DETAIL: '/courses/:id',
   MEETING_LIST: '/meetings',
@@ -23,7 +23,7 @@ export const PATHS = {
 export const guidePath = (tab) => `${PATHS.GUIDE}?tab=${tab}`
 export const termsPath = (type) => PATHS.TERMS.replace(':type', type)
 export const myRecordsPath = (tab) => `${PATHS.MY_RECORDS}?tab=${tab}`
-export const courseFormPath = (method) => `${PATHS.COURSE_FORM}?method=${method}`
+export const courseConfirmPath = (method) => `${PATHS.COURSE_CONFIRM}?method=${method}`
 export const courseDetailPath = (id) => PATHS.COURSE_DETAIL.replace(':id', id)
 export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId=${courseId}`
 export const meetingRoomPath = (id) => PATHS.MEETING_ROOM.replace(':id', id)

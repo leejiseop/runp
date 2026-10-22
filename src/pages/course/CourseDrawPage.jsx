@@ -2,10 +2,18 @@ import { useNavigate } from 'react-router-dom'
 import { BottomCTA, Button } from '@/components/common'
 import DrawRouteMap from '@/components/course/DrawRouteMap'
 import SubHeader from '@/components/layout/SubHeader'
-import { courseFormPath } from '@/constants/navigation'
+import { courseConfirmPath } from '@/constants/navigation'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
 import { getTotalDistanceKm } from '@/utils/geo'
 import styles from './CourseDrawPage.module.css'
+
+// TODO(임시): 카카오맵 키 없이 코스 확인 화면을 보기 위한 예시 경로 — [(임시)그리기 완료] 버튼과 함께 삭제
+const SAMPLE_POINTS = [
+  { lat: 37.5284, lng: 126.9326 },
+  { lat: 37.53, lng: 126.929 },
+  { lat: 37.5265, lng: 126.9235 },
+  { lat: 37.524, lng: 126.928 },
+]
 
 /** 코스 직접 그리기: 지도를 터치할 때마다 지점이 찍히고 순서대로 선이 이어져요 */
 export default function CourseDrawPage() {
@@ -13,6 +21,14 @@ export default function CourseDrawPage() {
   const points = useCourseDraftStore((state) => state.points)
   const addPoint = useCourseDraftStore((state) => state.addPoint)
   const undoPoint = useCourseDraftStore((state) => state.undoPoint)
+  const resetDraft = useCourseDraftStore((state) => state.reset)
+
+  // TODO(임시): 예시 경로로 채우고 코스 확인 화면으로 — 나중에 삭제
+  const finishWithSample = () => {
+    resetDraft()
+    SAMPLE_POINTS.forEach(addPoint)
+    navigate(courseConfirmPath('draw'))
+  }
 
   const distanceKm = getTotalDistanceKm(points)
 
@@ -36,8 +52,12 @@ export default function CourseDrawPage() {
       </div>
 
       <BottomCTA>
-        <Button size="lg" fullWidth disabled={points.length < 2} onClick={() => navigate(courseFormPath('draw'))}>
+        <Button size="lg" fullWidth disabled={points.length < 2} onClick={() => navigate(courseConfirmPath('draw'))}>
           그리기 완료
+        </Button>
+        {/* TODO(임시): 나중에 삭제 */}
+        <Button variant="ghost" size="sm" fullWidth onClick={finishWithSample} className={styles.tempButton}>
+          (임시)그리기 완료
         </Button>
       </BottomCTA>
     </>

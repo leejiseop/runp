@@ -3,7 +3,7 @@ import { Button, Card, EmptyState, ListItem, Tabs } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
 import { courseDetailPath, meetingRoomPath, PATHS } from '@/constants/navigation'
 import useMyRecords from '@/hooks/useMyRecords'
-import { getCourse } from '@/mocks/courses'
+import { getCourse } from '@/stores/useCourseStore'
 import { formatMeetingDate } from '@/utils/meeting'
 import styles from './MyRecordsPage.module.css'
 

@@ -5,7 +5,7 @@ import { PATHS } from '@/constants/navigation'
 import CourseCreatePage from '@/pages/course/CourseCreatePage'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
-import CourseFormPage from '@/pages/course/CourseFormPage'
+import CourseConfirmPage from '@/pages/course/CourseConfirmPage'
 import CourseListPage from '@/pages/course/CourseListPage'
 import HomePage from '@/pages/home/HomePage'
 import GuidePage from '@/pages/info/GuidePage'
@@ -39,7 +39,7 @@ export default function App() {
         <Route element={<AppLayout showHeader={false} />}>
           <Route path={PATHS.COURSE_DETAIL} element={<CourseDetailPage />} />
           <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
-          <Route path={PATHS.COURSE_FORM} element={<CourseFormPage />} />
+          <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
           <Route path={PATHS.MEETING_CREATE} element={<MeetingCreatePage />} />
           <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />
           <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />

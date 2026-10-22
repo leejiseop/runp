@@ -17,3 +17,25 @@ export const getTotalDistanceKm = (points) => {
   }
   return total
 }
+
+/**
+ * 위도·경도 좌표들을 width×height 그림 안의 { x, y }로 바꿔요 (경로 미리보기용, 간단한 근사)
+ * 경로가 그림 가운데에 오도록 맞추고, 위도는 위로 갈수록 커지므로 y는 뒤집어요.
+ */
+export const projectToBox = (points, width, height, padding = 20) => {
+  const lats = points.map((p) => p.lat)
+  const lngs = points.map((p) => p.lng)
+  const minLat = Math.min(...lats)
+  const minLng = Math.min(...lngs)
+  const MIN_SPAN = 0.0005 // 최소 표시 범위(약 50m) — 점이 몇 개 없을 때 과하게 확대되지 않도록
+  const latSpan = Math.max(Math.max(...lats) - minLat, MIN_SPAN)
+  const lngSpan = Math.max(Math.max(...lngs) - minLng, MIN_SPAN)
+  const scale = Math.min((width - padding * 2) / lngSpan, (height - padding * 2) / latSpan)
+  const offsetX = (width - lngSpan * scale) / 2
+  const offsetY = (height - latSpan * scale) / 2
+
+  return points.map((p) => ({
+    x: offsetX + (p.lng - minLng) * scale,
+    y: height - offsetY - (p.lat - minLat) * scale,
+  }))
+}

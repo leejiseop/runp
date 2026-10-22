@@ -1,7 +1,7 @@
 // 백엔드 API 연동 전 임시 데이터
 // startLat/startLng: 코스 출발 지점 좌표 (모임 목록 '거리 가까운순' 정렬에 사용)
 
-// 리뷰 수·평균 별점은 리뷰 store(useReviewStore)에서 계산해요
+// 화면에서는 stores/useCourseStore.js를 통해 사용해요. 리뷰 수·평균 별점은 리뷰 store에서 계산해요
 export const COURSES = [
   {
     id: 1, startLat: 37.5284, startLng: 126.9326, title: '여의도 한강공원 코스', district: '영등포구', dong: '여의동', distanceKm: 5.0, paceSec: 380,
@@ -21,7 +21,7 @@ export const COURSES = [
   },
   {
     id: 4, startLat: 37.5202, startLng: 127.1214, title: '올림픽공원 순환 코스', district: '송파구', dong: '방이동', distanceKm: 5.0, paceSec: 370,
-    likes: 176, completions: 811, createdAt: '2026-09-25', recommended: false, mapSeed: 3,
+    likes: 176, completions: 811, createdAt: '2026-09-25', recommended: true, mapSeed: 3,
     tags: [{ label: '공원 순환' }, { label: '화장실 3곳' }, { label: '초보 추천', highlight: true }],
   },
   {
@@ -46,4 +46,3 @@ export const COURSES = [
   },
 ]
 
-export const getCourse = (id) => COURSES.find((course) => course.id === id)

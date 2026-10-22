@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, IconButton, Input } from '@/components/common'
+import { Button, ImagePicker, Input, TagChip } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import { MAX_REVIEW_PHOTOS, MAX_REVIEW_TAGS, REVIEW_TAGS } from '@/constants/review'
 import styles from './ReviewForm.module.css'
@@ -19,15 +19,6 @@ export default function ReviewForm({ initialReview, onCancel, onSave }) {
     if (tags.includes(tag)) setTags(tags.filter((t) => t !== tag))
     else if (tags.length < MAX_REVIEW_TAGS) setTags([...tags, tag])
   }
-
-  const handlePhotoChange = (e) => {
-    const files = [...e.target.files].slice(0, MAX_REVIEW_PHOTOS - photos.length)
-    // TODO: 사진 업로드 API 연동. 지금은 브라우저 임시 주소라 새로고침하면 사라져요
-    setPhotos([...photos, ...files.map((file) => URL.createObjectURL(file))])
-    e.target.value = '' // 같은 사진을 다시 고를 수 있게 초기화
-  }
-
-  const removePhoto = (src) => setPhotos(photos.filter((photo) => photo !== src))
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -71,23 +62,7 @@ export default function ReviewForm({ initialReview, onCancel, onSave }) {
         <h3 className={styles.label}>
           사진 <span className={styles.sub}>(최대 {MAX_REVIEW_PHOTOS}장)</span>
         </h3>
-        <div className={styles.photos}>
-          {photos.length < MAX_REVIEW_PHOTOS && (
-            <label className={styles.addPhoto}>
-              <Icon name="camera" size={24} />
-              <span>
-                {photos.length}/{MAX_REVIEW_PHOTOS}
-              </span>
-              <input type="file" accept="image/*" multiple onChange={handlePhotoChange} className={styles.fileInput} />
-            </label>
-          )}
-          {photos.map((src, index) => (
-            <div key={src} className={styles.photo}>
-              <img src={src} alt={`첨부 사진 ${index + 1}`} />
-              <IconButton icon="close" size={14} label={`사진 ${index + 1} 삭제`} onClick={() => removePhoto(src)} className={styles.removePhoto} />
-            </div>
-          ))}
-        </div>
+        <ImagePicker images={photos} onChange={setPhotos} max={MAX_REVIEW_PHOTOS} />
       </section>
 
       {/* 태그 */}
@@ -96,21 +71,15 @@ export default function ReviewForm({ initialReview, onCancel, onSave }) {
           태그 <span className={styles.sub}>(최대 {MAX_REVIEW_TAGS}개)</span>
         </h3>
         <div className={styles.tags}>
-          {REVIEW_TAGS.map((tag) => {
-            const selected = tags.includes(tag)
-            return (
-              <button
-                key={tag}
-                type="button"
-                className={`${styles.tag} ${selected ? styles.tagSelected : ''}`}
-                onClick={() => toggleTag(tag)}
-                aria-pressed={selected}
-                disabled={!selected && tags.length >= MAX_REVIEW_TAGS}
-              >
-                {tag}
-              </button>
-            )
-          })}
+          {REVIEW_TAGS.map((tag) => (
+            <TagChip
+              key={tag}
+              label={tag}
+              selected={tags.includes(tag)}
+              onClick={() => toggleTag(tag)}
+              disabled={!tags.includes(tag) && tags.length >= MAX_REVIEW_TAGS}
+            />
+          ))}
         </div>
       </section>
 

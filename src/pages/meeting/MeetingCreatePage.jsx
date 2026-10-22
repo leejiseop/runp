@@ -5,7 +5,7 @@ import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import { MAX_MEETING_MEMBERS, MIN_MEETING_MEMBERS } from '@/constants/meeting'
 import { meetingRoomPath, PATHS } from '@/constants/navigation'
-import { getCourse } from '@/mocks/courses'
+import { getCourse } from '@/stores/useCourseStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatDuration, formatPace } from '@/utils/format'
 import { getTodayString } from '@/utils/meeting'
@@ -57,7 +57,7 @@ export default function MeetingCreatePage() {
         {/* 선택한 코스 */}
         <Card className={styles.course}>
           <div className={styles.thumb}>
-            <MapThumbnail seed={course.mapSeed} height="100%" />
+            <MapThumbnail seed={course.mapSeed} points={course.points} height="100%" />
           </div>
           <div>
             <p className={styles.caption}>선택한 코스</p>

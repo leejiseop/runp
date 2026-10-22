@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Badge, Card, MapThumbnail, StatItem } from '@/components/common'
 import { meetingRoomPath } from '@/constants/navigation'
-import { getCourse } from '@/mocks/courses'
+import { getCourse } from '@/stores/useCourseStore'
 import { formatDistance, formatPace } from '@/utils/format'
 import { formatMeetingDate, getMeetingStatus, isRecruiting } from '@/utils/meeting'
 import styles from './MeetingCard.module.css'
@@ -13,7 +13,7 @@ export default function MeetingCard({ meeting }) {
 
   return (
     <Card padding="none" className={`${styles.card} ${isRecruiting(meeting) ? '' : styles.dimmed}`}>
-      <MapThumbnail seed={course.mapSeed} height={110}>
+      <MapThumbnail seed={course.mapSeed} points={course.points} height={110}>
         <Badge tone={status.tone}>{status.label}</Badge>
       </MapThumbnail>
       <div className={styles.body}>

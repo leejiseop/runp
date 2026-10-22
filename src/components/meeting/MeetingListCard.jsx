@@ -1,6 +1,6 @@
 import { Badge, Button, Card } from '@/components/common'
 import { meetingRoomPath } from '@/constants/navigation'
-import { getCourse } from '@/mocks/courses'
+import { getCourse } from '@/stores/useCourseStore'
 import { formatDistance, formatPace } from '@/utils/format'
 import { formatMeetingDay, getAmPm, getMeetingStatus, isRecruiting } from '@/utils/meeting'
 import styles from './MeetingListCard.module.css'

@@ -1,23 +1,7 @@
+import { projectToBox } from '@/utils/geo'
 import styles from './LiveRouteMap.module.css'
 
 const SIZE = 300
-const PADDING = 30
-const MIN_SPAN = 0.0005 // 최소 표시 범위(약 50m) — 처음 몇 걸음일 때 과하게 확대되지 않도록
-
-// 위도·경도 좌표들을 SVG 좌표(0~300)로 변환 (간단한 근사 계산)
-function toSvgPoints(positions) {
-  const lats = positions.map((p) => p.lat)
-  const lngs = positions.map((p) => p.lng)
-  const minLat = Math.min(...lats)
-  const minLng = Math.min(...lngs)
-  const span = Math.max(Math.max(...lats) - minLat, Math.max(...lngs) - minLng, MIN_SPAN)
-  const scale = (SIZE - PADDING * 2) / span
-
-  return positions.map((p) => ({
-    x: PADDING + (p.lng - minLng) * scale,
-    y: SIZE - PADDING - (p.lat - minLat) * scale, // 위도는 위로 갈수록 커지므로 뒤집기
-  }))
-}
 
 /**
  * 이동 경로 표시 (러닝 중 실시간 경로, 그린 코스 미리보기)
@@ -33,7 +17,7 @@ export default function LiveRouteMap({ positions, height }) {
     )
   }
 
-  const points = toSvgPoints(positions)
+  const points = projectToBox(positions, SIZE, SIZE, 30)
   const start = points[0]
   const current = points[points.length - 1]
 
