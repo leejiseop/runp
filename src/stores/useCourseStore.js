@@ -39,6 +39,15 @@ const useCourseStore = create(
         set((state) => ({ courses: [newCourse, ...state.courses] }))
         return newCourse.id
       },
+
+      // 이 코스를 완주한 사람 수 +1 (러닝 기록에서 '같은 코스로 완주 기록' 저장 시)
+      // TODO: 서버에서 처리
+      addCompletion: (courseId) =>
+        set((state) => ({
+          courses: state.courses.map((course) =>
+            course.id === courseId ? { ...course, completions: course.completions + 1 } : course,
+          ),
+        })),
     }),
     // 새로고침해도 만든 코스가 남아 있도록 sessionStorage에 저장 (API 연동 후 제거)
     { name: 'runp-courses-v1', storage: createJSONStorage(() => sessionStorage) },

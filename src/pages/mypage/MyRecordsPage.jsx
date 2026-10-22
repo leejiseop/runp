@@ -1,10 +1,9 @@
 import { useSearchParams } from 'react-router-dom'
 import { Button, Card, EmptyState, ListItem, Tabs } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
-import { courseDetailPath, meetingRoomPath, PATHS } from '@/constants/navigation'
+import { courseDetailPath, PATHS } from '@/constants/navigation'
 import useMyRecords from '@/hooks/useMyRecords'
 import { getCourse } from '@/stores/useCourseStore'
-import { formatMeetingDate } from '@/utils/meeting'
 import styles from './MyRecordsPage.module.css'
 
 const TABS = [
@@ -28,16 +27,11 @@ export default function MyRecordsPage() {
 
       {tab === 'runs' &&
         (runs.length === 0 ? (
-          <EmptyState icon="route" title="아직 달린 코스가 없어요" description="모임에 참가해서 함께 달려보세요." />
+          <EmptyState icon="route" title="아직 달린 코스가 없어요" description="모임에 참가하거나 GPS로 코스를 기록해 보세요." />
         ) : (
           <Card padding="none">
-            {runs.map((meeting) => (
-              <ListItem
-                key={meeting.id}
-                title={getCourse(meeting.courseId).title}
-                description={formatMeetingDate(meeting.date, meeting.time)}
-                to={meetingRoomPath(meeting.id)}
-              />
+            {runs.map((run) => (
+              <ListItem key={run.key} title={run.title} description={run.description} to={run.to} />
             ))}
           </Card>
         ))}

@@ -7,6 +7,7 @@ import { COURSE_TAG_GROUPS } from '@/constants/courseTags'
 import { PATHS } from '@/constants/navigation'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
 import useCourseStore from '@/stores/useCourseStore'
+import useRunRecordStore from '@/stores/useRunRecordStore'
 import { getTotalDistanceKm } from '@/utils/geo'
 import { getDistrictName } from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
@@ -22,6 +23,8 @@ export default function CourseConfirmPage() {
   const method = searchParams.get('method') === 'gps' ? 'gps' : 'draw'
   const points = useCourseDraftStore((state) => state.points)
   const addCourse = useCourseStore((state) => state.addCourse)
+  const addCompletion = useCourseStore((state) => state.addCompletion)
+  const linkLatestRecord = useRunRecordStore((state) => state.linkLatestRecord)
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -42,7 +45,7 @@ export default function CourseConfirmPage() {
   }, [points])
 
   // 경로가 없으면(새로고침 등) 다시 그리러 보내요
-  const retryPath = method === 'draw' ? PATHS.COURSE_DRAW : PATHS.COURSE_CREATE // TODO: gps는 GPS 기록 화면으로
+  const retryPath = method === 'draw' ? PATHS.COURSE_DRAW : PATHS.COURSE_GPS_READY
   if (points.length < 2) return <Navigate to={retryPath} replace />
 
   const distanceKm = getTotalDistanceKm(points)
@@ -56,7 +59,7 @@ export default function CourseConfirmPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    addCourse({
+    const newCourseId = addCourse({
       title: title.trim(),
       description: description.trim(),
       district: district ?? '위치 미확인',
@@ -65,6 +68,11 @@ export default function CourseConfirmPage() {
       tags,
       imageUrl: images[0] ?? null,
     })
+    // GPS로 만든 코스 = 내가 첫 완주자: 방금 저장한 러닝 기록을 이 코스에 연결하고 완주 수 +1
+    if (method === 'gps') {
+      linkLatestRecord(newCourseId)
+      addCompletion(newCourseId)
+    }
     // 코스 목록은 기본 최신순이라 방금 만든 코스가 맨 위에 보여요
     // (그린 경로는 여기서 지우지 않아요 — 지우면 위의 '경로 없음' 규칙 때문에 그리기 화면으로 가버려요.
     //  새로 그리기를 시작할 때 CourseCreatePage에서 지워요)
@@ -79,7 +87,7 @@ export default function CourseConfirmPage() {
         <div className={styles.thumbnail}>
           <LiveRouteMap positions={points} height={220} />
           <Button variant="white" size="sm" leftIcon="edit" to={retryPath} replace className={styles.retry}>
-            다시 그리기
+            {method === 'draw' ? '다시 그리기' : '다시 기록하기'}
           </Button>
           <span className={styles.info}>
             서울 {district ?? ''} / {distanceKm.toFixed(2)}km

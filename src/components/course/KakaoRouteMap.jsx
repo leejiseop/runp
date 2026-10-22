@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import loadKakaoMap from '@/utils/loadKakaoMap'
-import styles from './DrawRouteMap.module.css'
+import styles from './KakaoRouteMap.module.css'
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 } // 현재 위치를 못 가져오면 서울시청
 
@@ -11,15 +11,16 @@ const STATUS_MESSAGES = {
 }
 
 /**
- * 카카오맵 위에 경로를 그리는 지도
- * - 지도를 터치하면 onMapClick({ lat, lng })을 불러요
+ * 카카오맵 위에 경로를 그리는 지도 (코스 직접 그리기, GPS 코스 기록에서 사용)
  * - points가 바뀌면 지점(번호)과 선을 다시 그려요
- * @param onMapClick  처음 한 번만 연결돼요. store의 함수처럼 바뀌지 않는 함수를 넘겨주세요.
+ * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요. 처음 한 번만 연결되니 store 함수처럼 바뀌지 않는 함수를 넘겨주세요.
+ * @param currentPosition  (선택) 내 현재 위치 { lat, lng } — 파란 점으로 표시하고 지도 가운데로 따라가요
  */
-export default function DrawRouteMap({ points, onMapClick }) {
+export default function KakaoRouteMap({ points, onMapClick, currentPosition }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
+  const myDotRef = useRef(null) // 현재 위치 점
   const [status, setStatus] = useState('loading') // loading | ready | noKey | error
 
   // 1) 처음 한 번: SDK 불러오기 → 지도 만들기 → 클릭 연결 → 현재 위치로 이동
@@ -35,9 +36,11 @@ export default function DrawRouteMap({ points, onMapClick }) {
         })
         mapRef.current = map
 
-        kakao.maps.event.addListener(map, 'click', (event) => {
-          onMapClick({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
-        })
+        if (onMapClick) {
+          kakao.maps.event.addListener(map, 'click', (event) => {
+            onMapClick({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
+          })
+        }
 
         navigator.geolocation?.getCurrentPosition(({ coords }) => {
           map.setCenter(new kakao.maps.LatLng(coords.latitude, coords.longitude))
@@ -80,6 +83,18 @@ export default function DrawRouteMap({ points, onMapClick }) {
     )
     drawnRef.current = [line, ...dots]
   }, [points, status])
+
+  // 3) 현재 위치가 바뀔 때마다: 파란 점 옮기고 지도 가운데로
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || !currentPosition) return
+    const { kakao } = window
+    const position = new kakao.maps.LatLng(currentPosition.lat, currentPosition.lng)
+
+    myDotRef.current?.setMap(null)
+    myDotRef.current = new kakao.maps.CustomOverlay({ map, position, content: `<div class="${styles.myDot}"></div>` })
+    map.panTo(position)
+  }, [currentPosition, status])
 
   return (
     <div className={styles.wrap}>

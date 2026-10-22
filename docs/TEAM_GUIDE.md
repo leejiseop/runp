@@ -52,7 +52,7 @@ src/
 │  ├─ common/               ← 공통 컴포넌트 (버튼, 카드, 모달…) ★ 먼저 여기서 찾기
 │  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 더보기 메뉴, 하위 화면 헤더)
 │  ├─ icons/Icon.jsx        ← 모든 아이콘
-│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm)
+│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, KakaoRouteMap)
 │  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap)
 │  └─ mypage/               ← 마이페이지 전용 (MannerGauge — 매너점수 반원 게이지)
 │
@@ -80,6 +80,9 @@ src/
 | `/` | 홈 | `pages/home/HomePage` | 로고 + 햄버거 |
 | `/courses/new` | 코스 만들기 — 방법 선택 (GPS / 직접 그리기) | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
 | `/courses/new/draw` | 코스 직접 그리기 (카카오맵 터치로 지점 찍기 · 되돌리기 · 그리기 완료) | `pages/course/CourseDrawPage` | 뒤로가기 |
+| `/courses/new/gps` | GPS 코스 생성 — 러닝 시작 안내 (현재 위치 지도 · 안내사항 · 코스 생성 시작) | `pages/course/CourseGpsReadyPage` | 뒤로가기 |
+| `/courses/new/gps/record` | GPS 코스 생성 — 코스 기록 (20초마다 지점 · 거리/시간 · 일시정지/재시작 · 기록 완료/그만두기) | `pages/course/CourseGpsRecordPage` | 뒤로가기 |
+| `/courses/new/gps/result` | GPS 코스 생성 — 러닝 기록 (날짜·코스·페이스·이동시간 · 기존 코스 비교 · 저장하기) | `pages/course/CourseGpsResultPage` | 뒤로가기 |
 | `/courses/new/confirm?method=draw` | 코스 확인 (경로 썸네일·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
 | `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
@@ -105,7 +108,9 @@ src/
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - **리뷰는 한 사람당 코스별로 하나**예요. 내 리뷰가 없으면 리뷰 모달에 [리뷰 작성하기], 있으면 내 리뷰가 맨 위에 오고 [수정] 버튼이 생겨요. 남의 리뷰는 수정할 수 없어요. 태그는 `constants/review.js`의 목록에서만 골라요(최대 5개).
-- **코스 생성 흐름**: 방법 선택 → (직접 그리기) → **코스 확인** → 코스 목록. 코스 확인 화면은 `useCourseDraftStore`의 경로만 읽으니 **GPS 방식도 경로만 store에 넣으면 그대로 재사용**돼요. 그리던 경로는 선택 화면에서 새로 시작할 때 비워요(확인 화면에서 비우면 '경로 없음' 규칙 때문에 그리기 화면으로 튕겨요).
+- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **20초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
+- **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
+- **코스 생성 흐름**: 방법 선택 → (직접 그리기 또는 GPS 기록) → **코스 확인** → 코스 목록. 코스 확인 화면은 `useCourseDraftStore`의 경로만 읽으니 **GPS 방식도 경로만 store에 넣으면 그대로 재사용**돼요. 그리던 경로는 선택 화면에서 새로 시작할 때 비워요(확인 화면에서 비우면 '경로 없음' 규칙 때문에 그리기 화면으로 튕겨요).
 - 코스 목록은 **기본 최신순**이라 방금 만든 코스가 맨 위에 보여요. 코스 태그는 그룹별로 지형·화장실은 하나만, 노면·기타는 여러 개 고를 수 있어요.
 - 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
 
@@ -201,7 +206,8 @@ src/
 | `useCourseStore.js` | 코스 목록 + 코스 생성 (`getCourse(id)`도 여기) | **sessionStorage** |
 | `useReviewStore.js` | 리뷰 목록 + 작성·수정 | 메모리 (새로고침하면 초기화) |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
-| `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록) — 그리기 ↔ 정보 입력 화면 공유 | 메모리 (코스 등록 시 초기화) |
+| `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유 | 메모리 (새로 만들기 시작할 때 초기화) |
+| `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
 
 ```jsx
 // 꺼내 쓰는 법
@@ -255,9 +261,10 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 
 - [ ] 백엔드 API 연동 (`TODO`로 검색)
 - [ ] 로그인 / 회원가입 → `CURRENT_USER` 교체
-- [ ] 코스 생성: GPS로 경로 기록 화면 (직접 그리기는 완료)
 - [ ] 지도 API 연동 (코스 생성 경로 그리기, 썸네일, 러닝 지도)
-- [ ] 러닝 기록 저장 API (지금 "달린 코스"는 종료된 모임 중 내가 참가한 것)
+- [ ] 러닝 기록 저장 API (지금 "달린 코스"는 GPS 러닝 기록 + 종료된 모임 중 내가 참가한 것)
+- [ ] 러닝 기록 공유 이미지 생성 (러닝 기록 화면의 [이미지 생성하기])
+- [ ] 기존 코스와 경로 유사도 판단 (서버)
 - [ ] 코스 작성자 정보 → "내가 만든 코스" (지금은 임시 데이터에 작성자가 없어 항상 0개)
 - [ ] 매너점수 평가(좋아요·싫어요) 기능과 API
 - [ ] 공지 상세 · 민원 상세 화면

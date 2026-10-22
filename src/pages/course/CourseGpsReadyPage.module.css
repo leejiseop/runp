@@ -1,0 +1,26 @@
+/* GPS 코스 생성 — 러닝 시작 안내 */
+.map {
+  height: max(260px, 36dvh);
+  margin-bottom: var(--space-4);
+}
+
+.guide {
+  margin-top: var(--space-4);
+}
+
+.guideTitle {
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-md);
+  font-weight: 800;
+}
+
+.guideList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-4);
+  list-style: disc;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-text-sub);
+}

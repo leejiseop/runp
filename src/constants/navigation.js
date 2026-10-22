@@ -3,6 +3,9 @@ export const PATHS = {
   HOME: '/',
   COURSE_CREATE: '/courses/new', // 생성 방법 선택 (GPS / 직접 그리기)
   COURSE_DRAW: '/courses/new/draw', // 지도에서 지점을 찍어 경로 그리기
+  COURSE_GPS_READY: '/courses/new/gps', // GPS 코스 생성 — 러닝 시작 안내
+  COURSE_GPS_RECORD: '/courses/new/gps/record', // GPS 코스 생성 — 코스 기록
+  COURSE_GPS_RESULT: '/courses/new/gps/result', // GPS 코스 생성 — 러닝 기록 (저장 방법 선택)
   COURSE_CONFIRM: '/courses/new/confirm', // 코스 확인·정보 입력 ?method=draw | gps
   COURSE_LIST: '/courses',
   COURSE_DETAIL: '/courses/:id',

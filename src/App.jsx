@@ -5,6 +5,9 @@ import { PATHS } from '@/constants/navigation'
 import CourseCreatePage from '@/pages/course/CourseCreatePage'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
+import CourseGpsReadyPage from '@/pages/course/CourseGpsReadyPage'
+import CourseGpsRecordPage from '@/pages/course/CourseGpsRecordPage'
+import CourseGpsResultPage from '@/pages/course/CourseGpsResultPage'
 import CourseConfirmPage from '@/pages/course/CourseConfirmPage'
 import CourseListPage from '@/pages/course/CourseListPage'
 import HomePage from '@/pages/home/HomePage'
@@ -39,6 +42,9 @@ export default function App() {
         <Route element={<AppLayout showHeader={false} />}>
           <Route path={PATHS.COURSE_DETAIL} element={<CourseDetailPage />} />
           <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
+          <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
+          <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+          <Route path={PATHS.COURSE_GPS_RESULT} element={<CourseGpsResultPage />} />
           <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
           <Route path={PATHS.MEETING_CREATE} element={<MeetingCreatePage />} />
           <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />

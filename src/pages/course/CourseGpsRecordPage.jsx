@@ -1,0 +1,132 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button, Modal, Notice, StatGrid } from '@/components/common'
+import KakaoRouteMap from '@/components/course/KakaoRouteMap'
+import SubHeader from '@/components/layout/SubHeader'
+import { PATHS } from '@/constants/navigation'
+import useGpsCourseRecorder, { MIN_COURSE_KM, RESUME_RADIUS_M } from '@/hooks/useGpsCourseRecorder'
+import useWakeLock from '@/hooks/useWakeLock'
+import useCourseDraftStore from '@/stores/useCourseDraftStore'
+import { formatElapsed } from '@/utils/format'
+import styles from './CourseGpsRecordPage.module.css'
+
+/**
+ * GPS 코스 생성 2단계: 코스 기록 (20초마다 지점 기록 · 일시정지/재시작)
+ * - [기록 완료]: 500m 이상 기록하면 눌려요 → 러닝 기록 화면으로
+ * - [기록 그만두기]: 기록을 버리고 나가요 (확인창)
+ */
+export default function CourseGpsRecordPage() {
+  const navigate = useNavigate()
+  const recorder = useGpsCourseRecorder()
+  const wakeLockSupported = useWakeLock() // 기록하는 동안 화면 꺼짐 방지
+  const setDraftElapsedSec = useCourseDraftStore((state) => state.setElapsedSec)
+  const [modal, setModal] = useState(null) // null | 'tooFar' | 'quit'
+
+  const remainingM = Math.max(0, Math.round((MIN_COURSE_KM - recorder.distanceKm) * 1000)) // 500m까지 남은 거리
+
+  // [재시작]: 마지막 지점에서 50m 안이면 바로 재시작, 벗어났으면 안내
+  const handleResume = () => {
+    if (recorder.canResume) recorder.resume()
+    else setModal('tooFar')
+  }
+
+  // 기록 완료 → 걸린 시간도 넘겨서 러닝 기록 화면으로
+  const complete = () => {
+    setDraftElapsedSec(recorder.elapsedSec)
+    navigate(PATHS.COURSE_GPS_RESULT, { replace: true })
+  }
+  const quit = () => navigate(PATHS.COURSE_CREATE, { replace: true })
+
+  return (
+    <>
+      <SubHeader title="코스 기록" />
+
+      <div className={styles.map}>
+        <KakaoRouteMap points={recorder.points} currentPosition={recorder.position} />
+        <span className={`${styles.status} ${recorder.isPaused ? styles.paused : ''}`}>
+          {recorder.isPaused ? '일시정지' : '기록 중'}
+        </span>
+      </div>
+
+      <StatGrid
+        items={[
+          { label: '거리', value: `${recorder.distanceKm.toFixed(2)}km`, tone: 'primary' },
+          { label: '시간', value: formatElapsed(recorder.elapsedSec) },
+          { label: '지점', value: `${recorder.points.length}개` },
+        ]}
+      />
+
+      {recorder.gpsError && <Notice title="위치를 확인할 수 없어요">{recorder.gpsError}</Notice>}
+      {!wakeLockSupported && <Notice title="화면 꺼짐 방지를 지원하지 않는 브라우저예요">기록하는 동안 화면을 켜 두세요.</Notice>}
+
+      <div className={styles.buttons}>
+        {recorder.isPaused ? (
+          <Button size="lg" fullWidth variant="outline" leftIcon="play" onClick={handleResume}>
+            재시작
+          </Button>
+        ) : (
+          <Button size="lg" fullWidth variant="outline" onClick={recorder.pause}>
+            일시정지
+          </Button>
+        )}
+        <Button size="lg" fullWidth onClick={complete} disabled={!recorder.isLongEnough}>
+          기록 완료
+        </Button>
+      </div>
+      <p className={styles.hint}>
+        {recorder.isLongEnough ? '코스로 만들 수 있는 거리를 채웠어요!' : `${MIN_COURSE_KM * 1000}m 이상 기록하면 완료할 수 있어요 (${remainingM}m 남음)`}
+      </p>
+      <Button variant="ghost" size="sm" fullWidth onClick={() => setModal('quit')} className={styles.quitButton}>
+        기록 그만두기
+      </Button>
+
+      {/* 재시작하려는데 50m 넘게 벗어난 경우 */}
+      <Modal
+        open={modal === 'tooFar'}
+        onClose={() => setModal(null)}
+        title={`기록 위치에서 ${RESUME_RADIUS_M}m 넘게 벗어났어요`}
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={() => setModal(null)}>
+              돌아가서 재시작
+            </Button>
+            {recorder.isLongEnough ? (
+              <Button fullWidth onClick={complete}>
+                여기까지 기록 완료
+              </Button>
+            ) : (
+              <Button variant="danger" fullWidth onClick={() => setModal('quit')}>
+                기록 그만두기
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <p className={styles.modalText}>
+          재시작하려면 마지막 기록 지점에서 {RESUME_RADIUS_M}m 안으로 들어와 주세요. (지금 약 {recorder.distanceFromLastM}m)
+          <br />
+          {recorder.isLongEnough ? '여기까지 기록을 완료할 수도 있어요.' : '아직 500m가 안 돼서 지금 끝내면 코스를 만들 수 없어요.'}
+        </p>
+      </Modal>
+
+      {/* 기록 그만두기 확인 */}
+      <Modal
+        open={modal === 'quit'}
+        onClose={() => setModal(null)}
+        title="기록을 그만둘까요?"
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={() => setModal(null)}>
+              계속 기록
+            </Button>
+            <Button variant="danger" fullWidth onClick={quit}>
+              그만두기
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.modalText}>지금까지 기록한 경로({recorder.distanceKm.toFixed(2)}km)는 저장되지 않아요.</p>
+      </Modal>
+    </>
+  )
+}

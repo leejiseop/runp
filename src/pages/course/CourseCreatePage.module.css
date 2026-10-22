@@ -23,10 +23,6 @@
   border-color: var(--color-primary);
 }
 
-.disabled {
-  opacity: 0.55;
-}
-
 .icon {
   display: grid;
   place-items: center;

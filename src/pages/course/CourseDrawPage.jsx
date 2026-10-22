@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { BottomCTA, Button } from '@/components/common'
-import DrawRouteMap from '@/components/course/DrawRouteMap'
+import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import SubHeader from '@/components/layout/SubHeader'
 import { courseConfirmPath } from '@/constants/navigation'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
@@ -38,7 +38,7 @@ export default function CourseDrawPage() {
       <p className={styles.hint}>지도를 터치해서 달릴 지점을 순서대로 찍어주세요.</p>
 
       <div className={styles.mapArea}>
-        <DrawRouteMap points={points} onMapClick={addPoint} />
+        <KakaoRouteMap points={points} onMapClick={addPoint} />
 
         {/* 지도 위: 현재 거리 + 되돌리기 */}
         <div className={styles.toolbar}>

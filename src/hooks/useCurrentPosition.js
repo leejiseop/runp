@@ -1,0 +1,34 @@
+import { useEffect, useState } from 'react'
+
+const MAX_ACCURACY_M = 50 // 오차가 50m보다 큰 위치는 버림 (위치가 튀는 것 방지)
+
+/**
+ * 내 현재 위치를 계속 받아와요 (화면이 사라지면 자동으로 멈춤)
+ * @returns { position: { lat, lng } | null, gpsError: 안내 문구 | null }
+ */
+export default function useCurrentPosition() {
+  const [position, setPosition] = useState(null)
+  const [gpsError, setGpsError] = useState(null)
+
+  useEffect(() => {
+    if (!navigator.geolocation) return
+
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        if (coords.accuracy > MAX_ACCURACY_M) return
+        setGpsError(null)
+        setPosition({ lat: coords.latitude, lng: coords.longitude })
+      },
+      (error) => {
+        setGpsError(error.code === error.PERMISSION_DENIED ? '위치 권한을 허용해주세요.' : '위치 신호를 찾고 있어요. 하늘이 보이는 곳으로 이동해 보세요.')
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
+    )
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [])
+
+  return {
+    position,
+    gpsError: navigator.geolocation ? gpsError : '이 브라우저는 위치 정보를 지원하지 않아요.',
+  }
+}

@@ -1,0 +1,77 @@
+/* GPS 코스 생성 — 코스 기록 */
+.map {
+  position: relative;
+  height: max(300px, 44dvh);
+  margin-bottom: var(--space-4);
+}
+
+/* 지도 왼쪽 위 상태 표시 */
+.status {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text-inverse);
+  background: var(--color-danger);
+  border-radius: var(--radius-full);
+}
+
+.status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: blink 1s infinite;
+}
+
+.paused {
+  background: var(--color-text-sub);
+}
+
+.paused::before {
+  animation: none;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.hint {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  text-align: center;
+  color: var(--color-text-sub);
+}
+
+.quitButton {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+}
+
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
+
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
