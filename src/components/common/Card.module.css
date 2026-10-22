@@ -1,0 +1,11 @@
+.card {
+  display: block;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid #edf0f5;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.p-none { padding: 0; }
+.p-md { padding: var(--space-5); }

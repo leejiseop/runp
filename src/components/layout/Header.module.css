@@ -1,0 +1,16 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-height);
+  min-height: 64px;
+  padding: 0 var(--page-padding-x);
+  background: var(--color-bg);
+}
+
+.edge {
+  margin-right: calc(var(--space-2) * -1);
+}

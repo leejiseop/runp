@@ -1,0 +1,67 @@
+.card {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+/* 왼쪽: 날짜 + 시간 */
+.when {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 72px;
+}
+
+.day {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.time {
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+}
+
+.ampm {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+/* 가운데: 코스 정보 */
+.info {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.count {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  color: var(--color-primary);
+}
+
+/* 오른쪽: 상태 + 버튼 */
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-shrink: 0;
+}

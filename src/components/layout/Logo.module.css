@@ -1,0 +1,45 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-navy);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: flex-start;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -1.5px;
+  line-height: 1;
+}
+
+.p {
+  color: var(--color-primary);
+}
+
+.spark {
+  width: 0.36em;
+  height: 0.5em;
+  margin-left: 1px;
+  color: var(--color-primary);
+}
+
+.tagline {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--color-border);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.tagline b {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.md .wordmark { font-size: 30px; }
+.md .tagline { font-size: 10px; }
+.sm .wordmark { font-size: 22px; }
+.sm .tagline { font-size: 8px; }

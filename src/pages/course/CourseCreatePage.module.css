@@ -1,0 +1,27 @@
+/* 코스 만들기 화면 */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.map {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+.mapOverlay {
+  display: flex;
+  justify-content: flex-end;
+}

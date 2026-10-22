@@ -1,0 +1,40 @@
+// 모임 관련 계산 함수 모음
+const DAYS = ['일', '월', '화', '수', '목', '금', '토']
+const pad = (n) => String(n).padStart(2, '0')
+
+/** "2026-10-24" → "10/24(토)" */
+export const formatMeetingDay = (date) => {
+  const d = new Date(`${date}T00:00`)
+  return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]})`
+}
+
+/** "2026-10-24", "06:30" → "10/24(토) 06:30" */
+export const formatMeetingDate = (date, time) => `${formatMeetingDay(date)} ${time}`
+
+/** "19:00" → "오후", "06:30" → "오전" */
+export const getAmPm = (time) => (Number(time.slice(0, 2)) < 12 ? '오전' : '오후')
+
+/** 오늘 날짜 "YYYY-MM-DD" (date input의 기본값·최솟값용) */
+export const getTodayString = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** 지금 시각 "10/23 21:05" (댓글 작성 시간용) */
+export const getNowLabel = () => {
+  const d = new Date()
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export const isFull = (meeting) => meeting.participants.length >= meeting.max
+
+/** 지금 참가 신청을 받을 수 있는 모임인지 */
+export const isRecruiting = (meeting) => meeting.status === 'OPEN' && !isFull(meeting)
+
+/** 화면에 표시할 상태 라벨 + 배지 색 */
+export const getMeetingStatus = (meeting) => {
+  if (meeting.status === 'RUNNING') return { label: '진행중', tone: 'success' }
+  if (meeting.status === 'FINISHED') return { label: '종료', tone: 'gray' }
+  if (isFull(meeting)) return { label: '마감', tone: 'gray' }
+  return { label: '모집중', tone: 'primary' }
+}

@@ -1,0 +1,125 @@
+import { useNavigate, useParams } from 'react-router-dom'
+import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, SectionHeader } from '@/components/common'
+import Icon from '@/components/icons/Icon'
+import SubHeader from '@/components/layout/SubHeader'
+import CommentSection from '@/components/meeting/CommentSection'
+import { meetingRunPath } from '@/constants/navigation'
+import { CURRENT_USER } from '@/constants/user'
+import { getCourse } from '@/mocks/courses'
+import useMeetingStore from '@/stores/useMeetingStore'
+import { formatDistance, formatPace } from '@/utils/format'
+import { formatMeetingDate, getMeetingStatus, isFull } from '@/utils/meeting'
+import styles from './MeetingRoomPage.module.css'
+
+/** 모임방: 참가자 목록 + 댓글 + [러닝 시작하기] */
+export default function MeetingRoomPage() {
+  const meetingId = Number(useParams().id)
+  const navigate = useNavigate()
+  const meeting = useMeetingStore((state) => state.meetings.find((m) => m.id === meetingId))
+  const joinMeeting = useMeetingStore((state) => state.joinMeeting)
+  const leaveMeeting = useMeetingStore((state) => state.leaveMeeting)
+  const startMeeting = useMeetingStore((state) => state.startMeeting)
+
+  if (!meeting) {
+    return (
+      <>
+        <SubHeader title="모임" />
+        <EmptyState icon="users" title="존재하지 않는 모임이에요" />
+      </>
+    )
+  }
+
+  const course = getCourse(meeting.courseId)
+  const status = getMeetingStatus(meeting)
+  const isHost = meeting.host === CURRENT_USER.name
+  const joined = meeting.participants.includes(CURRENT_USER.name)
+  const emptySlotCount = meeting.max - meeting.participants.length
+
+  const goToRun = () => navigate(meetingRunPath(meeting.id))
+  const handleStart = () => {
+    startMeeting(meeting.id)
+    goToRun()
+  }
+
+  // 하단 버튼: 상황에 따라 하나만 보여줘요 (위에서부터 먼저 맞는 조건)
+  let action
+  if (meeting.status === 'FINISHED') action = { label: '종료된 모임이에요', disabled: true }
+  else if (meeting.status === 'RUNNING' && joined) action = { label: '러닝 화면으로 이동', onClick: goToRun }
+  else if (meeting.status === 'RUNNING') action = { label: '이미 러닝이 시작됐어요', disabled: true }
+  else if (isHost) action = { label: '러닝 시작하기', icon: 'play', onClick: handleStart }
+  else if (joined) action = { label: '참가 취소', variant: 'outline', onClick: () => leaveMeeting(meeting.id) }
+  else if (isFull(meeting)) action = { label: '모집 마감', disabled: true }
+  else action = { label: '참가하기', onClick: () => joinMeeting(meeting.id) }
+
+  return (
+    <>
+      <SubHeader title="모임방" />
+
+      <div className={styles.map}>
+        <MapThumbnail seed={course.mapSeed} height={200}>
+          <Badge tone={status.tone}>{status.label}</Badge>
+        </MapThumbnail>
+      </div>
+
+      {/* 모임 정보 + 인원 */}
+      <Card className={styles.info}>
+        <div className={styles.infoText}>
+          <h2 className={styles.title}>{course.title}</h2>
+          <p className={styles.meta}>
+            <Icon name="route" size={14} />
+            {formatDistance(course.distanceKm)} · 목표 {formatPace(meeting.paceSec)}/km
+          </p>
+          <p className={styles.meta}>
+            <Icon name="calendar" size={14} />
+            {formatMeetingDate(meeting.date, meeting.time)}
+          </p>
+        </div>
+        <div className={styles.count}>
+          <strong>
+            {meeting.participants.length}/{meeting.max}
+          </strong>
+          <span>인원</span>
+        </div>
+      </Card>
+
+      {/* 참가자 */}
+      <section className={styles.section}>
+        <SectionHeader title="참가자" />
+        <ul className={styles.members}>
+          {meeting.participants.map((name) => (
+            <li key={name} className={styles.member}>
+              <Avatar name={name} />
+              <span className={styles.memberName}>{name}</span>
+              {name === meeting.host && <Badge variant="soft">방장</Badge>}
+            </li>
+          ))}
+          {Array.from({ length: emptySlotCount }, (_, i) => (
+            <li key={`empty-${i}`} className={styles.member}>
+              <span className={styles.emptySlot}>
+                <Icon name="plus" size={20} />
+              </span>
+              <span className={styles.memberName}>대기중</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className={styles.section}>
+        <CommentSection meetingId={meeting.id} comments={meeting.comments} />
+      </div>
+
+      <BottomCTA>
+        <Button
+          size="lg"
+          fullWidth
+          variant={action.variant}
+          leftIcon={action.icon}
+          disabled={action.disabled}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </Button>
+      </BottomCTA>
+    </>
+  )
+}

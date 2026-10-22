@@ -1,0 +1,235 @@
+# 런팟(RunP) 프론트엔드 팀 가이드
+
+> 7명이 각자 풀스택으로 개발하면서도 **디자인과 코드 스타일을 똑같이 맞추기 위한** 문서예요.
+> 새로 합류했거나 오랜만에 작업한다면 이 문서부터 읽어주세요.
+
+---
+
+## 1. 한눈에 보기
+
+| 항목 | 내용 |
+|---|---|
+| 형태 | 모바일 웹 (최대 폭 480px, PC로 열면 가운데 정렬) |
+| 프론트 | React 19 + Vite, `react-router-dom`(화면 이동), `zustand`(전역 상태) |
+| 백엔드 | Spring Boot + JPA (API 연동 전 — 지금은 `src/mocks`의 임시 데이터 사용) |
+| 스타일 | CSS Modules(`*.module.css`) + 디자인 토큰(`src/styles/tokens.css`) |
+| 폰트 | Pretendard (`index.html`에서 CDN으로 불러옴) |
+
+```bash
+npm install     # 처음 한 번
+npm run dev     # 개발 서버 (http://localhost:5173)
+npm run lint    # 커밋 전에 꼭 실행 — 에러 0개여야 해요
+npm run build   # 배포용 빌드
+```
+
+---
+
+## 2. 폴더 구조
+
+```
+src/
+├─ App.jsx                  ← 모든 화면 주소(Route) 목록. 새 화면은 여기에 등록
+├─ index.css                ← 전체 기본 스타일 (스크롤바 숨김 포함)
+├─ styles/tokens.css        ← 색상·글자 크기·간격 등 디자인 값 ★
+│
+├─ pages/                   ← 화면 1개 = 폴더 안의 [Page.jsx + Page.module.css] 한 쌍
+│  ├─ home/                 홈
+│  ├─ course/               코스 생성 · 코스 목록 · 코스 상세
+│  ├─ meeting/              모임 목록 · 모임 개설 · 모임방 · 러닝 진행
+│  ├─ mypage/               마이페이지
+│  ├─ info/                 이용안내 · 약관
+│  └─ support/              공지사항 · 나의 민원 · 민원 작성 · 자주 묻는 질문
+│
+├─ components/
+│  ├─ common/               ← 공통 컴포넌트 (버튼, 카드, 모달…) ★ 먼저 여기서 찾기
+│  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 더보기 메뉴, 하위 화면 헤더)
+│  ├─ icons/Icon.jsx        ← 모든 아이콘
+│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal)
+│  └─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap)
+│
+├─ constants/               ← 바뀌지 않는 값
+│  ├─ navigation.js         화면 주소(PATHS) · 하단 탭 · 더보기 메뉴 ★
+│  ├─ user.js               현재 사용자 (로그인 전 임시)
+│  ├─ meeting.js            모임 인원 규칙 (최소 2명 ~ 최대 4명)
+│  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
+│  └─ guide.js, terms.js    이용안내 · 약관 본문
+│
+├─ mocks/                   ← 임시 데이터 (API 연동하면 삭제)
+├─ stores/                  ← zustand 전역 상태 (모임, 찜)
+├─ hooks/                   ← 재사용 로직 (GPS 추적, 화면 꺼짐 방지, 모달 공통 동작)
+└─ utils/                   ← 계산·표시용 함수 (거리·페이스 표시, 날짜, 좌표 거리)
+```
+
+---
+
+## 3. 화면과 주소
+
+| 주소 | 화면 | 파일 | 헤더 |
+|---|---|---|---|
+| `/` | 홈 | `pages/home/HomePage` | 로고 + 햄버거 |
+| `/courses/new` | 코스 만들기 | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
+| `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
+| `/courses/:id` | 코스 상세 + 리뷰 모달 | `pages/course/CourseDetailPage` | 뒤로가기 |
+| `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/날짜순) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
+| `/meetings/new?courseId=1` | 모임 개설 | `pages/meeting/MeetingCreatePage` | 뒤로가기 |
+| `/meetings/:id` | 모임방 (참가자·댓글) | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
+| `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
+| `/mypage` | 마이페이지 | `pages/mypage/MyPage` | 로고 + 햄버거 |
+| `/guide?tab=usage` | 이용안내 (usage / rules / caution) | `pages/info/GuidePage` | 뒤로가기 |
+| `/terms/:type` | 약관 4종 | `pages/info/TermsPage` | 뒤로가기 |
+| `/support/...` | 공지사항 · 나의 민원 · 민원 작성 · FAQ | `pages/support/*` | 뒤로가기 |
+
+### 핵심 흐름: 코스 → 모임 → 러닝
+```
+코스 목록 → 코스 상세 ─[함께 뛸 사람 모집하기]→ 모임 개설 ─[모임 만들기]→ 모임방
+          ─(방장)[러닝 시작하기]→ 러닝 진행 ─[러닝 종료]→ 모임방("종료된 모임이에요")
+```
+- 모임방 하단 버튼은 상황마다 하나만 보여요: 방장이면 `러닝 시작하기`, 참가자면 `참가 취소`, 아니면 `참가하기`. 정원이 찼으면 `모집 마감`이에요.
+- **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
+- 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 날짜순으로 보여줘요.
+- 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
+
+---
+
+## 4. 팀 규칙 (디자인 통일) ★ 꼭 지켜주세요
+
+1. **색상·크기는 `tokens.css` 변수만 쓰기**
+   ```css
+   color: var(--color-primary);       /* ✅ */
+   color: #2563eb;                    /* ❌ hex 직접 사용 금지 */
+   padding: var(--space-4);           /* ✅ 간격은 4px 단위 토큰 */
+   ```
+2. **공통 컴포넌트를 먼저 찾기** — `src/components/common/`에 있으면 그대로 가져다 쓰기.
+   없는 게 필요하면 **새로 만들기 전에 팀 채널에 공유**해서 중복을 막아요.
+   ```jsx
+   import { Button, Card, Badge } from '@/components/common'
+   ```
+3. **화면 1개 = `Page.jsx` + `Page.module.css` 한 쌍.** 다른 페이지의 CSS를 import 하지 않기.
+4. **주소 문자열을 직접 쓰지 않기** — `constants/navigation.js`의 `PATHS`와 함수를 사용.
+   ```jsx
+   <Button to={courseDetailPath(3)}>   // ✅
+   <Button to="/courses/3">            // ❌
+   ```
+5. **import는 `@/`로 시작** (`@/` = `src/`). `../../../` 같은 상대 경로는 같은 폴더 안에서만 써요.
+6. **API 연동 전 임시 코드에는 `// TODO:` 주석**을 달아요. 나중에 `TODO`로 검색해서 한 번에 찾을 수 있어요.
+7. **커밋 전 `npm run lint` 통과**가 필수예요.
+
+### 새 화면 추가하는 법
+1. `src/pages/<기능>/NewPage.jsx` + `NewPage.module.css` 만들기
+2. `constants/navigation.js`의 `PATHS`에 주소 추가
+3. `App.jsx`에 `<Route>` 추가
+   - 탭 화면(로고 헤더)이면 첫 번째 `<Route element={<AppLayout />}>` 안에
+   - 하위 화면(뒤로가기 헤더)이면 두 번째 `<Route element={<AppLayout showHeader={false} />}>` 안에 넣고, 페이지 맨 위에 `<SubHeader title="..." />`를 둬요.
+4. 하단 탭이나 더보기 메뉴에 넣어야 하면 `BOTTOM_TABS` / `MORE_MENU`에 추가해요. 하단 탭이 어떤 주소에서 선택돼 보일지는 `BottomNav.jsx`의 `isTabActive`에 있어요.
+
+### 아이콘 추가하는 법
+`components/icons/Icon.jsx`의 `PATHS`에 24×24 기준 SVG `<path>`를 추가하고 `<Icon name="새이름" />`으로 써요.
+
+---
+
+## 5. 공통 컴포넌트 목록 (`@/components/common`)
+
+| 컴포넌트 | 용도 | 예시 |
+|---|---|---|
+| `Button` | 버튼. `to`를 주면 페이지 이동 링크가 됨 | `<Button variant="outline" size="sm" leftIcon="edit">` |
+| `IconButton` | 아이콘만 있는 버튼 (`label` 필수) | `<IconButton icon="share" label="공유" />` |
+| `Card` | 흰 배경 + 둥근 모서리 + 그림자 | `<Card padding="none">` |
+| `Badge` | 상태 표시 | `<Badge tone="gray" variant="soft">마감</Badge>` |
+| `Tabs` | 탭(`segment`) / 필터 칩(`chip`) | `<Tabs items={[...]} value={v} onChange={setV} />` |
+| `Input` / `TextArea` | 입력칸 (라벨, 글자 수, 에러, 왼쪽 아이콘) | `<Input label="제목" leftIcon="search" />` |
+| `SelectSheet` | 누르면 아래에서 선택 창이 뜨는 셀렉트 | 지역 선택, 정렬 |
+| `Modal` | 아래에서 올라오는 모달 (ESC·바깥 클릭 시 닫힘) | 리뷰, 러닝 종료 확인 |
+| `Stepper` | − 숫자 + | 모집 인원 |
+| `ListItem` | 한 줄 목록 + `>` 또는 오른쪽 요소 | 더보기 메뉴, 공지 목록 |
+| `Accordion` | 접고 펼치는 카드 | 더보기 메뉴 그룹, FAQ |
+| `Notice` | 노란/파란 안내 박스 | 인원 제한, GPS 오류 |
+| `StatGrid` | 라벨 + 큰 숫자 가로 나열 | 거리·시간·완주·별점 |
+| `StatItem` | 아이콘 + 작은 수치 | 카드 안 `5.0km` |
+| `Rating` | 별점 (읽기 전용) | 리뷰 |
+| `Avatar` | 프로필 동그라미 (이름 첫 글자) | 참가자, 댓글 |
+| `PageTitle` / `SectionHeader` | 페이지 제목 / 섹션 제목 + 전체보기 | |
+| `ScrollRow` | 화면 끝까지 이어지는 가로 스크롤 | 홈 모집 중 모임 |
+| `BottomCTA` | 하단 탭 위에 붙는 주요 버튼 영역 | 모집하기, 러닝 시작 |
+| `EmptyState` | 목록이 비었을 때 안내 | 검색 결과 없음 |
+| `MapThumbnail` | **가짜** 지도 썸네일 (지도 API 연동 전) | 코스 카드 |
+
+---
+
+## 6. 데이터와 상태
+
+### 임시 데이터 (`src/mocks/`)
+- `courses.js`, `reviews.js`, `meetings.js`, `support.js` — **API 연동 전까지만** 사용해요.
+- 백엔드 API를 만들 때 **이 파일의 필드 이름과 구조를 참고**하면 프론트 수정이 최소화돼요.
+
+  | 데이터 | 주요 필드 |
+  |---|---|
+  | 코스 | `id, title, district, dong, startLat, startLng, distanceKm, paceSec, likes, completions, rating, reviewCount, tags[{label, highlight}], recommended, limitNotice?, createdAt` |
+  | 리뷰 | `id, courseId, author, rating, content, photos[], createdAt` |
+  | 모임 | `id, courseId, date("2026-10-24"), time("06:30"), paceSec, max(2~4), status(OPEN/RUNNING/FINISHED), host, participants[], comments[]` |
+
+- **단위:** 페이스는 **초/km 숫자**(`330`)로 저장하고, 화면 표시는 `formatPace(330)` → `5'30"`로 해요. 거리는 km 숫자예요.
+- 모임의 "마감"은 따로 저장하지 않아요. **참가자 수 ≥ 최대 인원**이면 마감으로 계산해요(`utils/meeting.js`).
+
+### 전역 상태 (`src/stores/`, zustand)
+| 파일 | 내용 | 저장 위치 |
+|---|---|---|
+| `useMeetingStore.js` | 모임 목록 + 개설·참가·취소·댓글·시작·종료 | **sessionStorage** (새로고침해도 유지, 탭을 닫으면 초기화) |
+| `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
+
+```jsx
+// 꺼내 쓰는 법
+const meetings = useMeetingStore((state) => state.meetings)
+const joinMeeting = useMeetingStore((state) => state.joinMeeting)
+```
+- 임시 모임 데이터가 꼬이면 개발자도구 → Application → Session Storage → `runp-meetings-v2`를 삭제하세요.
+- 임시 데이터 구조를 바꿨다면 `useMeetingStore.js`의 저장 이름 끝 숫자(`-v2`)를 올려요. 그래야 팀원들 브라우저에 남은 예전 데이터가 무시돼요.
+- **현재 사용자**는 `constants/user.js`의 `CURRENT_USER`(임시)예요. 로그인을 붙이면 여기만 바꾸면 돼요.
+
+### API 연동 계획 (제안)
+- `src/api/` 폴더를 만들고 axios(설치돼 있음) 공통 설정을 한 곳에 둬요.
+- 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
+
+---
+
+## 7. 러닝(GPS) 기능 주의사항 ⚠️
+
+- **https 또는 localhost에서만 동작해요.** GPS와 화면 꺼짐 방지는 보안 환경에서만 허용돼요.
+  휴대폰에서 `http://192.168.x.x:5173`으로 접속하면 **둘 다 막혀요.** 휴대폰으로 테스트하려면 Vite https 설정(`@vitejs/plugin-basic-ssl`)이나 ngrok 같은 터널이 필요해요.
+- **화면 꺼짐 방지** (`hooks/useWakeLock.js`, Screen Wake Lock API)
+  - 러닝 화면에 있는 동안만 화면이 자동으로 꺼지지 않아요.
+  - 사용자가 **전원 버튼을 누르거나 다른 앱으로 가면 웹에서는 GPS를 받을 수 없어요.** 브라우저 자체의 한계예요.
+  - iOS 16.4 미만 등 지원하지 않는 브라우저에서는 "화면을 켜 두세요" 안내가 떠요.
+- **GPS 추적** (`hooks/useRunTracker.js`)
+  - 오차 50m 초과 위치는 버리고, 3m 미만 이동은 무시해요. 위치가 튀거나 제자리에서 거리가 늘어나는 것을 막기 위해서예요.
+  - PC(와이파이 위치)는 오차가 커서 경로가 거의 안 그려질 수 있어요. 실제 테스트는 휴대폰 야외에서 해요.
+- 러닝 중에 하단 탭으로 다른 화면에 가면 **기록이 멈춰요.** 막을지 정책 결정이 필요해요.
+- 러닝 지도는 지금 **격자 배경 위에 경로만** 그려요. 카카오맵/네이버맵 연동은 TODO예요(`components/meeting/LiveRouteMap.jsx`).
+
+---
+
+## 8. 개발하며 겪은 문제와 해결 (같은 실수 반복 방지)
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| 목록에서 스크롤한 채 상세로 가면 중간부터 보임 | `BrowserRouter`는 페이지가 바뀌어도 스크롤을 초기화하지 않음 | `components/layout/ScrollToTop.jsx`로 주소가 바뀔 때마다 맨 위로 |
+| 화면이 좌우로 살짝씩 밀림 | 페이지마다 스크롤바가 생겼다 사라짐 | `index.css`에서 **모든 스크롤바 숨김** (스크롤은 됨) |
+| 날짜·시간 칸에 아이콘이 2개 | 브라우저 기본 달력 아이콘 + 우리 아이콘 | 기본 아이콘을 투명하게 칸 전체에 덮음 (`Field.module.css`) |
+| `npm run lint` 에러: *Compilation Skipped / preserve-manual-memoization* | React Compiler 규칙: `useCallback` 의존성 배열 불일치 | **`useCallback`/`useMemo`를 직접 쓰지 않아도 돼요** (컴파일러가 최적화) |
+| 개발 모드에서 화면 꺼짐 방지가 해제되지 않고 남음 | `main.jsx`의 `StrictMode`가 개발 때 effect를 일부러 두 번 실행 | 정상 동작이에요. effect에는 꼭 정리(cleanup) 함수를 쓰고, 비동기 요청은 "이미 화면을 벗어났는지" 확인 (`useWakeLock.js` 참고) |
+
+> 💡 lint 규칙 참고: `useEffect` 안에서 바로 `setState`를 호출하면 lint 에러가 나요.
+> 값은 렌더링 중에 계산하고, `setState`는 이벤트 핸들러(클릭 등)나 콜백(타이머, GPS 수신 등) 안에서 호출하세요.
+
+---
+
+## 9. 아직 남은 일 (TODO)
+
+- [ ] 백엔드 API 연동 (`TODO`로 검색)
+- [ ] 로그인 / 회원가입 → `CURRENT_USER` 교체
+- [ ] 지도 API 연동 (코스 생성 경로 그리기, 썸네일, 러닝 지도)
+- [ ] 러닝 기록 저장 + 마이페이지 기록 화면
+- [ ] 공지 상세 · 민원 상세 화면
+- [ ] 마이페이지 메뉴(내가 만든 코스, 참여한 모임, 찜한 코스, 알림 설정, 로그아웃) 실제 동작
+- [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
+- [ ] 러닝 중 다른 화면 이동 시 처리 정책
+- [ ] 리뷰 작성 기능 (지금은 보기만 가능, 사진은 임시 외부 이미지 — 인터넷 연결 필요)

@@ -1,0 +1,38 @@
+.card {
+  position: relative;
+}
+
+.body {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.title {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 제목 링크를 카드 전체로 늘려서 카드 어디를 눌러도 이동 */
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.meta {
+  margin-top: 2px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.stats {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.dimmed {
+  opacity: 0.6;
+}

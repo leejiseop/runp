@@ -1,0 +1,65 @@
+// 화면 주소 / 하단 탭 / 더보기 메뉴 정의. 메뉴 추가·수정은 여기서만 하세요.
+export const PATHS = {
+  HOME: '/',
+  COURSE_CREATE: '/courses/new',
+  COURSE_LIST: '/courses',
+  COURSE_DETAIL: '/courses/:id',
+  MEETING_LIST: '/meetings',
+  MEETING_CREATE: '/meetings/new', // ?courseId=1
+  MEETING_ROOM: '/meetings/:id',
+  MEETING_RUN: '/meetings/:id/run',
+  MYPAGE: '/mypage',
+  GUIDE: '/guide',
+  TERMS: '/terms/:type',
+  NOTICES: '/support/notices',
+  INQUIRIES: '/support/inquiries',
+  INQUIRY_CREATE: '/support/inquiries/new',
+  FAQ: '/support/faq',
+}
+
+export const guidePath = (tab) => `${PATHS.GUIDE}?tab=${tab}`
+export const termsPath = (type) => PATHS.TERMS.replace(':type', type)
+export const courseDetailPath = (id) => PATHS.COURSE_DETAIL.replace(':id', id)
+export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId=${courseId}`
+export const meetingRoomPath = (id) => PATHS.MEETING_ROOM.replace(':id', id)
+export const meetingRunPath = (id) => PATHS.MEETING_RUN.replace(':id', id)
+
+export const BOTTOM_TABS = [
+  { path: PATHS.COURSE_CREATE, label: '코스 생성', icon: 'mapPin' },
+  { path: PATHS.COURSE_LIST, label: '코스 목록', icon: 'list' },
+  { path: PATHS.HOME, label: '홈', icon: 'home' },
+  { path: PATHS.MEETING_LIST, label: '모임 목록', icon: 'users' },
+  { path: PATHS.MYPAGE, label: '마이페이지', icon: 'user' },
+]
+
+export const MORE_MENU = [
+  {
+    title: '이용안내',
+    icon: 'user',
+    items: [
+      { label: '이용방법', to: guidePath('usage') },
+      { label: '이용규칙', to: guidePath('rules') },
+      { label: '주의사항', to: guidePath('caution') },
+    ],
+  },
+  {
+    title: '약관상세',
+    icon: 'file',
+    items: [
+      { label: '서비스이용약관', to: termsPath('service') },
+      { label: '개인정보 수집 및 동의', to: termsPath('privacy-consent') },
+      { label: '위치정보 이용동의', to: termsPath('location') },
+      { label: '개인정보 처리방침', to: termsPath('privacy-policy') },
+    ],
+  },
+  {
+    title: '고객센터',
+    icon: 'headset',
+    items: [
+      { label: '공지사항', to: PATHS.NOTICES },
+      { label: '나의 민원', to: PATHS.INQUIRIES },
+      { label: '민원 작성', to: PATHS.INQUIRY_CREATE },
+      { label: '자주 묻는 질문', to: PATHS.FAQ },
+    ],
+  },
+]
