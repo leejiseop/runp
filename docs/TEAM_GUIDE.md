@@ -16,11 +16,19 @@
 | 폰트 | Pretendard (`index.html`에서 CDN으로 불러옴) |
 
 ```bash
+cp .env.example .env.local   # 처음 한 번 — 카카오맵 키 입력 (아래 '카카오맵 설정' 참고)
 npm install     # 처음 한 번
 npm run dev     # 개발 서버 (http://localhost:5173)
 npm run lint    # 커밋 전에 꼭 실행 — 에러 0개여야 해요
 npm run build   # 배포용 빌드
 ```
+
+### 카카오맵 설정
+1. https://developers.kakao.com → 내 애플리케이션 → 앱 선택(없으면 추가) → **앱 키 > JavaScript 키** 복사
+2. 같은 앱의 **플랫폼 > Web > 사이트 도메인**에 `http://localhost:5173` 추가 (배포 주소도 나중에 추가)
+3. 프로젝트 루트의 `.env.local`에 `VITE_KAKAO_MAP_KEY=복사한키` 입력 → 개발 서버 재시작
+- 키가 없으면 지도 자리에 안내 문구가 떠요. `.env.local`은 Git에 올라가지 않으니 **키는 팀 채널로 따로 공유**해요.
+- SDK는 `utils/loadKakaoMap.js`에서 필요할 때 한 번만 불러와요.
 
 ---
 
@@ -69,7 +77,9 @@ src/
 | 주소 | 화면 | 파일 | 헤더 |
 |---|---|---|---|
 | `/` | 홈 | `pages/home/HomePage` | 로고 + 햄버거 |
-| `/courses/new` | 코스 만들기 | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
+| `/courses/new` | 코스 만들기 — 방법 선택 (GPS / 직접 그리기) | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
+| `/courses/new/draw` | 코스 직접 그리기 (카카오맵 터치로 지점 찍기 · 되돌리기 · 그리기 완료) | `pages/course/CourseDrawPage` | 뒤로가기 |
+| `/courses/new/form?method=draw` | 코스 정보 입력 (그린 경로 미리보기 + 이름·난이도·소개) | `pages/course/CourseFormPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
 | `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
 | `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
@@ -184,6 +194,7 @@ src/
 | `useMeetingStore.js` | 모임 목록 + 개설·참가·취소·댓글·시작·종료 | **sessionStorage** (새로고침해도 유지, 탭을 닫으면 초기화) |
 | `useReviewStore.js` | 리뷰 목록 + 작성·수정 | 메모리 (새로고침하면 초기화) |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
+| `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록) — 그리기 ↔ 정보 입력 화면 공유 | 메모리 (코스 등록 시 초기화) |
 
 ```jsx
 // 꺼내 쓰는 법
@@ -237,6 +248,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 
 - [ ] 백엔드 API 연동 (`TODO`로 검색)
 - [ ] 로그인 / 회원가입 → `CURRENT_USER` 교체
+- [ ] 코스 생성: GPS로 경로 기록 화면 (직접 그리기는 완료)
 - [ ] 지도 API 연동 (코스 생성 경로 그리기, 썸네일, 러닝 지도)
 - [ ] 러닝 기록 저장 API (지금 "달린 코스"는 종료된 모임 중 내가 참가한 것)
 - [ ] 코스 작성자 정보 → "내가 만든 코스" (지금은 임시 데이터에 작성자가 없어 항상 0개)

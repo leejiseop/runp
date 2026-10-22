@@ -6,9 +6,11 @@ import styles from './BottomNav.module.css'
 /** 지금 주소(pathname)에서 이 탭을 선택된 상태로 보여줄지 */
 function isTabActive(tabPath, pathname) {
   if (tabPath === PATHS.HOME) return pathname === PATHS.HOME
-  if (tabPath === PATHS.COURSE_CREATE) return pathname === PATHS.COURSE_CREATE
-  // 코스 목록 탭: /courses, /courses/3 (상세) — 단 /courses/new(코스 생성)는 제외
-  if (tabPath === PATHS.COURSE_LIST) return pathname.startsWith(PATHS.COURSE_LIST) && pathname !== PATHS.COURSE_CREATE
+  // 코스 생성 탭: /courses/new, /courses/new/gps 등
+  const isCourseCreate = pathname.startsWith(PATHS.COURSE_CREATE)
+  if (tabPath === PATHS.COURSE_CREATE) return isCourseCreate
+  // 코스 목록 탭: /courses, /courses/3 (상세) — 단 코스 생성 화면은 제외
+  if (tabPath === PATHS.COURSE_LIST) return pathname.startsWith(PATHS.COURSE_LIST) && !isCourseCreate
   // 나머지 탭: 하위 화면까지 포함 (예: /meetings/3/run → 모임 목록 탭)
   return pathname.startsWith(tabPath)
 }

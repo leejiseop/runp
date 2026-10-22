@@ -1,0 +1,41 @@
+/* 코스 직접 그리기 화면 */
+.hint {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.mapArea {
+  position: relative;
+  height: max(360px, 58dvh);
+}
+
+/* 지도 위에 떠 있는 거리 표시 + 되돌리기 버튼 */
+.toolbar {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  right: var(--space-3);
+  z-index: 1; /* 카카오맵 위로 */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  pointer-events: none; /* 빈 곳은 지도 터치가 되도록 */
+}
+
+.toolbar > * {
+  pointer-events: auto;
+}
+
+.summary {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  background: var(--color-surface);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-card);
+}
+
+.summary strong {
+  color: var(--color-primary);
+}

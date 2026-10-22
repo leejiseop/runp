@@ -1,61 +1,45 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Button, Input, MapThumbnail, PageTitle, Tabs, TextArea } from '@/components/common'
-import { PATHS } from '@/constants/navigation'
+import { Link } from 'react-router-dom'
+import { PageTitle } from '@/components/common'
+import Icon from '@/components/icons/Icon'
+import { courseFormPath, PATHS } from '@/constants/navigation'
 import styles from './CourseCreatePage.module.css'
 
-const LEVELS = [
-  { value: 'EASY', label: '쉬움' },
-  { value: 'NORMAL', label: '보통' },
-  { value: 'HARD', label: '어려움' },
+const METHOD_OPTIONS = [
+  {
+    to: courseFormPath('gps'), // TODO: GPS로 경로 기록하는 화면으로 교체
+    icon: 'route',
+    title: 'GPS 기반 코스 생성',
+    description: '직접 달리면서 이동한 경로를 그대로 코스로 만들어요. 실제로 달린 길이라 정확해요.',
+  },
+  {
+    to: PATHS.COURSE_DRAW,
+    icon: 'edit',
+    title: '코스 직접 그리기',
+    description: '지도에서 지점을 하나씩 찍어 경로를 그려요. 달리기 전에 미리 코스를 계획할 때 좋아요.',
+  },
 ]
 
+/** 코스 생성 탭: 만드는 방법 선택 */
 export default function CourseCreatePage() {
-  const navigate = useNavigate()
-  const [form, setForm] = useState({ title: '', level: 'NORMAL', description: '' })
-  const update = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }))
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    // TODO: POST /api/courses
-    navigate(PATHS.COURSE_LIST)
-  }
-
   return (
     <>
-      <PageTitle title="코스 만들기" description="지도에 경로를 그리고 나만의 러닝 코스를 등록해요." />
-      <form className={styles.form} onSubmit={handleSubmit}>
-        <div className={styles.map}>
-          <MapThumbnail seed={1} height={200}>
-            <div className={styles.mapOverlay}>
-              <Button variant="white" size="sm" leftIcon="edit">
-                경로 그리기
-              </Button>
-            </div>
-          </MapThumbnail>
-        </div>
-        <Input
-          label="코스 이름"
-          placeholder="예) 여의도 한강공원 5km"
-          maxLength={30}
-          value={form.title}
-          onChange={(e) => update('title')(e.target.value)}
-        />
-        <div className={styles.group}>
-          <span className={styles.label}>난이도</span>
-          <Tabs items={LEVELS} value={form.level} onChange={update('level')} ariaLabel="난이도" />
-        </div>
-        <TextArea
-          label="코스 소개"
-          placeholder="코스의 특징, 주의할 점 등을 적어주세요."
-          maxLength={300}
-          value={form.description}
-          onChange={(e) => update('description')(e.target.value)}
-        />
-        <Button type="submit" size="lg" fullWidth disabled={!form.title.trim()}>
-          코스 등록하기
-        </Button>
-      </form>
+      <PageTitle title="코스 만들기" description="어떤 방법으로 코스를 만들까요?" />
+      <ul className={styles.options}>
+        {METHOD_OPTIONS.map((option) => (
+          <li key={option.title}>
+            <Link to={option.to} className={styles.option}>
+              <span className={styles.icon}>
+                <Icon name={option.icon} size={28} />
+              </span>
+              <span className={styles.text}>
+                <strong className={styles.title}>{option.title}</strong>
+                <span className={styles.description}>{option.description}</span>
+              </span>
+              <Icon name="chevronRight" size={20} className={styles.chevron} />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </>
   )
 }
