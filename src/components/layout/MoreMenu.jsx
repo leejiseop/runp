@@ -1,11 +1,12 @@
-import { Accordion, IconButton, ListItem } from '@/components/common'
+import { Card, IconButton, ListItem } from '@/components/common'
+import Icon from '@/components/icons/Icon'
 import { MORE_MENU } from '@/constants/navigation'
 import useOverlay from '@/hooks/useOverlay'
 import Logo from './Logo'
 import styles from './MoreMenu.module.css'
 
 /**
- * 햄버거 버튼으로 여는 더보기 메뉴 (이용안내 / 약관상세 / 고객센터)
+ * 햄버거 버튼으로 여는 더보기 메뉴 (이용안내 / 고객센터 / 약관상세)
  * 메뉴 항목을 누르면 다른 주소로 이동하면서 자연스럽게 닫혀요. (열림 여부는 AppLayout 참고)
  * @param animate  true면 나타날 때 살짝 떠오르는 애니메이션
  */
@@ -21,11 +22,17 @@ export default function MoreMenu({ open, onClose, animate = true }) {
       </div>
       <div className={styles.groups}>
         {MORE_MENU.map((group) => (
-          <Accordion key={group.title} title={group.title} icon={group.icon} defaultOpen>
+          <Card key={group.title} padding="none">
+            <h2 className={styles.groupTitle}>
+              <span className={styles.groupIcon}>
+                <Icon name={group.icon} size={22} />
+              </span>
+              {group.title}
+            </h2>
             {group.items.map((item) => (
               <ListItem key={item.to} title={item.label} to={item.to} />
             ))}
-          </Accordion>
+          </Card>
         ))}
       </div>
     </aside>

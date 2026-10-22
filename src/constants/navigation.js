@@ -34,6 +34,7 @@ export const BOTTOM_TABS = [
   { path: PATHS.MYPAGE, label: '마이페이지', icon: 'user' },
 ]
 
+// 더보기(햄버거) 메뉴: 이용안내 → 고객센터 → 약관상세 순서
 export const MORE_MENU = [
   {
     title: '이용안내',
@@ -45,6 +46,15 @@ export const MORE_MENU = [
     ],
   },
   {
+    title: '고객센터',
+    icon: 'headset',
+    items: [
+      { label: '공지사항', to: PATHS.NOTICES },
+      { label: '나의 민원', to: PATHS.INQUIRIES }, // 민원 작성은 나의 민원 화면의 [민원 작성하기]로
+      { label: '자주 묻는 질문', to: PATHS.FAQ },
+    ],
+  },
+  {
     title: '약관상세',
     icon: 'file',
     items: [
@@ -52,16 +62,6 @@ export const MORE_MENU = [
       { label: '개인정보 수집 및 동의', to: termsPath('privacy-consent') },
       { label: '위치정보 이용동의', to: termsPath('location') },
       { label: '개인정보 처리방침', to: termsPath('privacy-policy') },
-    ],
-  },
-  {
-    title: '고객센터',
-    icon: 'headset',
-    items: [
-      { label: '공지사항', to: PATHS.NOTICES },
-      { label: '나의 민원', to: PATHS.INQUIRIES },
-      { label: '민원 작성', to: PATHS.INQUIRY_CREATE },
-      { label: '자주 묻는 질문', to: PATHS.FAQ },
     ],
   },
 ]

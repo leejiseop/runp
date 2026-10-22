@@ -15,28 +15,11 @@
   text-align: left;
 }
 
-.icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  border-radius: var(--radius-full);
-  background: var(--color-primary-light);
-  color: var(--color-primary);
-}
-
 .title {
   flex: 1;
   font-size: var(--font-size-md);
   font-weight: 700;
   color: var(--color-text);
-}
-
-.titleLarge {
-  font-size: var(--font-size-xl);
-  font-weight: 800;
-  color: var(--color-navy);
 }
 
 .chevron {
