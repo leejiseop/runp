@@ -9,6 +9,7 @@ export const PATHS = {
   MEETING_ROOM: '/meetings/:id',
   MEETING_RUN: '/meetings/:id/run',
   MYPAGE: '/mypage',
+  MY_RECORDS: '/mypage/records', // ?tab=runs | courses | reviews
   GUIDE: '/guide',
   TERMS: '/terms/:type',
   NOTICES: '/support/notices',
@@ -19,6 +20,7 @@ export const PATHS = {
 
 export const guidePath = (tab) => `${PATHS.GUIDE}?tab=${tab}`
 export const termsPath = (type) => PATHS.TERMS.replace(':type', type)
+export const myRecordsPath = (tab) => `${PATHS.MY_RECORDS}?tab=${tab}`
 export const courseDetailPath = (id) => PATHS.COURSE_DETAIL.replace(':id', id)
 export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId=${courseId}`
 export const meetingRoomPath = (id) => PATHS.MEETING_ROOM.replace(':id', id)

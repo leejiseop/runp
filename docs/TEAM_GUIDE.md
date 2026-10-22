@@ -36,7 +36,7 @@ src/
 │  ├─ home/                 홈
 │  ├─ course/               코스 생성 · 코스 목록 · 코스 상세
 │  ├─ meeting/              모임 목록 · 모임 개설 · 모임방 · 러닝 진행
-│  ├─ mypage/               마이페이지
+│  ├─ mypage/               마이페이지 · 내 러닝 기록
 │  ├─ info/                 이용안내 · 약관
 │  └─ support/              공지사항 · 나의 민원 · 민원 작성 · 자주 묻는 질문
 │
@@ -44,13 +44,15 @@ src/
 │  ├─ common/               ← 공통 컴포넌트 (버튼, 카드, 모달…) ★ 먼저 여기서 찾기
 │  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 더보기 메뉴, 하위 화면 헤더)
 │  ├─ icons/Icon.jsx        ← 모든 아이콘
-│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal)
-│  └─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap)
+│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm)
+│  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap)
+│  └─ mypage/               ← 마이페이지 전용 (MannerGauge — 매너점수 반원 게이지)
 │
 ├─ constants/               ← 바뀌지 않는 값
 │  ├─ navigation.js         화면 주소(PATHS) · 하단 탭 · 더보기 메뉴 ★
 │  ├─ user.js               현재 사용자 (로그인 전 임시)
 │  ├─ meeting.js            모임 인원 규칙 (최소 2명 ~ 최대 4명)
+│  ├─ review.js             리뷰 태그 목록 · 태그/사진 최대 개수
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
 │  └─ guide.js, terms.js    이용안내 · 약관 본문
 │
@@ -69,12 +71,13 @@ src/
 | `/` | 홈 | `pages/home/HomePage` | 로고 + 햄버거 |
 | `/courses/new` | 코스 만들기 | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
-| `/courses/:id` | 코스 상세 + 리뷰 모달 | `pages/course/CourseDetailPage` | 뒤로가기 |
+| `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
 | `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
 | `/meetings/new?courseId=1` | 모임 개설 | `pages/meeting/MeetingCreatePage` | 뒤로가기 |
 | `/meetings/:id` | 모임방 (참가자·댓글) | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
 | `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
-| `/mypage` | 마이페이지 | `pages/mypage/MyPage` | 로고 + 햄버거 |
+| `/mypage` | 마이페이지 (계정정보 · 매너점수 · 러닝 기록 · 계정 관리) | `pages/mypage/MyPage` | 로고 + 햄버거 |
+| `/mypage/records?tab=runs` | 내 러닝 기록 (runs / courses / reviews) | `pages/mypage/MyRecordsPage` | 뒤로가기 |
 | `/guide?tab=usage` | 이용안내 (usage / rules / caution) | `pages/info/GuidePage` | 뒤로가기 |
 | `/terms/:type` | 약관 4종 | `pages/info/TermsPage` | 뒤로가기 |
 | `/support/...` | 공지사항 · 나의 민원 · 민원 작성 · FAQ | `pages/support/*` | 뒤로가기 |
@@ -89,6 +92,7 @@ src/
 - **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
+- **리뷰는 한 사람당 코스별로 하나**예요. 내 리뷰가 없으면 리뷰 모달에 [리뷰 작성하기], 있으면 내 리뷰가 맨 위에 오고 [수정] 버튼이 생겨요. 남의 리뷰는 수정할 수 없어요. 태그는 `constants/review.js`의 목록에서만 골라요(최대 5개).
 - 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
 
 ---
@@ -166,17 +170,19 @@ src/
 
   | 데이터 | 주요 필드 |
   |---|---|
-  | 코스 | `id, title, district, dong, startLat, startLng, distanceKm, paceSec, likes, completions, rating, reviewCount, tags[{label, highlight}], recommended, limitNotice?, createdAt` |
-  | 리뷰 | `id, courseId, author, rating, content, photos[], createdAt` |
+  | 코스 | `id, title, district, dong, startLat, startLng, distanceKm, paceSec, likes, completions, tags[{label, highlight}], recommended, limitNotice?, createdAt` |
+  | 리뷰 | `id, courseId, author, rating(1~5), content, tags[], photos[], createdAt` |
   | 모임 | `id, courseId, date("2026-10-24"), time("06:30"), paceSec, max(2~4), status(OPEN/RUNNING/FINISHED), host, participants[], comments[]` |
 
 - **단위:** 페이스는 **초/km 숫자**(`330`)로 저장하고, 화면 표시는 `formatPace(330)` → `5'30"`로 해요. 거리는 km 숫자예요.
+- 코스의 **별점 평균과 리뷰 수는 저장하지 않고** 리뷰 목록에서 계산해요 (`utils/review.js`의 `getAverageRating`).
 - 모임의 "마감"은 따로 저장하지 않아요. **참가자 수 ≥ 최대 인원**이면 마감으로 계산해요(`utils/meeting.js`).
 
 ### 전역 상태 (`src/stores/`, zustand)
 | 파일 | 내용 | 저장 위치 |
 |---|---|---|
 | `useMeetingStore.js` | 모임 목록 + 개설·참가·취소·댓글·시작·종료 | **sessionStorage** (새로고침해도 유지, 탭을 닫으면 초기화) |
+| `useReviewStore.js` | 리뷰 목록 + 작성·수정 | 메모리 (새로고침하면 초기화) |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 
 ```jsx
@@ -186,7 +192,9 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 ```
 - 임시 모임 데이터가 꼬이면 개발자도구 → Application → Session Storage → `runp-meetings-v2`를 삭제하세요.
 - 임시 데이터 구조를 바꿨다면 `useMeetingStore.js`의 저장 이름 끝 숫자(`-v2`)를 올려요. 그래야 팀원들 브라우저에 남은 예전 데이터가 무시돼요.
-- **현재 사용자**는 `constants/user.js`의 `CURRENT_USER`(임시)예요. 로그인을 붙이면 여기만 바꾸면 돼요.
+- **현재 사용자**는 `constants/user.js`의 `CURRENT_USER`(임시: 이름, 이메일, 지역, 매너점수)예요. 로그인을 붙이면 여기만 바꾸면 돼요.
+- **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 0~100점, 처음 50점. 평가 규칙은 이용안내 > 이용방법에 있어요(`constants/guide.js`).
+- **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
 
 ### API 연동 계획 (제안)
 - `src/api/` 폴더를 만들고 axios(설치돼 있음) 공통 설정을 한 곳에 둬요.
@@ -230,9 +238,12 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 백엔드 API 연동 (`TODO`로 검색)
 - [ ] 로그인 / 회원가입 → `CURRENT_USER` 교체
 - [ ] 지도 API 연동 (코스 생성 경로 그리기, 썸네일, 러닝 지도)
-- [ ] 러닝 기록 저장 + 마이페이지 기록 화면
+- [ ] 러닝 기록 저장 API (지금 "달린 코스"는 종료된 모임 중 내가 참가한 것)
+- [ ] 코스 작성자 정보 → "내가 만든 코스" (지금은 임시 데이터에 작성자가 없어 항상 0개)
+- [ ] 매너점수 평가(좋아요·싫어요) 기능과 API
 - [ ] 공지 상세 · 민원 상세 화면
-- [ ] 마이페이지 메뉴(내가 만든 코스, 참여한 모임, 찜한 코스, 알림 설정, 로그아웃) 실제 동작
+- [ ] 마이페이지 계정 관리(차단 목록 관리, 사용자 정보 수정, 로그아웃) 화면
 - [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
 - [ ] 러닝 중 다른 화면 이동 시 처리 정책
-- [ ] 리뷰 작성 기능 (지금은 보기만 가능, 사진은 임시 외부 이미지 — 인터넷 연결 필요)
+- [ ] 리뷰 사진 업로드 API — 지금은 브라우저 임시 주소라 새로고침하면 사라져요 (기존 예시 사진은 외부 임시 이미지라 인터넷 연결 필요)
+- [ ] 리뷰 삭제 기능

@@ -7,11 +7,12 @@ import SubHeader from '@/components/layout/SubHeader'
 import MeetingRow from '@/components/meeting/MeetingRow'
 import { meetingCreatePath, PATHS } from '@/constants/navigation'
 import { getCourse } from '@/mocks/courses'
-import { getCourseReviews } from '@/mocks/reviews'
 import useLikeStore from '@/stores/useLikeStore'
 import useMeetingStore from '@/stores/useMeetingStore'
+import useReviewStore from '@/stores/useReviewStore'
 import { formatDistance, formatDuration, formatNumber } from '@/utils/format'
 import { isRecruiting } from '@/utils/meeting'
+import { getAverageRating } from '@/utils/review'
 import styles from './CourseDetailPage.module.css'
 
 const shareCourse = async (title) => {
@@ -28,7 +29,9 @@ export default function CourseDetailPage() {
   const courseId = Number(useParams().id)
   // TODO: API 연동 시 GET /api/courses/:id, /api/courses/:id/reviews 로 교체
   const course = getCourse(courseId)
-  const reviews = getCourseReviews(courseId)
+  const allReviews = useReviewStore((state) => state.reviews)
+  const reviews = allReviews.filter((review) => review.courseId === courseId)
+  const averageRating = getAverageRating(reviews)
   const meetings = useMeetingStore((state) => state.meetings)
   const openMeetings = meetings.filter((m) => m.courseId === courseId && isRecruiting(m))
 
@@ -97,7 +100,7 @@ export default function CourseDetailPage() {
           { label: '거리', value: formatDistance(course.distanceKm) },
           { label: '예상 시간', value: formatDuration(course.distanceKm, course.paceSec) },
           { label: '완주', value: `${formatNumber(course.completions)}명` },
-          { label: '별점', value: course.rating ? `★ ${course.rating.toFixed(1)}` : '-', tone: 'star' },
+          { label: '별점', value: averageRating !== null ? `★ ${averageRating.toFixed(1)}` : '-', tone: 'star' },
         ]}
       />
 

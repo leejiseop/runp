@@ -1,11 +1,12 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-6);
   padding-top: var(--space-2);
 }
 
-.profile {
+/* 계정정보 */
+.account {
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -19,4 +20,25 @@
 .sub {
   font-size: var(--font-size-sm);
   color: var(--color-text-sub);
+}
+
+/* 매너점수 */
+.manner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mannerCaption {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.mannerLink {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-primary);
 }

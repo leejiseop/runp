@@ -1,8 +1,8 @@
 // 백엔드 API 연동 전 임시 데이터
 // startLat/startLng: 코스 출발 지점 좌표 (모임 목록 '거리 가까운순' 정렬에 사용)
-import { REVIEWS } from './reviews'
 
-const BASE_COURSES = [
+// 리뷰 수·평균 별점은 리뷰 store(useReviewStore)에서 계산해요
+export const COURSES = [
   {
     id: 1, startLat: 37.5284, startLng: 126.9326, title: '여의도 한강공원 코스', district: '영등포구', dong: '여의동', distanceKm: 5.0, paceSec: 380,
     likes: 324, completions: 1284, createdAt: '2026-09-12', recommended: true, mapSeed: 0,
@@ -45,12 +45,5 @@ const BASE_COURSES = [
     tags: [{ label: '평탄한 노면' }, { label: '도심 코스', highlight: true }],
   },
 ]
-
-// 리뷰 수·평균 별점은 리뷰 데이터에서 계산 (실제로는 API 응답에 포함될 값)
-export const COURSES = BASE_COURSES.map((course) => {
-  const reviews = REVIEWS.filter((review) => review.courseId === course.id)
-  const rating = reviews.length ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : null
-  return { ...course, reviewCount: reviews.length, rating }
-})
 
 export const getCourse = (id) => COURSES.find((course) => course.id === id)

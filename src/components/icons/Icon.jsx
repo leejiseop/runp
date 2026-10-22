@@ -97,6 +97,12 @@ const PATHS = {
   bolt: <path d="M13 3 5 14h6l-1 7 8-11h-6z" />,
   send: <path d="M4 12 20 4l-6 16-3-7z" />,
   play: <path d="M7 4l13 8-13 8z" />,
+  camera: (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </>
+  ),
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   chevronLeft: <path d="M15 5l-7 7 7 7" />,
