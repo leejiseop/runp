@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "RUNNING_RECODE")
+@Table(name = "RUNNING_RECORD")
 @Getter
 @Builder
 @NoArgsConstructor
