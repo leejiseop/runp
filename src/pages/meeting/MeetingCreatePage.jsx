@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Card, EmptyState, Input, MapThumbnail, Notice, Stepper, Tabs } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import { MAX_MEETING_MEMBERS, MIN_MEETING_MEMBERS } from '@/constants/meeting'
 import { meetingRoomPath, PATHS } from '@/constants/navigation'
+import { CURRENT_USER } from '@/constants/user'
 import { getCourse } from '@/stores/useCourseStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatDuration, formatPace } from '@/utils/format'
-import { getTodayString } from '@/utils/meeting'
+import { findMyActiveMeeting, getTodayString } from '@/utils/meeting'
 import styles from './MeetingCreatePage.module.css'
 
 const PACE_PRESETS = [
@@ -23,6 +24,8 @@ export default function MeetingCreatePage() {
   const [searchParams] = useSearchParams()
   const course = getCourse(Number(searchParams.get('courseId')))
   const createMeeting = useMeetingStore((state) => state.createMeeting)
+  // 모임은 한 번에 하나만: 이미 참가 중이면 개설할 수 없어요 (개설하면 방장으로 자동 참가되니까)
+  const myMeeting = useMeetingStore((state) => findMyActiveMeeting(state.meetings, CURRENT_USER.name))
 
   const today = getTodayString() // 날짜 입력의 기본값·최솟값
   const [date, setDate] = useState(today)
@@ -68,6 +71,15 @@ export default function MeetingCreatePage() {
           </div>
         </Card>
 
+        {myMeeting && (
+          <Notice title="이미 참가 중인 모임이 있어요">
+            모임은 한 번에 하나만 참가할 수 있어요.{' '}
+            <Link to={meetingRoomPath(myMeeting.id)} className={styles.noticeLink}>
+              참가 중인 모임 보기
+            </Link>
+          </Notice>
+        )}
+
         <Notice title={`최대 ${MAX_MEETING_MEMBERS}명까지 모집할 수 있어요`}>{course.limitNotice}</Notice>
 
         <Input label="날짜" type="date" leftIcon="calendar" min={today} required value={date} onChange={(e) => setDate(e.target.value)} />
@@ -98,7 +110,7 @@ export default function MeetingCreatePage() {
           <p className={styles.hint}>방장인 나는 자동으로 참가해요 · 1/{max}명으로 시작</p>
         </div>
 
-        <Button type="submit" size="lg" fullWidth disabled={!date || !time}>
+        <Button type="submit" size="lg" fullWidth disabled={!date || !time || Boolean(myMeeting)}>
           모임 만들기
         </Button>
       </form>

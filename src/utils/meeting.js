@@ -26,6 +26,13 @@ export const getNowLabel = () => {
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/**
+ * 내가 지금 참가 중인 모임 (없으면 undefined)
+ * 참가 중 = 참가자(방장 포함)이고 아직 끝나지 않은(모집 중·러닝 중) 모임. 한 번에 하나만 가능해요.
+ */
+export const findMyActiveMeeting = (meetings, userName) =>
+  meetings.find((meeting) => meeting.status !== 'FINISHED' && meeting.participants.includes(userName))
+
 export const isFull = (meeting) => meeting.participants.length >= meeting.max
 
 /** 지금 참가 신청을 받을 수 있는 모임인지 */

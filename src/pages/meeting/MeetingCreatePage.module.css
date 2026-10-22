@@ -77,3 +77,8 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-sub);
 }
+
+.noticeLink {
+  font-weight: 700;
+  text-decoration: underline;
+}

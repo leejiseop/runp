@@ -1,24 +1,28 @@
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
+import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import CommentSection from '@/components/meeting/CommentSection'
 import { meetingRunPath } from '@/constants/navigation'
 import { CURRENT_USER } from '@/constants/user'
 import { getCourse } from '@/stores/useCourseStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatPace } from '@/utils/format'
-import { formatMeetingDate, getMeetingStatus, isFull } from '@/utils/meeting'
+import { findMyActiveMeeting, formatMeetingDate, getMeetingStatus, isFull } from '@/utils/meeting'
 import styles from './MeetingRoomPage.module.css'
 
 /** 모임방: 참가자 목록 + 댓글 + [러닝 시작하기] */
 export default function MeetingRoomPage() {
   const meetingId = Number(useParams().id)
   const navigate = useNavigate()
-  const meeting = useMeetingStore((state) => state.meetings.find((m) => m.id === meetingId))
+  const meetings = useMeetingStore((state) => state.meetings)
+  const meeting = meetings.find((m) => m.id === meetingId)
   const joinMeeting = useMeetingStore((state) => state.joinMeeting)
   const leaveMeeting = useMeetingStore((state) => state.leaveMeeting)
   const startMeeting = useMeetingStore((state) => state.startMeeting)
+  const [blockedModalOpen, setBlockedModalOpen] = useState(false) // '이미 참가 중' 안내
 
   if (!meeting) {
     return (
@@ -34,6 +38,7 @@ export default function MeetingRoomPage() {
   const isHost = meeting.host === CURRENT_USER.name
   const joined = meeting.participants.includes(CURRENT_USER.name)
   const emptySlotCount = meeting.max - meeting.participants.length
+  const myMeeting = findMyActiveMeeting(meetings, CURRENT_USER.name) // 내가 참가 중인 모임 (이 모임일 수도 있음)
 
   const goToRun = () => navigate(meetingRunPath(meeting.id))
   const handleStart = () => {
@@ -49,6 +54,7 @@ export default function MeetingRoomPage() {
   else if (isHost) action = { label: '러닝 시작하기', icon: 'play', onClick: handleStart }
   else if (joined) action = { label: '참가 취소', variant: 'outline', onClick: () => leaveMeeting(meeting.id) }
   else if (isFull(meeting)) action = { label: '모집 마감', disabled: true }
+  else if (myMeeting) action = { label: '참가하기', onClick: () => setBlockedModalOpen(true) } // 이미 다른 모임에 참가 중
   else action = { label: '참가하기', onClick: () => joinMeeting(meeting.id) }
 
   return (
@@ -120,6 +126,10 @@ export default function MeetingRoomPage() {
           {action.label}
         </Button>
       </BottomCTA>
+
+      {myMeeting && (
+        <AlreadyJoinedModal open={blockedModalOpen} onClose={() => setBlockedModalOpen(false)} myMeetingId={myMeeting.id} />
+      )}
     </>
   )
 }

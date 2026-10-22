@@ -5,6 +5,12 @@
   padding: var(--space-4);
 }
 
+/* 내가 참가 중인 모임 강조 */
+.joined {
+  border: 1.5px solid var(--color-primary);
+  background: var(--color-primary-light);
+}
+
 /* 왼쪽: 날짜 + 시간 */
 .when {
   display: flex;
