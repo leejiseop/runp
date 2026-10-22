@@ -11,6 +11,9 @@
   padding: 0 var(--page-padding-x) var(--space-6);
   overflow-y: auto;
   background: var(--color-bg);
+}
+
+.animated {
   animation: fadeIn 0.2s ease;
 }
 

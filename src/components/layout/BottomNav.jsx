@@ -13,7 +13,7 @@ function isTabActive(tabPath, pathname) {
   return pathname.startsWith(tabPath)
 }
 
-export default function BottomNav({ onTabClick }) {
+export default function BottomNav() {
   const { pathname } = useLocation()
 
   return (
@@ -25,7 +25,6 @@ export default function BottomNav({ onTabClick }) {
             <li key={tab.path}>
               <Link
                 to={tab.path}
-                onClick={onTabClick}
                 className={`${styles.tab} ${isActive ? styles.active : ''}`}
                 aria-current={isActive ? 'page' : undefined}
               >
