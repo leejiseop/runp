@@ -40,8 +40,8 @@ export const MORE_MENU = [
     icon: 'user',
     items: [
       { label: '이용방법', to: guidePath('usage') },
+      { label: '매너점수', to: guidePath('manner') },
       { label: '이용규칙', to: guidePath('rules') },
-      { label: '주의사항', to: guidePath('caution') },
     ],
   },
   {

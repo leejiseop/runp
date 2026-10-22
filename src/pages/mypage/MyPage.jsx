@@ -29,7 +29,7 @@ export default function MyPage() {
         <Card className={styles.manner}>
           <MannerGauge score={CURRENT_USER.mannerScore} />
           <p className={styles.mannerCaption}>함께 뛴 러너들의 평가로 만들어져요</p>
-          <Link to={guidePath('usage')} className={styles.mannerLink}>
+          <Link to={guidePath('manner')} className={styles.mannerLink}>
             매너점수 평가 방식 보기
             <Icon name="chevronRight" size={14} />
           </Link>
