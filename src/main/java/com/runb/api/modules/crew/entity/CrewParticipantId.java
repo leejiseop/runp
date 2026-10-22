@@ -1,4 +1,4 @@
-package com.runb.api.modules.group.entity;
+package com.runb.api.modules.crew.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -13,10 +13,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode
-public class GroupParticipantId implements Serializable {
+public class CrewParticipantId implements Serializable {
 
-    @Column(name = "group_id", columnDefinition = "INT UNSIGNED")
-    private Long runGroupId;
+    @Column(name = "crew_id", columnDefinition = "INT UNSIGNED")
+    private Long crewId;
 
     @Column(name = "user_id", columnDefinition = "INT UNSIGNED")
     private Long userId;

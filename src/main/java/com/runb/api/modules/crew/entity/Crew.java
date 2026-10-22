@@ -1,4 +1,4 @@
-package com.runb.api.modules.group.entity;
+package com.runb.api.modules.crew.entity;
 
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.course.entity.Course;
@@ -11,28 +11,28 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "`GROUP`")
+@Table(name = "CREW")
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @EntityListeners(AuditingEntityListener.class)
-public class RunGroup extends BaseEntity {
+public class Crew extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "group_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "crew_id", columnDefinition = "INT UNSIGNED")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false, columnDefinition = "INT UNSIGNED")
     private Course course;
 
-    @Column(name = "group_name")
+    @Column(name = "name")
     private String name;
 
-    @Column(name = "group_date")
-    private OffsetDateTime groupDate;
+    @Column(name = "date")
+    private OffsetDateTime crewDate;
 
     @Column(name = "mannerscore_limit")
     private String mannerscoreLimit;
@@ -42,4 +42,7 @@ public class RunGroup extends BaseEntity {
 
     @Column(name = "nickname_list")
     private String nicknameList;
+
+    @Column(name = "max_participants")
+    private int maxParticipant;
 }

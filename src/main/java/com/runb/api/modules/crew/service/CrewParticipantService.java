@@ -1,9 +1,9 @@
-package com.runb.api.modules.group.service;
+package com.runb.api.modules.crew.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
-public class GroupCommentService {
+public class CrewParticipantService {
 }

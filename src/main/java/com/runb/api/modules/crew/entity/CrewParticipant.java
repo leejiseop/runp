@@ -1,4 +1,4 @@
-package com.runb.api.modules.group.entity;
+package com.runb.api.modules.crew.entity;
 
 import com.runb.api.modules.user.entity.User;
 import jakarta.persistence.*;
@@ -9,18 +9,18 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "GROUP_PARTICIPANT")
+@Table(name = "CREW_PARTICIPANT")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class GroupParticipant {
+public class CrewParticipant {
 
     @EmbeddedId
-    private GroupParticipantId id;
+    private CrewParticipantId id;
 
-    @MapsId("runGroupId")
+    @MapsId("crewId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "group_id", columnDefinition = "INT UNSIGNED")
-    private RunGroup runGroup;
+    @JoinColumn(name = "crew_id", columnDefinition = "INT UNSIGNED")
+    private Crew crew;
 
     @MapsId("userId")
     @ManyToOne(fetch = FetchType.LAZY)
@@ -40,9 +40,9 @@ public class GroupParticipant {
     private OffsetDateTime canceledAt;
 
     @Builder
-    private GroupParticipant(RunGroup runGroup, User user, Boolean hostYn, String randomNickname, OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
-        this.id = new GroupParticipantId(runGroup.getId(), user.getId());
-        this.runGroup = runGroup;
+    private CrewParticipant(Crew crew, User user, Boolean hostYn, String randomNickname, OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
+        this.id = new CrewParticipantId(crew.getId(), user.getId());
+        this.crew = crew;
         this.user = user;
         this.hostYn = hostYn;
         this.randomNickname = randomNickname;

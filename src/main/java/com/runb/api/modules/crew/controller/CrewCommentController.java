@@ -1,4 +1,4 @@
-package com.runb.api.modules.group.controller;
+package com.runb.api.modules.crew.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -6,6 +6,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/group-comments")
-public class GroupCommentController {
+@RequestMapping("/api/crew-comments")
+public class CrewCommentController {
 }

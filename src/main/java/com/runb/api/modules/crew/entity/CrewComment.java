@@ -1,4 +1,4 @@
-package com.runb.api.modules.group.entity;
+package com.runb.api.modules.crew.entity;
 
 import com.runb.api.modules.user.entity.User;
 import jakarta.persistence.*;
@@ -12,13 +12,13 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "GROUP_COMMENT")
+@Table(name = "CREW_COMMENT")
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @EntityListeners(AuditingEntityListener.class)
-public class GroupComment {
+public class CrewComment {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,8 +30,8 @@ public class GroupComment {
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "group_id2", nullable = false, columnDefinition = "INT UNSIGNED")
-    private RunGroup runGroup;
+    @JoinColumn(name = "crew_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    private Crew crew;
 
     @Column(name = "content", length = 100)
     private String content;
