@@ -18,12 +18,12 @@ public class CourseTag {
 
     @MapsId("courseId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "course_id", columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "course_id")
     private Course course;
 
     @MapsId("tagId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tag_id", columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "tag_id")
     private Tag tag;
 
     @Builder

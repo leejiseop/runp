@@ -15,9 +15,9 @@ import lombok.NoArgsConstructor;
 @EqualsAndHashCode
 public class CourseTagId implements Serializable {
 
-    @Column(name = "course_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "course_id")
     private Long courseId;
 
-    @Column(name = "tag_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "tag_id")
     private Long tagId;
 }

@@ -26,11 +26,11 @@ public class RunningRecord extends BaseEntity {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "course_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "course_id", nullable = false)
     private Course course;
 
     @Column(name = "paused_at")

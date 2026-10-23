@@ -21,15 +21,15 @@ public class MemberTerms extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "member_terms_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "member_terms_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "terms_revision_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "terms_revision_id", nullable = false)
     private TermsRevision termsRevision;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
     @Column(name = "agreed_at")

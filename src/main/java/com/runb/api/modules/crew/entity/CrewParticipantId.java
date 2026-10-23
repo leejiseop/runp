@@ -15,9 +15,9 @@ import lombok.NoArgsConstructor;
 @EqualsAndHashCode
 public class CrewParticipantId implements Serializable {
 
-    @Column(name = "crew_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "crew_id")
     private Long crewId;
 
-    @Column(name = "member_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "member_id")
     private Long memberId;
 }

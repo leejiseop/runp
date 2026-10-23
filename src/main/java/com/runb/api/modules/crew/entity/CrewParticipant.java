@@ -19,12 +19,12 @@ public class CrewParticipant {
 
     @MapsId("crewId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "crew_id", columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "crew_id")
     private Crew crew;
 
     @MapsId("memberId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "member_id")
     private Member member;
 
     @Column(name = "host_yn")

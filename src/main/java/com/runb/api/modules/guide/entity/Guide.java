@@ -19,7 +19,7 @@ public class Guide extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "guide_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "guide_id")
     private Long id;
 
     @Column(name = "type")

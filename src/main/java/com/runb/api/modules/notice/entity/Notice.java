@@ -19,7 +19,7 @@ public class Notice extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "notice_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "notice_id")
     private Long id;
 
     @Column(name = "title")
