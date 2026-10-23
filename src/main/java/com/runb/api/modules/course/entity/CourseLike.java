@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "`LIKE`")
+@Table(name = "COURSE_LIKE")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -20,7 +20,7 @@ public class CourseLike extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "`Key`")
+    @Column(name = "course_like_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
