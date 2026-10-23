@@ -14,7 +14,7 @@
 | `dev` | dev 서버 | 2GB | `runp-dev` | `dev` |
 | `main` | main 서버 | 4GB | `runp-prod` | `prod` |
 
-이미지는 CI가 빌드해서 GHCR에 올리고, 서버에서는 `pull`만 한다(서버에서 빌드하지 않음).
+이미지는 CI(`.github/workflows/deploy.yml`)가 빌드해서 GHCR에 올리고, 서버에서는 `pull`만 한다(서버에서 빌드하지 않음). 자동 배포 설정은 [9장](#9-github-actions-자동-배포) 참고.
 
 ### 이 디렉터리의 파일
 
@@ -22,6 +22,7 @@
 |---|---|---|
 | `docker-compose.yml` | `/opt/runp/docker-compose.yml` | app / postgres / redis 정의 |
 | `.env.dev.example`, `.env.prod.example` | `/opt/runp/.env` 로 복사 | 환경별 값 템플릿 (실제 `.env` 는 커밋 금지) |
+| `scripts/deploy.sh` | `/opt/runp/scripts/deploy.sh` | compose 파일 검증·교체 → pull → healthy 대기 (CI 가 SSH 로 실행) |
 | `scripts/backup-db.sh` | `/opt/runp/scripts/backup-db.sh` | pg_dump → S3 업로드 → 보관 기간 정리 |
 | `nginx/runp-api-http.conf.template` | `/etc/nginx/sites-available/` | 80: ACME 인증 + HTTPS 리다이렉트 |
 | `nginx/runp-api-https.conf.template` | `/etc/nginx/sites-available/` | 443: TLS + 프록시 |
@@ -34,8 +35,9 @@
 
 ### 1-1. Lightsail 콘솔
 - **고정 IP(Static IP)** 를 인스턴스에 붙이고, DNS A 레코드(`API_DOMAIN` 또는 `DEV_API_DOMAIN`)를 그 IP로 지정한다.
-- **방화벽(Networking 탭)**: `22`(가능하면 내 IP로 제한), `80`, `443` 만 연다. `8080`·`5432`·`6379` 는 열지 않는다.
+- **방화벽(Networking 탭)**: IPv4 는 `22`, `80`, `443`, IPv6 는 `80`, `443` 만 연다. `8080`·`5432`·`6379` 는 열지 않는다.
   compose 는 app 을 `127.0.0.1:8080` 에만 바인딩하고 postgres/redis 는 포트를 publish 하지 않는다.
+- `22` 를 내 IP 로만 제한하면 GitHub Actions(접속 IP 가 매번 바뀜)가 SSH 배포를 못 한다. 키 인증만 허용되는 상태(Lightsail Ubuntu 기본값)로 전체에 열어 두고, 배포 키는 9-2 대로 따로 관리한다.
 
 ### 1-2. 타임존·스왑·커널 설정
 ```bash
@@ -74,13 +76,12 @@ sudo usermod -aG docker "$USER"   # 다시 로그인해야 적용
 ### 2-1. 파일 배치와 `.env` 작성
 ```bash
 sudo install -d -o "$USER" -g "$USER" /opt/runp /opt/runp/scripts
-# 로컬에서: scp deploy/docker-compose.yml deploy/.env.prod.example <server>:/opt/runp/
-#           scp deploy/scripts/backup-db.sh <server>:/opt/runp/scripts/
+# 로컬에서: scp deploy/.env.prod.example <server>:/opt/runp/
 #           scp -r deploy/nginx <server>:/opt/runp/
+# (docker-compose.yml 과 scripts/ 는 CI 가 배포할 때마다 올려 준다. CI 없이 띄울 때만 직접 복사)
 cd /opt/runp
 cp .env.prod.example .env        # dev 서버는 .env.dev.example
 chmod 600 .env
-chmod +x scripts/backup-db.sh
 
 # 비밀값 생성 예시 (출력값을 .env 의 CHANGE_ME 자리에 넣는다)
 openssl rand -hex 24      # DB_PASSWORD, REDIS_PASSWORD
@@ -89,13 +90,16 @@ openssl rand -base64 48   # JWT_SECRET
 - dev 와 prod 는 서로 다른 비밀값을 쓴다.
 - 비밀번호는 영숫자만 쓴다 (`$`, `#`, 따옴표가 들어가면 compose/.env 해석이 꼬인다).
 
-### 2-2. GHCR 로그인 (이미지가 private 인 경우)
-`read:packages` 권한만 있는 토큰으로 로그인한다. GitHub Actions 배포 단계에서 로그인을 처리하면 이 단계는 생략할 수 있다.
+### 2-2. GHCR 로그인 (수동으로 pull 할 때만)
+CI 배포는 매번 job 동안만 유효한 `GITHUB_TOKEN` 으로 로그인하고 끝나면 로그아웃하므로, 서버에 토큰을 남길 필요가 없다.
+CI 없이 private 이미지를 직접 pull 할 때만 `read:packages` 권한 토큰으로 로그인하고, 끝나면 로그아웃한다.
 ```bash
 echo "<GHCR_TOKEN>" | docker login ghcr.io -u <github-username> --password-stdin
+docker logout ghcr.io
 ```
 
 ### 2-3. 기동·확인
+보통은 9장 설정 후 `dev`/`main` 에 푸시하면 CI 가 아래를 대신 한다. 수동으로 띄울 때:
 ```bash
 cd /opt/runp
 docker compose pull
@@ -245,8 +249,8 @@ Lightsail 에는 IAM Role 을 붙일 수 없어서, 업로드 전용 IAM 사용�
 cd /opt/runp
 docker compose ps
 docker compose logs -f --tail=200 app
-docker compose pull app && docker compose up -d app      # 앱만 갱신
-IMAGE_TAG=<커밋SHA> docker compose up -d app              # 특정 버전으로 되돌리기
+scripts/deploy.sh                                         # CI 와 같은 방식으로 재배포 (pull 은 로그인 필요)
+IMAGE_TAG=<커밋SHA> docker compose up -d --wait app       # 특정 버전으로 되돌리기 (9-4)
 docker compose exec postgres psql -U runp -d runp
 docker compose exec redis redis-cli                       # REDISCLI_AUTH 로 자동 인증
 docker system df && docker image prune -f                 # 디스크 정리 (볼륨은 건드리지 않음)
@@ -319,3 +323,71 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | `JPA_DDL_AUTO` | local 프로파일 전용 ddl-auto | 선택 (update) | — | — |
 
 `BACKUP_*` 는 백업 스크립트만 읽고 app 컨테이너에는 전달되지 않는다.
+
+---
+
+## 9. GitHub Actions 자동 배포
+
+`.github/workflows/deploy.yml` 이 `dev` 푸시 → dev 서버, `main` 푸시 → main 서버로 배포한다.
+
+| job | 하는 일 |
+|---|---|
+| `test` | PostgreSQL·Redis 서비스 컨테이너를 띄우고 `./gradlew build` (테스트 포함) |
+| `image` | Docker 이미지를 빌드해 `ghcr.io/3jiseop/runp-backend:<커밋SHA>` 와 `:dev` / `:prod` 로 푸시 |
+| `deploy` | SSH 로 `docker-compose.yml`·`scripts/` 업로드 → GHCR 로그인 → `scripts/deploy.sh` → 로그아웃 |
+
+- `*.md`, `docs/`, `.claude/` 만 바뀐 푸시는 배포하지 않는다. 같은 브랜치의 배포는 순서대로 하나씩 돈다.
+- 서버의 `docker-compose.yml` 과 `scripts/*` 는 배포마다 저장소 버전으로 바뀐다. 서버에서 직접 고치지 말고 저장소에서 고친다.
+  `.env` 와 nginx 설정은 건드리지 않는다. 새 compose 파일이 `.env` 에 없는 필수 값을 요구하면 교체 전에 배포가 멈춘다.
+- 서버는 `.env` 의 `IMAGE_TAG`(dev/prod) 태그를 pull 한다. 배포가 끝나면 그 이미지에 커밋 SHA 태그를 서버에서 붙여 둔다.
+
+### 9-1. GitHub 설정
+
+**Settings → Environments** 에서 `dev`, `prod` 를 만들고 각각에 아래 값을 넣는다 (서버마다 다른 값).
+
+| 종류 | 이름 | 내용 | 필수 |
+|---|---|---|---|
+| Secret | `DEPLOY_HOST` | 서버 고정 IP (또는 SSH 접속용 도메인) | 필수 |
+| Secret | `DEPLOY_USER` | SSH 사용자. docker 그룹에 속하고 `/opt/runp` 쓰기 권한이 있어야 함 (예: `ubuntu`) | 필수 |
+| Secret | `DEPLOY_SSH_KEY` | 배포 전용 SSH 개인키 전체 (`-----BEGIN OPENSSH PRIVATE KEY-----` 포함) | 필수 |
+| Secret | `DEPLOY_SSH_KNOWN_HOSTS` | 서버 호스트 키 한 줄 (`ssh-keyscan` 결과) | 필수 |
+| Variable | `DEPLOY_PORT` | SSH 포트 | 선택 (22) |
+| Variable | `DEPLOY_PATH` | 서버 compose 디렉터리 | 선택 (`/opt/runp`) |
+| 자동 | `GITHUB_TOKEN` | GHCR 푸시와 서버 로그인에 사용. 따로 만들 필요 없음 | — |
+
+- `prod` Environment 는 **Deployment branches and tags** 를 `main` 으로 제한한다. 사람 승인을 거치려면 **Required reviewers** 를 켠다.
+- 앱 비밀값(DB/Redis/JWT/AWS)은 GitHub 에 넣지 않는다. 서버 `.env` 에만 둔다.
+- 조직 정책으로 `GITHUB_TOKEN` 권한이 막혀 있지 않으면 **Settings → Actions → General** 은 기본값 그대로 둔다 (workflow 가 job 별 권한을 명시한다).
+
+### 9-2. 배포용 SSH 키와 호스트 키 (내 PC에서)
+```bash
+# dev / prod 키를 따로 만든다
+ssh-keygen -t ed25519 -N "" -C "github-actions-runp-dev" -f ./runp-deploy-dev
+
+# 공개키를 서버 사용자에 등록
+cat ./runp-deploy-dev.pub | ssh <user>@<server> 'cat >> ~/.ssh/authorized_keys'
+
+# 호스트 키 수집. 서버에서 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` 로 본 지문과 같은지 대조한다
+ssh-keyscan -t ed25519 <server>
+```
+- `runp-deploy-dev` 파일 내용은 `DEPLOY_SSH_KEY` 에, `ssh-keyscan` 출력은 `DEPLOY_SSH_KNOWN_HOSTS` 에 넣고, 내 PC 의 개인키 파일은 지운다.
+- `<server>` 는 `DEPLOY_HOST` 와 같은 값으로 keyscan 한다. 포트가 22 가 아니면 `ssh-keyscan -p <port>` (항목이 `[host]:port` 형식이 된다).
+- docker 그룹 사용자는 사실상 root 권한이다. 배포 키가 새면 서버 전체가 노출된 것으로 보고 키를 바로 교체한다.
+
+### 9-3. 첫 배포 순서
+1. 서버 준비: 1장, 2-1장 (`/opt/runp`, `.env` 작성).
+2. 9-1, 9-2 로 Environment 값 등록.
+3. `dev` 에 푸시 → Actions 탭에서 `test → image → deploy` 가 모두 통과하는지 확인. 마지막 로그에 `배포 완료: app revision=<SHA>` 가 찍힌다.
+4. GitHub 프로필의 **Packages → runp-backend** 에서 이 저장소가 연결돼 있는지 확인한다 (이미지 source 라벨로 자동 연결).
+   공개 저장소라면 패키지를 public 으로 바꿔도 된다. 그러면 서버에서 로그인 없이 pull 할 수 있다.
+5. 3장(nginx/certbot)으로 HTTPS 를 붙인다.
+
+### 9-4. 실패와 롤백
+- `deploy.sh` 는 `docker compose up --wait` 로 healthcheck 통과까지 기다리고, 실패하면 job 이 실패한다. 이때 app 로그와 롤백 명령이 Actions 로그에 찍힌다.
+- 자동 롤백은 하지 않는다. 서버에서:
+  ```bash
+  cd /opt/runp
+  IMAGE_TAG=<이전 커밋SHA> docker compose up -d --wait app
+  ```
+- 서버는 최근 7일 안의 버전을 SHA 태그로 갖고 있어 로그인 없이 되돌릴 수 있다. 그보다 오래된 버전은 2-2 로 로그인한 뒤 실행한다.
+- 이렇게 되돌린 상태는 다음 푸시 배포 때 다시 `.env` 의 `IMAGE_TAG`(dev/prod)로 돌아간다. 계속 고정하려면 `.env` 의 `IMAGE_TAG` 를 SHA 로 바꾼다 (그동안은 푸시해도 새 버전이 배포되지 않으니 원인을 고친 뒤 되돌린다).
