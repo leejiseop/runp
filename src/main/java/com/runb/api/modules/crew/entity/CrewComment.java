@@ -22,7 +22,7 @@ public class CrewComment {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "comment_id")
+    @Column(name = "crew_comment_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
