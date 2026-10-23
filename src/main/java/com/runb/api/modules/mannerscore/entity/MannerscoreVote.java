@@ -20,15 +20,15 @@ public class MannerscoreVote extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "mannerscore_vote_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "mannerscore_vote_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "voter_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "voter_id", nullable = false)
     private Member voter;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "target_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "target_id", nullable = false)
     private Member target;
 
     @Column(name = "vote_type")

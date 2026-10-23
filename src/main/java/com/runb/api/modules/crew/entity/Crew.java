@@ -21,11 +21,11 @@ public class Crew extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "crew_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "crew_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "course_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "course_id", nullable = false)
     private Course course;
 
     @Column(name = "name")

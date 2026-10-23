@@ -26,11 +26,11 @@ public class CrewComment {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "crew_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "crew_id", nullable = false)
     private Crew crew;
 
     @Column(name = "content", length = 100)

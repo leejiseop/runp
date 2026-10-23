@@ -18,12 +18,12 @@ public class ReviewTag {
 
     @MapsId("reviewId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "review_id", columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "review_id")
     private Review review;
 
     @MapsId("tagId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tag_id", columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "tag_id")
     private Tag tag;
 
     @Builder
