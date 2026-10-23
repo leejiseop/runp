@@ -1,0 +1,96 @@
+# 공통 설정. 환경별 값은 application-{local,dev,prod}.yml 과 환경변수로 주입한다.
+# 비밀값(${...} 에 기본값이 없는 항목)은 반드시 환경변수로 넣어야 기동된다.
+spring:
+  application:
+    name: api
+  profiles:
+    # SPRING_PROFILES_ACTIVE 가 없으면 local 로 뜬다. 서버(compose)에서는 항상 명시한다.
+    default: local
+
+  jackson:
+    time-zone: Asia/Seoul
+
+  servlet:
+    multipart:
+      # 후기 사진 1장 기준. nginx client_max_body_size(12m)와 맞춘다.
+      max-file-size: 10MB
+      max-request-size: 12MB
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # 서버 메모리가 작아 풀을 작게 유지한다. postgres max_connections(30) 안에서 조절.
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      # Hikari 는 Duration 이 아니라 밀리초(long)로 바인딩된다.
+      connection-timeout: 5000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  jpa:
+    open-in-view: false
+    show-sql: false
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: 2s
+      connect-timeout: 2s
+
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: 8080
+  shutdown: graceful
+  # nginx 가 넘겨주는 X-Forwarded-* 로 scheme/host/client IP 를 판단한다.
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    min-response-size: 1KB
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:50}
+  error:
+    include-stacktrace: never
+    include-exception: false
+    include-message: never
+    include-binding-errors: never
+
+# Actuator 는 아직 의존성에 없다. 추가하면 health 만 노출되도록 미리 막아 둔다.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+logging:
+  level:
+    root: INFO
+
+cors:
+  # 쉼표로 구분한 origin 목록 (예: https://front.example.com,http://localhost:5173)
+  allowed-origins: ${CORS_ALLOWED_ORIGINS}
+
+jwt:
+  secret: ${JWT_SECRET}
+  # java.time.Duration 형식 (30m, 14d 등)
+  access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:30m}
+  refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:14d}
+
+aws:
+  # 자격증명은 SDK 기본 체인(AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY 환경변수)으로 받는다.
+  region: ${AWS_REGION:ap-northeast-2}
+  s3:
+    bucket: ${S3_BUCKET}
+  cloudfront:
+    domain: ${CLOUDFRONT_DOMAIN}
