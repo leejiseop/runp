@@ -75,7 +75,12 @@ public class Course extends BaseEntity {
     private String thumbnailUrl;
 
     @Builder.Default
-
     @Column(name = "like_count", nullable = false)
     private Integer likeCount = 0;
+
+    @Builder.Default
+    @Column(name = "review_count", nullable = false)
+    private Integer reviewCount = 0;
+
+
 }
