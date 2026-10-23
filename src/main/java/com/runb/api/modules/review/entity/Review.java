@@ -20,11 +20,11 @@ public class Review extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "review_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "review_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "course_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "course_id", nullable = false)
     private Course course;
 
     @Column(name = "content", length = 100)

@@ -19,7 +19,7 @@ public class Tag extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "tag_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "tag_id")
     private Long id;
 
     @Column(name = "name", length = 10)

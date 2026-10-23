@@ -20,11 +20,11 @@ public class Mannerscore extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "mannerscore_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "mannerscore_id")
     private Long id;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
     @Column(name = "score")

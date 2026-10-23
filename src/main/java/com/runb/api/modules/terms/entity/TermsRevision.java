@@ -19,11 +19,11 @@ public class TermsRevision extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "terms_revision_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "terms_revision_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "terms_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "terms_id", nullable = false)
     private Terms terms;
 
     @Column(name = "version")

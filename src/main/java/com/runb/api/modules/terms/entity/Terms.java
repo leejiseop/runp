@@ -19,7 +19,7 @@ public class Terms extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "terms_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "terms_id")
     private Long id;
 
     @Column(name = "type")

@@ -20,14 +20,14 @@ public class CourseLike extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "`Key`", columnDefinition = "INT UNSIGNED")
+    @Column(name = "`Key`")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "course_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "course_id", nullable = false)
     private Course course;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 }

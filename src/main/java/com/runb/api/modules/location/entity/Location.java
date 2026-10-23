@@ -20,13 +20,13 @@ public class Location extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "id")
     private Long id;
 
     @Column(name = "name", length = 10, nullable = false)
     private String name;
 
-    @Column(name = "code", length = 3, nullable = false)
+    @Column(name = "code", length = 5, nullable = false)
     private String code;
 
     @Column(name = "sigungu", length = 10, nullable = true)

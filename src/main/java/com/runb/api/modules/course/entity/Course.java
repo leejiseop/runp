@@ -23,19 +23,19 @@ public class Course extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "course_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "course_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "location_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "location_id", nullable = false)
     private Location location;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "location_id2", columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "location_id2")
     private Location location2;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false, columnDefinition = "INT UNSIGNED")
+    @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
     @Column(name = "course_name", length = 30, nullable = false)
@@ -73,4 +73,7 @@ public class Course extends BaseEntity {
 
     @Column(name = "course_thumbnail", length = 500, nullable = false)
     private String thumbnail;
+
+    @Column(name = "like_count", nullable = false)
+    private Integer likeCount;
 }

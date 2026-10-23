@@ -19,7 +19,7 @@ public class Faq extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "faq_id", columnDefinition = "INT UNSIGNED")
+    @Column(name = "faq_id")
     private Long id;
 
     @Column(name = "question")
