@@ -1,0 +1,22 @@
+# dev 서버 (dev 브랜치). 값은 deploy/.env 에서 주입된다.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/runp}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+
+server:
+  error:
+    # dev 는 프론트 연동 디버깅용으로 메시지만 노출한다. 스택트레이스는 노출하지 않는다.
+    include-message: always
+    include-binding-errors: always
+
+logging:
+  level:
+    org.hibernate.SQL: WARN
