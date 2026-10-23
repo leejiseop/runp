@@ -83,6 +83,7 @@ CREATE TABLE course (
     thumbnail_url    varchar(500) NOT NULL,
     source_type      varchar(10)  NOT NULL,
     course_type      varchar(15)  NOT NULL,
+    review_count     integer      NOT NULL DEFAULT 0,
     distance_meters  integer      NOT NULL,
     completion_count integer      NOT NULL DEFAULT 0,
     like_count       integer      NOT NULL DEFAULT 0,
