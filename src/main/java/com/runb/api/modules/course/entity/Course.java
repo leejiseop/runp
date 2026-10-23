@@ -73,4 +73,7 @@ public class Course extends BaseEntity {
 
     @Column(name = "course_thumbnail", length = 500, nullable = false)
     private String thumbnail;
+
+    @Column(name = "like_count", nullable = false)
+    private Integer likeCount;
 }
