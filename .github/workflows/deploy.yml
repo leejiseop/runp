@@ -1,0 +1,84 @@
+name: deploy
+
+on:
+  push:
+    branches: [dev, main]
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    env:
+      DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT || '/var/www/runp-front' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"      # 로컬에서 쓰는 Node 메이저 버전과 맞춘다
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint --if-present
+      - run: npm test --if-present
+
+      # Vite 는 빌드할 때 VITE_* 값을 코드에 박아 넣으므로 환경별로 따로 빌드한다.
+      - name: Build
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          [ -n "$VITE_API_BASE_URL" ] || { echo "::error::Environment variable VITE_API_BASE_URL 가 없습니다"; exit 1; }
+          npm run build
+          test -f dist/index.html
+
+      - name: Configure SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          for v in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS; do
+            [ -n "${!v}" ] || { echo "::error::Environment secret $v 가 없습니다"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            Port $DEPLOY_PORT
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+          EOF
+
+      # 권한(폴더 755, 파일 644)을 업로드할 때 맞춰서 403 이 나지 않게 한다.
+      - name: Upload release
+        run: |
+          # shellcheck disable=SC2029
+          ssh deploy-target "mkdir -p '$DEPLOY_ROOT/releases/$GITHUB_SHA'"
+          rsync -az --delete --chmod=D755,F644 dist/ "deploy-target:$DEPLOY_ROOT/releases/$GITHUB_SHA/"
+
+      # 다 올라간 뒤 링크만 바꾼다. 최근 5개 버전만 남긴다.
+      - name: Activate release
+        run: |
+          # shellcheck disable=SC2029
+          ssh deploy-target "set -e
+            cd '$DEPLOY_ROOT'
+            ln -sfn 'releases/$GITHUB_SHA' current.tmp
+            mv -Tf current.tmp current
+            ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf
+            echo \"active: \$(readlink current)\""
