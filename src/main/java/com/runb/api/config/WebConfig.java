@@ -1,5 +1,7 @@
 package com.runb.api.config;
 
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.cors.CorsConfiguration;
@@ -11,11 +13,13 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${cors.allowed-origins}") List<String> allowedOrigins
+    ) {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // 모든 도메인 허용
-        configuration.addAllowedOriginPattern("*");
+        // 환경별 허용 도메인 (CORS_ALLOWED_ORIGINS)
+        configuration.setAllowedOrigins(allowedOrigins);
 
         // 허용할 HTTP 메소드
         configuration.addAllowedMethod("GET");
