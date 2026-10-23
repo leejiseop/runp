@@ -1,0 +1,23 @@
+# 빌드에 필요한 것은 gradlew, gradle/, build.gradle, settings.gradle, src/ 뿐이다.
+.git
+.github
+.gitignore
+.gitattributes
+.idea
+.vscode
+.claude
+*.iml
+.gradle
+build
+out
+bin
+docs
+deploy
+*.md
+.env
+.env.*
+*.pem
+*.key
+*.log
+Dockerfile
+.dockerignore
