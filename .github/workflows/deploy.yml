@@ -26,7 +26,7 @@ jobs:
     # 임베디드 DB 대신 실제 PostgreSQL/Redis 인스턴스로 테스트한다.
     services:
       postgres:
-        image: postgres:16.15-alpine
+        image: postgis/postgis:16-3.5-alpine
         env:
           POSTGRES_DB: runp
           POSTGRES_USER: runp

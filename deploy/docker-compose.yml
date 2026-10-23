@@ -57,8 +57,8 @@ services:
     logging: *default-logging
 
   postgres:
-    # PostGIS 가 필요해지면 같은 메이저/alpine 계열인 postgis/postgis:16-3.5-alpine 으로 바꾼다 (볼륨 호환).
-    image: ${POSTGRES_IMAGE:-postgres:16.15-alpine}
+    # 코스·지역 geometry 컬럼 때문에 PostGIS 이미지를 쓴다. V1 마이그레이션이 postgis 확장을 만든다.
+    image: ${POSTGRES_IMAGE:-postgis/postgis:16-3.5-alpine}
     restart: unless-stopped
     environment:
       - POSTGRES_DB=${DB_NAME:?DB_NAME 이 필요합니다}

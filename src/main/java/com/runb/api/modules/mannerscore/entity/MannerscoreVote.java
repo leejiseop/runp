@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "MANNERSCORE_VOTE")
+@Table(name = "mannerscore_vote")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -31,6 +31,6 @@ public class MannerscoreVote extends BaseEntity {
     @JoinColumn(name = "target_id", nullable = false)
     private Member target;
 
-    @Column(name = "vote_type")
-    private Boolean voteType;
+    @Column(name = "is_like")
+    private Boolean isLike;
 }

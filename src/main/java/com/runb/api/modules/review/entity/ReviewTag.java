@@ -8,7 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "REVIEW_TAG")
+@Table(name = "review_tag")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ReviewTag {

@@ -9,7 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "CREW_PARTICIPANT")
+@Table(name = "crew_participant")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CrewParticipant {
@@ -27,8 +27,8 @@ public class CrewParticipant {
     @JoinColumn(name = "member_id")
     private Member member;
 
-    @Column(name = "host_yn")
-    private Boolean hostYn;
+    @Column(name = "is_host")
+    private Boolean isHost;
 
     @Column(name = "random_nickname", length = 30, nullable = false)
     private String randomNickname;
@@ -36,15 +36,15 @@ public class CrewParticipant {
     @Column(name = "joined_at", nullable = false)
     private OffsetDateTime joinedAt;
 
-    @Column(name = "cancled_at")
+    @Column(name = "canceled_at")
     private OffsetDateTime canceledAt;
 
     @Builder
-    private CrewParticipant(Crew crew, Member member, Boolean hostYn, String randomNickname, OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
+    private CrewParticipant(Crew crew, Member member, Boolean isHost, String randomNickname, OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
         this.id = new CrewParticipantId(crew.getId(), member.getId());
         this.crew = crew;
         this.member = member;
-        this.hostYn = hostYn;
+        this.isHost = isHost;
         this.randomNickname = randomNickname;
         this.joinedAt = joinedAt;
         this.canceledAt = canceledAt;
