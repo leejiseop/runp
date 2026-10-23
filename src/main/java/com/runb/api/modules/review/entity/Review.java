@@ -2,6 +2,7 @@ package com.runb.api.modules.review.entity;
 
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.course.entity.Course;
+import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,6 +27,10 @@ public class Review extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false)
     private Course course;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "member_id", nullable = false)
+    private Member member;
 
     @Column(name = "content", length = 100)
     private String content;
