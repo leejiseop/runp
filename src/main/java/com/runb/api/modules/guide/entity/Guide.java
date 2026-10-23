@@ -22,13 +22,14 @@ public class Guide extends BaseEntity {
     @Column(name = "guide_id")
     private Long id;
 
-    @Column(name = "type")
-    private String type;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", length = 20)
+    private GuideType type;
 
     @Column(name = "title")
     private String title;
 
-    @Column(name = "content")
+    @Column(name = "content", columnDefinition = "text")
     private String content;
 
     @Column(name = "seq")

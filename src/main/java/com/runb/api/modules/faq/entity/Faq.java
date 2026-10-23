@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "FAQ")
+@Table(name = "faq")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -25,7 +25,7 @@ public class Faq extends BaseEntity {
     @Column(name = "question")
     private String question;
 
-    @Column(name = "answer")
+    @Column(name = "answer", columnDefinition = "text")
     private String answer;
 
     @Column(name = "seq")

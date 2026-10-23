@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "MEMBER_BLOCK")
+@Table(name = "member_block")
 @Getter
 @Builder
 @NoArgsConstructor

@@ -13,7 +13,7 @@ import org.locationtech.jts.geom.Point;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "COURSE")
+@Table(name = "course")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -38,7 +38,7 @@ public class Course extends BaseEntity {
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
-    @Column(name = "course_name", length = 30, nullable = false)
+    @Column(name = "name", length = 30, nullable = false)
     private String name;
 
     @Column(name = "description", length = 100)
@@ -55,8 +55,8 @@ public class Course extends BaseEntity {
     @Column(name = "course_type", length = 15, nullable = false)
     private CourseType courseType;
 
-    @Column(name = "distance_m", nullable = false)
-    private Integer distanceM;
+    @Column(name = "distance_meters", nullable = false)
+    private Integer distanceMeters;
 
     @Builder.Default
     @Column(name = "completion_count", nullable = false)
@@ -71,9 +71,11 @@ public class Course extends BaseEntity {
     @Column(name = "end_point", nullable = false, columnDefinition = "geometry(Point, 4326)")
     private Point endPoint;
 
-    @Column(name = "course_thumbnail", length = 500, nullable = false)
-    private String thumbnail;
+    @Column(name = "thumbnail_url", length = 500, nullable = false)
+    private String thumbnailUrl;
+
+    @Builder.Default
 
     @Column(name = "like_count", nullable = false)
-    private Integer likeCount;
+    private Integer likeCount = 0;
 }

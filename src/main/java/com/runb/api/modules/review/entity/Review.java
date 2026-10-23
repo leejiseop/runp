@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "REVIEW")
+@Table(name = "review")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -35,6 +35,6 @@ public class Review extends BaseEntity {
     @Column(name = "content", length = 100)
     private String content;
 
-    @Column(name = "image_url")
+    @Column(name = "image_url", length = 500)
     private String imageUrl;
 }

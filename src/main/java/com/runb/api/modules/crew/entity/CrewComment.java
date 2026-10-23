@@ -1,5 +1,6 @@
 package com.runb.api.modules.crew.entity;
 
+import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
@@ -12,13 +13,13 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "CREW_COMMENT")
+@Table(name = "crew_comment")
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @EntityListeners(AuditingEntityListener.class)
-public class CrewComment {
+public class CrewComment extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

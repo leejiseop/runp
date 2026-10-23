@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "TAG")
+@Table(name = "tag")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -26,6 +26,6 @@ public class Tag extends BaseEntity {
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "category")
+    @Column(name = "category", length = 20)
     private TagCategory category;
 }
