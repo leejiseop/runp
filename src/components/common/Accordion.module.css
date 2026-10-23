@@ -1,0 +1,37 @@
+.accordion {
+  background: var(--color-surface);
+  border: 1px solid #edf0f5;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-4) var(--space-5);
+  text-align: left;
+}
+
+.title {
+  flex: 1;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--color-navy);
+  transition: transform 0.2s;
+}
+
+.chevronUp {
+  transform: rotate(180deg);
+}
+
+.content {
+  border-top: 1px solid var(--color-border);
+}

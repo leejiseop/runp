@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from 'react'
+import loadKakaoMap from '@/utils/loadKakaoMap'
+import styles from './KakaoRouteMap.module.css'
+
+const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 } // 현재 위치를 못 가져오면 서울시청
+
+const STATUS_MESSAGES = {
+  loading: '지도를 불러오는 중이에요…',
+  noKey: '카카오맵 키가 없어요. .env.local 파일에 VITE_KAKAO_MAP_KEY를 넣어주세요. (.env.example 참고)',
+  error: '지도를 불러오지 못했어요. 카카오 개발자 사이트에 현재 도메인이 등록됐는지 확인해주세요.',
+}
+
+/**
+ * 카카오맵 위에 경로를 그리는 지도 (코스 직접 그리기, GPS 코스 기록에서 사용)
+ * - points가 바뀌면 지점(번호)과 선을 다시 그려요
+ * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요. 처음 한 번만 연결되니 store 함수처럼 바뀌지 않는 함수를 넘겨주세요.
+ * @param currentPosition  (선택) 내 현재 위치 { lat, lng } — 파란 점으로 표시하고 지도 가운데로 따라가요
+ */
+export default function KakaoRouteMap({ points, onMapClick, currentPosition }) {
+  const containerRef = useRef(null) // 지도를 넣을 div
+  const mapRef = useRef(null) // 만들어진 kakao.maps.Map
+  const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
+  const myDotRef = useRef(null) // 현재 위치 점
+  const [status, setStatus] = useState('loading') // loading | ready | noKey | error
+
+  // 1) 처음 한 번: SDK 불러오기 → 지도 만들기 → 클릭 연결 → 현재 위치로 이동
+  useEffect(() => {
+    let isLeaving = false
+
+    loadKakaoMap()
+      .then((kakao) => {
+        if (isLeaving) return
+        const map = new kakao.maps.Map(containerRef.current, {
+          center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
+          level: 4, // 숫자가 작을수록 확대
+        })
+        mapRef.current = map
+
+        if (onMapClick) {
+          kakao.maps.event.addListener(map, 'click', (event) => {
+            onMapClick({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
+          })
+        }
+
+        navigator.geolocation?.getCurrentPosition(({ coords }) => {
+          map.setCenter(new kakao.maps.LatLng(coords.latitude, coords.longitude))
+        })
+
+        setStatus('ready')
+      })
+      .catch((error) => {
+        if (!isLeaving) setStatus(error.message === 'NO_KEY' ? 'noKey' : 'error')
+      })
+
+    return () => {
+      isLeaving = true
+    }
+  }, [onMapClick])
+
+  // 2) points가 바뀔 때마다: 이전에 그린 것 지우고 → 선과 번호 지점 다시 그리기
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map) return
+    const { kakao } = window
+
+    drawnRef.current.forEach((item) => item.setMap(null))
+
+    const path = points.map((p) => new kakao.maps.LatLng(p.lat, p.lng))
+    const line = new kakao.maps.Polyline({
+      map,
+      path,
+      strokeWeight: 5,
+      strokeColor: '#2563eb',
+      strokeOpacity: 0.9,
+    })
+    const dots = path.map(
+      (position, index) =>
+        new kakao.maps.CustomOverlay({
+          map,
+          position,
+          content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index + 1}</div>`,
+        }),
+    )
+    drawnRef.current = [line, ...dots]
+  }, [points, status])
+
+  // 3) 현재 위치가 바뀔 때마다: 파란 점 옮기고 지도 가운데로
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || !currentPosition) return
+    const { kakao } = window
+    const position = new kakao.maps.LatLng(currentPosition.lat, currentPosition.lng)
+
+    myDotRef.current?.setMap(null)
+    myDotRef.current = new kakao.maps.CustomOverlay({ map, position, content: `<div class="${styles.myDot}"></div>` })
+    map.panTo(position)
+  }, [currentPosition, status])
+
+  return (
+    <div className={styles.wrap}>
+      <div ref={containerRef} className={styles.map} />
+      {status !== 'ready' && <p className={styles.status}>{STATUS_MESSAGES[status]}</p>}
+    </div>
+  )
+}

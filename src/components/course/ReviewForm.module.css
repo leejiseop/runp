@@ -1,0 +1,50 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-top: var(--space-2);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.sub {
+  font-weight: 400;
+  color: var(--color-text-sub);
+}
+
+/* 별점 */
+.stars {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.starOn {
+  color: var(--color-star);
+}
+
+.starOff {
+  color: var(--color-border);
+}
+
+/* 태그 */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* 취소 / 저장 */
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

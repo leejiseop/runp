@@ -1,0 +1,84 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.course {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3);
+}
+
+.thumb {
+  flex-shrink: 0;
+  width: 80px;
+  height: 80px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.caption {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.courseTitle {
+  font-size: var(--font-size-md);
+  font-weight: 800;
+}
+
+.courseMeta {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.labelSub {
+  font-weight: 400;
+  color: var(--color-text-sub);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.value {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.paceTabs {
+  flex: 1;
+  min-width: 0;
+}
+
+.stepper {
+  margin-left: auto;
+}
+
+.hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.noticeLink {
+  font-weight: 700;
+  text-decoration: underline;
+}

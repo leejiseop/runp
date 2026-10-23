@@ -1,0 +1,16 @@
+.app {
+  position: relative;
+  min-height: 100%;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  background: var(--color-bg);
+}
+
+.main {
+  padding: var(--space-2) var(--page-padding-x);
+  padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + var(--space-6));
+}
+
+.noHeader {
+  padding-top: 0;
+}
