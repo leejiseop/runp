@@ -112,8 +112,11 @@ docker compose logs -f --tail=200 app
 > **헬스체크**: 현재 Actuator 의존성이 없어서 app healthcheck 는 "`/` 가 5xx 미만으로 응답하는가"만 본다 (DB 연결 상태는 포함하지 않음).
 > Actuator 를 추가하면 `docker-compose.yml` 의 app healthcheck 를 `/actuator/health` 로 바꾼다. 노출 범위 설정(`health` 만)은 `application*.yml` 에 이미 들어 있다.
 
-> **스키마**: dev/prod 는 `ddl-auto: validate` 라서 테이블이 엔티티와 다르면 앱이 기동하지 않는다.
-> 마이그레이션 도구가 정해지기 전까지는 엔티티 변경 시 DDL 을 사람이 먼저 적용해야 한다.
+> **스키마**: 앱이 기동할 때 Flyway 가 `src/main/resources/db/migration/V*.sql` 중 아직 적용되지 않은 것을 순서대로 실행하고,
+> Hibernate 는 `ddl-auto: validate` 로 엔티티와 테이블이 맞는지만 검사한다. 사람이 서버 DB 에 DDL 을 직접 실행할 필요는 없다.
+> - 엔티티를 바꿀 때는 같은 PR 에 다음 번호의 마이그레이션(`V2__설명.sql` …)을 함께 넣는다.
+> - **이미 적용된 마이그레이션 파일은 고치지 않는다** (체크섬이 달라져 기동이 실패한다). 고칠 내용은 새 번호로 추가한다.
+> - PostGIS 이미지가 필요하다 (`POSTGRES_IMAGE`, 기본값 `postgis/postgis:16-3.5-alpine`).
 
 ---
 
@@ -289,7 +292,7 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | `APP_MEM_LIMIT` | app 컨테이너 메모리 한도 | 선택 (768m) | `768m` | `1536m` |
 | `POSTGRES_MEM_LIMIT` | postgres 메모리 한도 | 선택 (384m) | `384m` | `768m` |
 | `REDIS_MEM_LIMIT` | redis 메모리 한도 | 선택 (128m) | `128m` | `256m` |
-| `POSTGRES_IMAGE` | postgres 이미지 | 선택 (`postgres:16.15-alpine`) | — | — |
+| `POSTGRES_IMAGE` | postgres 이미지 (PostGIS 필수) | 선택 (`postgis/postgis:16-3.5-alpine`) | — | — |
 | `POSTGRES_MAX_CONNECTIONS` | postgres 최대 연결 수 | 선택 (30) | `20` | `30` |
 | `POSTGRES_SHARED_BUFFERS` | postgres shared_buffers | 선택 (128MB) | `96MB` | `192MB` |
 | `REDIS_MAXMEMORY` | redis 데이터 메모리 상한 (noeviction) | 선택 (64mb) | `64mb` | `128mb` |
@@ -320,7 +323,7 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | `BACKUP_AWS_PROFILE` | 백업용 AWS CLI 프로필 | 선택 | `runp-backup` | `runp-backup` |
 | `BACKUP_LOCAL_DIR` | 서버 로컬 백업 위치 | 선택 (`/var/backups/runp`) | 기본값 | 기본값 |
 | `BACKUP_LOCAL_KEEP_DAYS` | 로컬 보관 일수 (0 = 업로드 후 삭제) | 선택 (3) | `2` | `3` |
-| `JPA_DDL_AUTO` | local 프로파일 전용 ddl-auto | 선택 (update) | — | — |
+| `JPA_DDL_AUTO` | local 프로파일 전용 ddl-auto (엔티티 실험 시에만 `update`) | 선택 (validate) | — | — |
 
 `BACKUP_*` 는 백업 스크립트만 읽고 app 컨테이너에는 전달되지 않는다.
 
