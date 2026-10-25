@@ -108,6 +108,9 @@ function SignupForm() {
   const requiredAgreed = REQUIRED_TERMS_KEYS.every((key) => agreedTerms.includes(key))
   const canSubmit = allFilled && noErrors && requiredAgreed
 
+  /**
+   * 
+   * @param {*} e 
   const handleSubmit = (e) => {
     e.preventDefault()
     signup({
@@ -117,7 +120,23 @@ function SignupForm() {
       phone,
       agreedTerms: agreedTerms.map((key) => TERMS[key].type), // 서버 TermsType 값으로 보내요 (예: 'SERVICE')
     })
-    navigate(PATHS.MYPAGE, { replace: true })
+    navigate(PATHS.MYPAGE, { replace: true })//회원가입 -> 자동로그인 마이페이지로 이동
+  }
+   */
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    try {
+      await signup({
+        loginId,
+        password,
+        email: email.trim(),
+        phone,
+        agreedTerms: agreedTerms.map((key) => TERMS[key].type), // 서버 TermsType 값으로 보내요 (예: 'SERVICE')
+      })
+      navigate(PATHS.MYPAGE, { replace: true })//회원가입 -> 자동로그인 -> 마이페이지로 이동
+    } catch (error) {
+      console.error('회원가입 요청 실패:', error)
+    }
   }
 
   return (

@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { CURRENT_USER } from '@/constants/user'
@@ -21,7 +22,11 @@ const useAuthStore = create(
 
       // TODO: POST /api/members ({ loginId, password, email, phone, agreedTerms: ['SERVICE', ...] })
       // 가입하면 바로 로그인된 상태가 돼요. agreedTerms는 member_terms 테이블에 저장될 값이에요.
-      signup: () => set({ user: CURRENT_USER }),
+      // signup: () => set({ user: CURRENT_USER }),
+      signup: async (payload) => {
+        const res = await axios.post('/api/members', payload)
+        set({ user: res.data?.data ?? { ...CURRENT_USER, email: payload.email } })
+      },
 
       // TODO: POST /api/auth/logout
       logout: () => set({ user: null }),
