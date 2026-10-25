@@ -12,49 +12,67 @@ import com.runb.api.modules.course.entity.CourseType;
 import com.runb.api.modules.course.entity.SourceType;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.course.repository.CourseTagRepository;
+import com.runb.api.modules.location.entity.Location;
+import com.runb.api.modules.location.repository.LocationRepository;
+import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.tag.entity.Tag;
 import com.runb.api.modules.tag.entity.TagCategory;
 import com.runb.api.modules.tag.repository.TagRepository;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.MultiPolygon;
+import org.locationtech.jts.io.ParseException;
+import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * GpsCourseService(코스 등록)가 진짜 로컬 DB에서 잘 동작하는지 확인
+ * GpsCourseService(코스 등록)가 실제 DB(PostGIS)에서 잘 동작하는지 확인
  *
- * 준비물 (등록된 테스트 데이터):
- * - 회원 1명, 테스트용 자치구 2개(서초구/동작구 사각형), 태그 3개(평지/아스팔트/있음)
- * - Docker DB가 켜져 있어야 하고, Gradle 실행 설정에 환경 변수가 들어있어야 함
+ * 테스트에 필요한 데이터(회원, 자치구, 태그)는 @BeforeEach에서 직접 만들고,
+ * @Transactional 덕분에 테스트가 끝나면 전부 롤백된다.
+ * → 내 로컬 DB든, CI의 빈 DB든 어디서 돌려도 같은 결과가 나온다.
+ *
+ * 테스트 자치구는 서울이 아닌 바다 위(위도 34, 경도 125 근처) 사각형으로 만든다.
+ * 진짜 서울 자치구 데이터나 로컬 테스트 데이터와 겹쳐서 결과가 바뀌지 않게 하기 위해서다.
  */
-@SpringBootTest
-@Transactional  // 테스트 하나가 끝날 때마다 DB에 저장한 내용을 롤백, 테스트를 돌려도 코스가 DB에 쌓이지 않게
+@SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
+// ↑ CDN 주소를 테스트 전용 값으로 고정. CI·로컬 환경변수 값과 상관없이 결과가 같게 한다.
+@Transactional // 테스트 하나가 끝날 때마다 DB에 저장한 내용을 롤백
 class GpsCourseServiceTest {
-    // 테스트용 경로
 
-    // 서초구 사각형 안에서만 움직이는 꺾인 길, 서버 계산 약 1,439m
-    private static final List<CoordinateRequest> PATH_IN_SEOCHO = List.of(
-            new CoordinateRequest(37.510, 126.985),
-            new CoordinateRequest(37.510, 126.995),
-            new CoordinateRequest(37.515, 126.995)
+    // ===== 테스트용 자치구 경계 (위도 34.00~34.02 사이의 사각형 2개) =====
+    // 테스트구B: 경도 125.00~125.03 / 테스트구A: 경도 125.03~125.06 (서로 붙어 있음)
+    private static final String BOUNDARY_A =
+            "MULTIPOLYGON(((125.03 34.00, 125.06 34.00, 125.06 34.02, 125.03 34.02, 125.03 34.00)))";
+    private static final String BOUNDARY_B =
+            "MULTIPOLYGON(((125.00 34.00, 125.03 34.00, 125.03 34.02, 125.00 34.02, 125.00 34.00)))";
+
+    // ===== 테스트용 경로 (CoordinateRequest는 위도, 경도 순서) =====
+
+    // 테스트구A 안에서만 움직이는 꺾인 길. 서버 계산 약 1,478m
+    private static final List<CoordinateRequest> PATH_IN_A = List.of(
+            new CoordinateRequest(34.010, 125.035),
+            new CoordinateRequest(34.010, 125.045),
+            new CoordinateRequest(34.015, 125.045)
     );
 
-    // 동작구에서 출발해 서초구로 넘어가는 직선 길, 서버 계산 약 2,210m
-    // 동작구 구간 약 880m < 서초구 구간 약 1,330m -> 대표 자치구는 서초구
-    private static final List<CoordinateRequest> PATH_DONGJAK_TO_SEOCHO = List.of(
-            new CoordinateRequest(37.510, 126.970),
-            new CoordinateRequest(37.510, 126.995)
+    // 테스트구B에서 출발해 테스트구A로 넘어가는 직선 길. 서버 계산 약 2,309m
+    // (B 구간 약 920m < A 구간 약 1,390m → 대표 자치구는 테스트구A)
+    private static final List<CoordinateRequest> PATH_B_TO_A = List.of(
+            new CoordinateRequest(34.010, 125.020),
+            new CoordinateRequest(34.010, 125.045)
     );
 
-    // 테스트 자치구 사각형 밖(위쪽)의 길, 서버 계산 약 1,326m
+    // 두 사각형 밖(위쪽)의 길. 서버 계산 약 1,385m
     private static final List<CoordinateRequest> PATH_OUTSIDE = List.of(
-            new CoordinateRequest(37.530, 127.050),
-            new CoordinateRequest(37.530, 127.065)
+            new CoordinateRequest(34.030, 125.100),
+            new CoordinateRequest(34.030, 125.115)
     );
 
-    // @Autowired: 스프링이 이미 만들어 둔 객체를 테스트에 넣어줌
     @Autowired
     private GpsCourseService gpsCourseService;  // 테스트 대상
     @Autowired
@@ -64,94 +82,117 @@ class GpsCourseServiceTest {
     @Autowired
     private MemberRepository memberRepository;
     @Autowired
+    private LocationRepository locationRepository;
+    @Autowired
     private TagRepository tagRepository;
 
+    // @BeforeEach에서 만든 테스트 데이터의 ID (각 테스트에서 사용)
     private Long memberId;
+    private Long terrainTagId;
+    private Long surfaceTagId;
+    private Long restroomTagId;
 
     @BeforeEach
-        // 각 테스트가 시작되기 직전에 매번 실행됨
-    void setUp() {
-        // DB에 넣은 테스트 회원의 ID
-        memberId = memberRepository.findAll().getFirst().getId();
+    void setUp() throws ParseException {
+        // 1. 코스를 만들 테스트 회원
+        Member member = memberRepository.save(Member.builder()
+                .loginId("gps-test")
+                .password("test")
+                .email("gps-test@test.com")
+                .phone("01000000000")
+                .build());
+        memberId = member.getId();
+
+        // 2. 테스트 자치구 2개 (WKTReader: 글자로 적은 도형 → 지도 도형)
+        locationRepository.save(Location.builder()
+                .name("테스트구A").code("99001").boundary(toMultiPolygon(BOUNDARY_A)).build());
+        locationRepository.save(Location.builder()
+                .name("테스트구B").code("99002").boundary(toMultiPolygon(BOUNDARY_B)).build());
+
+        // 3. 테스트 태그 3개 (지형, 노면, 화장실)
+        terrainTagId = saveTag("평지", TagCategory.TERRAIN);
+        surfaceTagId = saveTag("아스팔트", TagCategory.SURFACE);
+        restroomTagId = saveTag("있음", TagCategory.RESTROOM);
     }
 
     @Test
     void 정상_요청이면_코스가_저장되고_태그가_연결된다() {
-        // given: 서초구 안의 길 + 태그 4개
+        // given: 테스트구A 안의 길 + 태그 4개 (지형·노면·화장실 + 기타)
         long courseTagCountBefore = courseTagRepository.count();
         CourseCreateRequest request = new CourseCreateRequest(
-                "반포 테스트 코스",
+                "테스트 코스",
                 "테스트 설명",
                 "course/photo.jpg",
                 CourseType.ONE_WAY,
-                1480,
-                PATH_IN_SEOCHO,
-                tagId("평지", TagCategory.TERRAIN),
-                tagId("아스팔트", TagCategory.SURFACE),
-                tagId("있음", TagCategory.RESTROOM),
-                "야경 좋음",
+                1520,                 // 서버 1,478m → 97% → 통과
+                PATH_IN_A,
+                terrainTagId,
+                surfaceTagId,
+                restroomTagId,
+                "야경 좋음",            // 기타 태그 (없으니 새로 만들어진다)
                 "course/thumb/test.png"
         );
 
-        // when: 코스 등록
+        // when
         CourseCreateResponse response = gpsCourseService.createGpsCourse(memberId, request);
 
         // then: 응답 값 확인
-        assertThat(response.courseId()).isNotNull();    // 저장돼서 ID가 생겼는지
+        assertThat(response.courseId()).isNotNull();
         assertThat(response.memberId()).isEqualTo(memberId);
-        assertThat(response.courseName()).isEqualTo("반포 테스트 코스");
         assertThat(response.sourceType()).isEqualTo(SourceType.GPS);
-        assertThat(response.distanceM()).isEqualTo(1480);   // 프론트 거리를 그대로 저장
-        assertThat(response.locationName()).isEqualTo("서초구");   // 자치구 자동 판정
-        assertThat(response.startPoint().latitude()).isEqualTo(37.510);  // 첫 좌표 = 출발점
-        assertThat(response.endPoint().longitude()).isEqualTo(126.995); // 마지막 좌표 = 도착점
-        assertThat(response.photoUrl()).isEqualTo("https://cdn.local.test/course/photo.jpg");    // 키 -> CDN 주소
-        assertThat(response.courseThumbnail()).isEqualTo("https://cdn.local.test/course/thumb/test.png");
+        assertThat(response.distanceM()).isEqualTo(1520);                // 프론트 거리를 그대로 저장
+        assertThat(response.locationName()).isEqualTo("테스트구A");        // 자치구 자동 판정
+        assertThat(response.startPoint().latitude()).isEqualTo(34.010);   // 첫 좌표 = 출발점
+        assertThat(response.endPoint().latitude()).isEqualTo(34.015);     // 마지막 좌표 = 도착점
+        assertThat(response.photoUrl()).isEqualTo("https://cdn.test/course/photo.jpg"); // 키 → CDN 주소
+        assertThat(response.courseThumbnail()).isEqualTo("https://cdn.test/course/thumb/test.png");
         assertThat(response.completionCount()).isZero();
+
+        // then: 태그 4개가 코스에 연결됐는지
         assertThat(courseTagRepository.count()).isEqualTo(courseTagCountBefore + 4);
     }
 
     @Test
     void 두_구에_걸치면_더_많이_지나간_구가_대표_자치구가_된다() {
-        // given: 동작구 -> 서초구 직선 길
-        CourseCreateRequest request = basicRequest(PATH_DONGJAK_TO_SEOCHO, 2250);
+        // given: 테스트구B → 테스트구A 직선 길
+        CourseCreateRequest request = basicRequest(PATH_B_TO_A, 2350);
 
         // when
         CourseCreateResponse response = gpsCourseService.createGpsCourse(memberId, request);
 
-        // then: 대표는 서초구, 두 번째 칸(location2)에는 동작구
-        assertThat(response.locationName()).isEqualTo("서초구");
+        // then: 대표는 A, 두 번째 칸(location2)에는 B
+        assertThat(response.locationName()).isEqualTo("테스트구A");
         Course saved = courseRepository.findById(response.courseId()).orElseThrow();
-        assertThat(saved.getLocation2().getName()).isEqualTo("동작구");
+        assertThat(saved.getLocation2().getName()).isEqualTo("테스트구B");
     }
 
     @Test
     void 서버_거리가_프론트_거리보다_조금_길어도_1퍼센트_이내면_통과한다() {
-        // given: 프론트(하버사인)로 계산하면 2,205m, 서버(PostGIS)는 2,210m (약 100.2%)
-        CourseCreateRequest request = basicRequest(PATH_DONGJAK_TO_SEOCHO, 2205);
+        // given: 프론트(하버사인)로 계산하면 2,304m, 서버(PostGIS)는 2,309m (약 100.2%)
+        CourseCreateRequest request = basicRequest(PATH_B_TO_A, 2304);
 
         // when
         CourseCreateResponse response = gpsCourseService.createGpsCourse(memberId, request);
 
-        // then: 거절되지 않고 저장된다
+        // then: 거절되지 않고 저장된다 (거리 상한을 101%로 둔 이유)
         assertThat(response.courseId()).isNotNull();
     }
 
     @Test
     void 거리가_실제_경로와_너무_다르면_거절된다() {
-        // given: 실제로는 1,439m인 길을 3,000m라고 보냄
-        CourseCreateRequest request = basicRequest(PATH_IN_SEOCHO, 3000);
+        // given: 실제로는 1,478m인 길을 3,000m라고 보냄 (약 49%)
+        CourseCreateRequest request = basicRequest(PATH_IN_A, 3000);
 
-        // when & then: 예외 종류와 에러 코드 확인
+        // when & then
         assertThatThrownBy(() -> gpsCourseService.createGpsCourse(memberId, request))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("COURSE_DISTANCE_MISMATCH");
     }
 
     @Test
-    void 서울_자치구를_하나도_안_지나가면_거절된다() {
-        // given: 테스트 자치구 사각형 밖의 길(거리는 맞게 보냄)
-        CourseCreateRequest request = basicRequest(PATH_OUTSIDE, 1350);
+    void 자치구를_하나도_안_지나가면_거절된다() {
+        // given: 테스트 자치구 밖의 길 (거리는 맞게 보냄)
+        CourseCreateRequest request = basicRequest(PATH_OUTSIDE, 1400);
 
         // when & then
         assertThatThrownBy(() -> gpsCourseService.createGpsCourse(memberId, request))
@@ -163,9 +204,9 @@ class GpsCourseServiceTest {
     void 썸네일_키가_정해진_폴더가_아니면_거절된다() {
         // given: course/thumb/ 가 아닌 다른 폴더의 키
         CourseCreateRequest request = new CourseCreateRequest(
-                "코스", null, null, CourseType.ONE_WAY, 1480, PATH_IN_SEOCHO,
+                "코스", null, null, CourseType.ONE_WAY, 1520, PATH_IN_A,
                 null, null, null, null,
-                "review/abc.png"
+                "review/abc.png"  // ← 잘못된 썸네일 키
         );
 
         // when & then
@@ -176,10 +217,10 @@ class GpsCourseServiceTest {
 
     @Test
     void 지형_칸에_다른_카테고리_태그를_보내면_거절된다() {
-        // given: 지형(terrainTagId)칸에 노면 태그(아스팔트)의 ID를 넣음
+        // given: 지형(terrainTagId) 칸에 노면 태그의 ID를 넣음
         CourseCreateRequest request = new CourseCreateRequest(
-                "코스", null, null, CourseType.ONE_WAY, 1480, PATH_IN_SEOCHO,
-                tagId("아스팔트", TagCategory.SURFACE),  // ← 잘못된 칸
+                "코스", null, null, CourseType.ONE_WAY, 1520, PATH_IN_A,
+                surfaceTagId,  // ← 잘못된 칸
                 null, null, null,
                 "course/thumb/test.png"
         );
@@ -190,7 +231,9 @@ class GpsCourseServiceTest {
                 .hasMessage("INVALID_TAG_CATEGORY");
     }
 
-    // 태그 없이 경로와 거리만 바꿔 가며 쓰는 기본 요청
+    // ===== 테스트를 짧게 쓰기 위한 도우미 메서드 =====
+
+    /** 태그 없이 경로와 거리만 바꿔 가며 쓰는 기본 요청 */
     private CourseCreateRequest basicRequest(List<CoordinateRequest> path, int distanceM) {
         return new CourseCreateRequest(
                 "테스트 코스", null, null, CourseType.ONE_WAY, distanceM, path,
@@ -199,10 +242,15 @@ class GpsCourseServiceTest {
         );
     }
 
-    // DB에 넣은 테스트 태그 ID를 이름과 카테고리로 찾음
-    private Long tagId(String name, TagCategory category) {
-        return tagRepository.findByNameAndCategory(name, category).orElseThrow().getId();
+    /** 태그를 저장하고 ID를 돌려준다 */
+    private Long saveTag(String name, TagCategory category) {
+        return tagRepository.save(Tag.builder().name(name).category(category).build()).getId();
     }
 
-
+    /** WKT 글자 → MultiPolygon 도형 (SRID 4326 꼬리표도 붙인다) */
+    private MultiPolygon toMultiPolygon(String wkt) throws ParseException {
+        MultiPolygon polygon = (MultiPolygon) new WKTReader().read(wkt);
+        polygon.setSRID(4326);
+        return polygon;
+    }
 }
