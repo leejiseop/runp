@@ -36,6 +36,10 @@ public class GpsCourseService {
     // 서버가 잰 길이가 프론트 거리의 몇 % 이상이어야 통과인지 (노션: 90%이상)
     private static final double MIN_DISTANCE_RATIO = 0.9;
 
+    // 서버가 잰 길이가 프론트 거리의 몇 % 이하여야 통과인지
+    // PostGIS는 지구 모양을 더 정확히 반영해서 프론트(하버사인 공식)보다 0.1~0.3% 길게 나오므로 1%를 허용
+    private static final double MAX_DISTANCE_RATIO = 1.01;
+
     // S3 키가 어떤 폴더로 시작해야 하는지 (노션: 사진 course/, 썸네일 course/thumb/)
     private static final String PHOTO_KEY_PREFIX = "course/";
     private static final String THUMBNAIL_KEY_PREFIX = "course/thumb/";
@@ -113,14 +117,15 @@ public class GpsCourseService {
     }
 
     /**
-     * 노션 규칙: 서버가 잰 길이가 distanceM의 90% 이상이고 distanceM 이하이면 통과
-     * 프론트가 점을 줄이면 경로가 살짝 곧게 펴져서 서버 값이 조금 짧게 나오는 것을 허용
-     * 거리 상한 100%가 너무 빡빡해서 정상 요청이 거절되는 경우는 늘릴 예정
+     * 노션 규칙: 서버가 잰 길이가 distanceM의 90% 이상이고 101% 이하이면 통과
+     * - 90%: 프론트가 점을 줄이면 경로가 살짝 곧게 펴져서 서버 값이 조금 짧게 나오는 것을 허용
+     * - 101%: 서버(PostGIS) 계산이 프론트(하버사인)보다 0.1~0.3% 길게 나오는 오차를 허용
+     * (처음 노션 규칙은 100% 이하였으나, 정상 요청이 거절돼서 101%로 완화)
      */
     private void validateDistance(LineString path, int distanceM) {
         // path.toText() = "LINESTRING (126.99 37.51, ...)" 처럼 글자로 바꿔서 DB에 넘김
         double serverLength = courseRepository.calculateLengthMeters(path.toText());
-        if (serverLength < distanceM * MIN_DISTANCE_RATIO || serverLength > distanceM) {
+        if (serverLength < distanceM * MIN_DISTANCE_RATIO || serverLength > distanceM * MAX_DISTANCE_RATIO) {
             throw new BadRequestException("COURSE_DISTANCE_MISMATCH");
         }
     }
