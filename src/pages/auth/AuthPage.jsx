@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Input, PageTitle, Tabs } from '@/components/common'
+import TermsAgreement from '@/components/auth/TermsAgreement'
 import { PATHS } from '@/constants/navigation'
+import { REQUIRED_TERMS_KEYS, TERMS } from '@/constants/terms'
 import useAuthStore from '@/stores/useAuthStore'
+import { formatPhone } from '@/utils/format'
 import styles from './AuthPage.module.css'
 
 const AUTH_TABS = [
@@ -10,7 +13,15 @@ const AUTH_TABS = [
   { value: 'signup', label: '회원가입' },
 ]
 
-const MIN_PASSWORD_LENGTH = 8
+// 회원가입 입력 규칙 — 서버 member 테이블 기준 (login_id 50자, password 255자, email 255자, phone 20자)
+// TODO: 서버 검증 규칙이 정해지면 같은 값으로 맞추기
+const LOGIN_ID_RULE = /^[a-z0-9]{4,20}$/ // 영문 소문자·숫자 4~20자
+const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,20}$/ // 영문·숫자 포함 8~20자
+const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_RULE = /^01[016789]-\d{3,4}-\d{4}$/ // 010-1234-5678
+
+/** 입력을 시작했는데 규칙에 맞지 않을 때만 에러 문구 */
+const errorOf = (value, rule, message) => (value && !rule.test(value) ? message : '')
 
 /** 로그인 · 회원가입 (하단 탭에서 로그인 전 [로그인]을 누르면 오는 화면) */
 export default function AuthPage() {
@@ -40,25 +51,25 @@ export default function AuthPage() {
 function LoginForm() {
   const navigate = useNavigate()
   const login = useAuthStore((state) => state.login)
-  const [email, setEmail] = useState('')
+  const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
-  const canSubmit = email.trim() && password
+  const canSubmit = loginId.trim() && password
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    login({ email: email.trim(), password })
+    login({ loginId: loginId.trim(), password })
     navigate(PATHS.MYPAGE, { replace: true }) // 뒤로 가기로 로그인 화면에 돌아오지 않게
   }
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
       <Input
-        label="이메일"
-        type="email"
-        placeholder="runner@runp.kr"
-        autoComplete="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        label="아이디"
+        placeholder="아이디를 입력해 주세요"
+        autoComplete="username"
+        autoCapitalize="none"
+        value={loginId}
+        onChange={(e) => setLoginId(e.target.value)}
       />
       <Input
         label="비밀번호"
@@ -78,58 +89,93 @@ function LoginForm() {
 function SignupForm() {
   const navigate = useNavigate()
   const signup = useAuthStore((state) => state.signup)
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [agreedTerms, setAgreedTerms] = useState([]) // 동의한 약관 key 목록
 
-  // 입력을 시작한 칸만 에러를 보여줘요
-  const passwordError = password && password.length < MIN_PASSWORD_LENGTH ? `${MIN_PASSWORD_LENGTH}자 이상 입력해 주세요` : ''
-  const confirmError = passwordConfirm && passwordConfirm !== password ? '비밀번호가 일치하지 않아요' : ''
-  const canSubmit = name.trim() && email.trim() && password.length >= MIN_PASSWORD_LENGTH && password === passwordConfirm
+  const errors = {
+    loginId: errorOf(loginId, LOGIN_ID_RULE, '영문 소문자와 숫자로 4~20자 입력해 주세요'),
+    password: errorOf(password, PASSWORD_RULE, '영문과 숫자를 포함해 8~20자 입력해 주세요'),
+    passwordConfirm: passwordConfirm && passwordConfirm !== password ? '비밀번호가 일치하지 않아요' : '',
+    email: errorOf(email, EMAIL_RULE, '이메일 형식이 올바르지 않아요'),
+    phone: errorOf(phone, PHONE_RULE, '휴대폰 번호를 끝까지 입력해 주세요'),
+  }
+  const allFilled = loginId && password && passwordConfirm && email && phone
+  const noErrors = Object.values(errors).every((error) => !error)
+  const requiredAgreed = REQUIRED_TERMS_KEYS.every((key) => agreedTerms.includes(key))
+  const canSubmit = allFilled && noErrors && requiredAgreed
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    signup({ name: name.trim(), email: email.trim(), password })
+    signup({
+      loginId,
+      password,
+      email: email.trim(),
+      phone,
+      agreedTerms: agreedTerms.map((key) => TERMS[key].type), // 서버 TermsType 값으로 보내요 (예: 'SERVICE')
+    })
     navigate(PATHS.MYPAGE, { replace: true })
   }
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
+      {/* TODO: 아이디 중복 확인 API가 생기면 [중복 확인] 버튼 추가 */}
       <Input
-        label="닉네임"
-        placeholder="다른 러너에게 보여질 이름"
-        maxLength={10}
-        autoComplete="nickname"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <Input
-        label="이메일"
-        type="email"
-        placeholder="runner@runp.kr"
-        autoComplete="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        label="아이디"
+        placeholder="로그인할 때 사용할 아이디"
+        maxLength={20}
+        autoComplete="username"
+        autoCapitalize="none"
+        value={loginId}
+        onChange={(e) => setLoginId(e.target.value)}
+        hint="영문 소문자·숫자 4~20자"
+        error={errors.loginId}
       />
       <Input
         label="비밀번호"
         type="password"
-        placeholder={`${MIN_PASSWORD_LENGTH}자 이상`}
+        placeholder="비밀번호를 입력해 주세요"
+        maxLength={20}
         autoComplete="new-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        error={passwordError}
+        hint="영문·숫자 포함 8~20자"
+        error={errors.password}
       />
       <Input
         label="비밀번호 확인"
         type="password"
         placeholder="비밀번호를 한 번 더 입력해 주세요"
+        maxLength={20}
         autoComplete="new-password"
         value={passwordConfirm}
         onChange={(e) => setPasswordConfirm(e.target.value)}
-        error={confirmError}
+        error={errors.passwordConfirm}
       />
+      <Input
+        label="이메일"
+        type="email"
+        placeholder="runner@runp.kr"
+        maxLength={255}
+        autoComplete="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        error={errors.email}
+      />
+      <Input
+        label="휴대폰 번호"
+        type="tel"
+        inputMode="numeric"
+        placeholder="010-1234-5678"
+        autoComplete="tel-national"
+        value={phone}
+        onChange={(e) => setPhone(formatPhone(e.target.value))}
+        error={errors.phone}
+      />
+      <TermsAgreement agreed={agreedTerms} onChange={setAgreedTerms} />
       <Button type="submit" size="lg" fullWidth disabled={!canSubmit}>
         회원가입
       </Button>

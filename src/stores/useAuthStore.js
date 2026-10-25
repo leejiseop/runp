@@ -9,17 +9,18 @@ import { CURRENT_USER } from '@/constants/user'
  *   const isLoggedIn = useAuthStore((state) => state.user !== null)
  *
  * 다른 화면(모임·리뷰·코스)은 아직 CURRENT_USER.name으로 '나'를 구분해요.
- * 그래서 API 연동 전까지는 어떤 이메일로 로그인·가입해도 임시 사용자(CURRENT_USER)로 로그인돼요.
+ * 그래서 API 연동 전까지는 어떤 아이디로 로그인·가입해도 임시 사용자(CURRENT_USER)로 로그인돼요.
  */
 const useAuthStore = create(
   persist(
     (set) => ({
       user: null,
 
-      // TODO: POST /api/auth/login ({ email, password })
+      // TODO: POST /api/auth/login ({ loginId, password })
       login: () => set({ user: CURRENT_USER }),
 
-      // TODO: POST /api/auth/signup ({ name, email, password }) — 가입하면 바로 로그인된 상태가 돼요.
+      // TODO: POST /api/members ({ loginId, password, email, phone, agreedTerms: ['SERVICE', ...] })
+      // 가입하면 바로 로그인된 상태가 돼요. agreedTerms는 member_terms 테이블에 저장될 값이에요.
       signup: () => set({ user: CURRENT_USER }),
 
       // TODO: POST /api/auth/logout
