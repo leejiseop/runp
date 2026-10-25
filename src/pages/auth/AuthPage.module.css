@@ -1,0 +1,10 @@
+/* 로그인 · 회원가입 화면 */
+.tabs {
+  margin-bottom: var(--space-5);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}

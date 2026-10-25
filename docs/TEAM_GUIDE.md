@@ -92,6 +92,7 @@ src/
 | `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
 | `/mypage` | 마이페이지 (계정정보 · 매너점수 · 러닝 기록 · 계정 관리) | `pages/mypage/MyPage` | 로고 + 햄버거 |
 | `/mypage/records?tab=runs` | 내 러닝 기록 (runs / courses / reviews) | `pages/mypage/MyRecordsPage` | 뒤로가기 |
+| `/login?tab=login` | 로그인 · 회원가입 (login / signup). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
 | `/terms/:type` | 약관 4종 | `pages/info/TermsPage` | 뒤로가기 |
 | `/support/...` | 공지사항 · 나의 민원 · 민원 작성 · FAQ | `pages/support/*` | 뒤로가기 |
@@ -208,6 +209,7 @@ src/
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유 | 메모리 (새로 만들기 시작할 때 초기화) |
 | `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
+| `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
 
 ```jsx
 // 꺼내 쓰는 법
@@ -217,6 +219,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - 임시 모임 데이터가 꼬이면 개발자도구 → Application → Session Storage → `runp-meetings-v2`를 삭제하세요.
 - 임시 데이터 구조를 바꿨다면 `useMeetingStore.js`의 저장 이름 끝 숫자(`-v2`)를 올려요. 그래야 팀원들 브라우저에 남은 예전 데이터가 무시돼요.
 - **현재 사용자**는 `constants/user.js`의 `CURRENT_USER`(임시: 이름, 이메일, 지역, 매너점수)예요. 로그인을 붙이면 여기만 바꾸면 돼요.
+- **로그인 상태**는 `useAuthStore`에 있어요. 하단 탭은 로그인 전이면 `BOTTOM_TABS`의 `guest` 값([로그인])으로 바뀌고, 로그인 없이 `/mypage`에 들어오면 `/login`으로 보내요. 지금은 API 연동 전이라 어떤 이메일로 로그인·가입해도 `CURRENT_USER`로 로그인돼요(다른 화면이 아직 `CURRENT_USER.name`으로 '나'를 구분하기 때문).
 - **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 0~100점, 처음 50점. 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
 - **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
 

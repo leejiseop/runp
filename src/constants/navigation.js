@@ -15,6 +15,7 @@ export const PATHS = {
   MEETING_RUN: '/meetings/:id/run',
   MYPAGE: '/mypage',
   MY_RECORDS: '/mypage/records', // ?tab=runs | courses | reviews
+  LOGIN: '/login', // 로그인 · 회원가입 ?tab=login | signup
   GUIDE: '/guide',
   TERMS: '/terms/:type',
   NOTICES: '/support/notices',
@@ -32,12 +33,13 @@ export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId
 export const meetingRoomPath = (id) => PATHS.MEETING_ROOM.replace(':id', id)
 export const meetingRunPath = (id) => PATHS.MEETING_RUN.replace(':id', id)
 
+// guest: 로그인 전에는 이 값으로 바꿔서 보여줘요 (BottomNav.jsx)
 export const BOTTOM_TABS = [
   { path: PATHS.COURSE_CREATE, label: '코스 생성', icon: 'mapPin' },
   { path: PATHS.COURSE_LIST, label: '코스 목록', icon: 'list' },
   { path: PATHS.HOME, label: '홈', icon: 'home' },
   { path: PATHS.MEETING_LIST, label: '모임 목록', icon: 'users' },
-  { path: PATHS.MYPAGE, label: '마이페이지', icon: 'user' },
+  { path: PATHS.MYPAGE, label: '마이페이지', icon: 'user', guest: { path: PATHS.LOGIN, label: '로그인', icon: 'login' } },
 ]
 
 // 더보기(햄버거) 메뉴: 이용안내 → 고객센터 → 약관상세 순서
