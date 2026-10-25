@@ -1,0 +1,52 @@
+package com.runb.api.modules.course.controller;
+
+import com.runb.api.modules.course.dto.CourseCreateRequest;
+import com.runb.api.modules.course.dto.CourseCreateResponse;
+import com.runb.api.modules.course.service.GpsCourseService;
+import com.runb.api.response.DataResponse;
+import com.runb.api.response.StatusCode;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * GPS 관련 API의 카운터
+ * 직접 계산/저장은 하지 않고, 요청을 받아 Service에 넘기고 결과를 돌려주기만 함
+ * 지금은 트랙 등록만 있고, 나중에 GPS 기록 업로드(POST /api/gps)도 여기에 추가
+ */
+@RestController // 이 클래스는 API요청을 받는 곳 이라는 표시
+@RequiredArgsConstructor
+@RequestMapping("/api/gps") // 이 클래스 안의 모든 API 주소 앞에 "/api/gps"가 붙음
+public class GpsCourseController {
+
+    // 실제 일을 하는 Service
+    private final GpsCourseService gpsCourseService;
+
+    /**
+     * 트랙 등록: 직접 뛴 GPS 경로를 새 코스로 등록한다
+     * 요청: POST /api/gps/courses (본문: CourseCreateRequest 모양의 JSON)
+     * 응답: HTTP 201 + { "code": 201, "message": "Created", "data": CourseCreateResponse}
+     */
+    @PostMapping("/courses")
+    // POST 방식으로 /courses 주소(=/api/gps/courses)에 요청이 오면 이 메서드를 실행
+    public ResponseEntity<DataResponse<CourseCreateResponse>> createGpsCourse(
+            @Valid @RequestBody CourseCreateRequest request
+            // @RequestBody: 요청 본문의 JSON을 CourseCreateRequest 상자로 옮겨담음
+            // @Valid: 그 상자에 붙어 있는 검사 표시를 실행, 하나라도 안맞으면 이 메서드에 들어오기 전에 400 응답으로 거절
+    ) {
+        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
+        Long memberId = 1L;
+
+        // Service에 일을 시키고 결과를 받음
+        CourseCreateResponse response = gpsCourseService.createGpsCourse(memberId, request);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(DataResponse.of(StatusCode.CREATED, response));
+    }
+}

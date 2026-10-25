@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 코스 조회(CourseService)와 파일이 겹치지 않게 따로 둠
  */
 @Service
-@RequiredArgsConstructor    // final 필드(Repository들)를 자동으로 넣어주느 생성자를 따로 만들어 줌
+@RequiredArgsConstructor    // final 필드(Repository들)를 자동으로 넣어주는 생성자를 따로 만들어 줌
 @Transactional(readOnly = true) // 기본은 읽기만 모드, 저장하는 메서드에만 따로 @Transactional을 붙임
 public class GpsCourseService {
 
@@ -115,6 +115,7 @@ public class GpsCourseService {
     /**
      * 노션 규칙: 서버가 잰 길이가 distanceM의 90% 이상이고 distanceM 이하이면 통과
      * 프론트가 점을 줄이면 경로가 살짝 곧게 펴져서 서버 값이 조금 짧게 나오는 것을 허용
+     * 거리 상한 100%가 너무 빡빡해서 정상 요청이 거절되는 경우는 늘릴 예정
      */
     private void validateDistance(LineString path, int distanceM) {
         // path.toText() = "LINESTRING (126.99 37.51, ...)" 처럼 글자로 바꿔서 DB에 넘김
@@ -182,7 +183,7 @@ public class GpsCourseService {
 
     /**
      * S3 키 -> 화면에서 쓸 CDN 주소. 키가 없으면(사진 선택 안함) null 그대로
-     * 예: "course/thumb/abc.png" -> "http://cdn.도메인/course/thumb/abc.png"
+     * 예: "course/thumb/abc.png" -> "https://cdn.도메인/course/thumb/abc.png"
      */
     private String toCdnUrl(String key) {
         if (key == null) {
