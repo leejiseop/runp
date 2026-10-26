@@ -6,7 +6,6 @@ import com.runb.api.modules.image.service.ImageUploadService;
 import com.runb.api.response.DataResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,12 +28,12 @@ public class ImageController {
      * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": PresignedUrlResponse }
      */
     @PostMapping("/presigned-url")
-    public ResponseEntity<DataResponse<PresignedUrlResponse>> issuePresignedUrl(
+    public DataResponse<PresignedUrlResponse> issuePresignedUrl(
             @Valid @RequestBody PresignedUrlRequest request
     ) {
         // TODO: JWT 머지 후 로그인 회원 기준 발급 횟수 제한 추가 예정
         PresignedUrlResponse response = imageUploadService.issuePresignedUrl(request);
-        return ResponseEntity.ok(DataResponse.of(response));
+        return DataResponse.of(response);
     }
 
 }
