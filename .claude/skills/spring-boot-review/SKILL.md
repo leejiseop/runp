@@ -26,6 +26,7 @@ Read the full checklist: `references/review-checklist.md`
 ### 1. Architecture / Layering
 - [ ] Controllers depend only on services (no `Repository` injected into a `Controller`)
 - [ ] No `@Entity` type appears in a controller method signature (param or return)
+- [ ] Controllers return `DataResponse<T>` directly, not `ResponseEntity<DataResponse<T>>`; non-200 success has `@ResponseStatus` matching the `StatusCode` in `DataResponse.of`
 - [ ] Services take/return DTOs, not raw JPA proxies passed back up
 
 ### 2. JPA / Database

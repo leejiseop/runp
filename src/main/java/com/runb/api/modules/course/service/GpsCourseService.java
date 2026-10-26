@@ -1,0 +1,199 @@
+package com.runb.api.modules.course.service;
+
+import com.runb.api.exception.BadRequestException;
+import com.runb.api.exception.NotFoundException;
+import com.runb.api.global.util.GeometryUtils;
+import com.runb.api.modules.course.dto.CourseCreateRequest;
+import com.runb.api.modules.course.dto.CourseCreateResponse;
+import com.runb.api.modules.course.entity.Course;
+import com.runb.api.modules.course.entity.CourseTag;
+import com.runb.api.modules.course.entity.SourceType;
+import com.runb.api.modules.course.repository.CourseRepository;
+import com.runb.api.modules.course.repository.CourseTagRepository;
+import com.runb.api.modules.location.entity.Location;
+import com.runb.api.modules.location.repository.LocationRepository;
+import com.runb.api.modules.member.entity.Member;
+import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.tag.entity.Tag;
+import com.runb.api.modules.tag.entity.TagCategory;
+import com.runb.api.modules.tag.repository.TagRepository;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.locationtech.jts.geom.LineString;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * GPS로 뛴 경로를 새 코스로 등록하는 기능 (POST /api/gps/courses)
+ * 코스 조회(CourseService)와 파일이 겹치지 않게 따로 둠
+ */
+@Service
+@RequiredArgsConstructor    // final 필드(Repository들)를 자동으로 넣어주는 생성자를 따로 만들어 줌
+@Transactional(readOnly = true) // 기본은 읽기만 모드, 저장하는 메서드에만 따로 @Transactional을 붙임
+public class GpsCourseService {
+
+    // 서버가 잰 길이가 프론트 거리의 몇 % 이상이어야 통과인지 (노션: 90%이상)
+    private static final double MIN_DISTANCE_RATIO = 0.9;
+
+    // 서버가 잰 길이가 프론트 거리의 몇 % 이하여야 통과인지
+    // PostGIS는 지구 모양을 더 정확히 반영해서 프론트(하버사인 공식)보다 0.1~0.3% 길게 나오므로 1%를 허용
+    private static final double MAX_DISTANCE_RATIO = 1.01;
+
+    // S3 키가 어떤 폴더로 시작해야 하는지 (노션: 사진 course/, 썸네일 course/thumb/)
+    private static final String PHOTO_KEY_PREFIX = "course/";
+    private static final String THUMBNAIL_KEY_PREFIX = "course/thumb/";
+
+    private final CourseRepository courseRepository;
+    private final CourseTagRepository courseTagRepository;
+    private final LocationRepository locationRepository;
+    private final MemberRepository memberRepository;
+    private final TagRepository tagRepository;
+
+    // S3에 올린 파일을 보여줄 CDN 주소 (application.yml의 aws.cloudfront.domain)
+    @Value("${aws.cloudfront.domain}")
+    private String cloudFrontDomain;
+
+    /**
+     * 코스 등록. 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
+     *
+     * @param memberId 코스를 만드는 회원 (JWT 전까지는 컨트롤러에서 임시로 1L)
+     * @param request 프론트가 보낸 요청 양식 (이미 @Valid로 기본 검사를 통과한 상태)
+     */
+    @Transactional
+    public CourseCreateResponse createGpsCourse(Long memberId, CourseCreateRequest request) {
+
+        // 1. 사진/썸네일 키가 정해진 폴더로 시작하는지
+        validateImageKeys(request);
+
+        // 2. 좌표 목록 -> 선(LineString)
+        LineString path = GeometryUtils.toLineString(request.path());
+
+        // 3. 프론트가 보낸 거리와 실제 경로 길이가 맞는지
+        validateDistance(path, request.distanceM());
+
+        // 4. 경로가 지나는 자치구 (최대 2개, 첫 번째가 대표)
+        List<Location> locations = findLocations(path);
+
+        // 5. 코스를 만든 회원
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND"));
+
+        // 6. 코스 저장
+        Course course = Course.builder()
+                .member(member)
+                .location(locations.get(0)) // 대표 자치구
+                .location2(locations.size() > 1 ? locations.get(1) : null)  // 두 번째 구, 없으면 비움
+                .name(request.courseName())
+                .description(request.description())
+                .photoUrl(toCdnUrl(request.photoKey())) // 키 -> 화면에서 쓸 주소
+                .thumbnailUrl(toCdnUrl(request.thumbnailKey()))
+                .sourceType(SourceType.GPS) // 이 API로 만든 코스는 항상 GPS
+                .courseType(request.courseType())
+                .distanceMeters(request.distanceM())   // 노션: 통과하면 프론트 거리를 그대로 저장
+                .path(path)
+                .startPoint(GeometryUtils.toPoint(request.path().getFirst()))   // 첫 좌표 = 출발점
+                .endPoint(GeometryUtils.toPoint(request.path().getLast()))
+                .build();
+        courseRepository.save(course);
+
+        // 7. 태그 연결 (코스가 저장돼서 ID가 생긴 뒤에 진행)
+        saveTags(course, request);
+
+        return CourseCreateResponse.from(course);
+    }
+
+    /**
+     * 썸네일 키는 필수라 항상 검사하고, 사진 키는 보냈을 때만 검사
+     * 실제로 S3에 파일이 있는지는 presigned 기능이 생기면 추가
+     */
+    private void validateImageKeys(CourseCreateRequest request) {
+        if (!request.thumbnailKey().startsWith(THUMBNAIL_KEY_PREFIX)) {
+            throw new BadRequestException("INVALID_THUMBNAIL_KEY");
+        }
+        if (request.photoKey() != null && !request.photoKey().startsWith(PHOTO_KEY_PREFIX)) {
+            throw new BadRequestException("INVALID_PHOTO_KEY");
+        }
+    }
+
+    /**
+     * 노션 규칙: 서버가 잰 길이가 distanceM의 90% 이상이고 101% 이하이면 통과
+     * - 90%: 프론트가 점을 줄이면 경로가 살짝 곧게 펴져서 서버 값이 조금 짧게 나오는 것을 허용
+     * - 101%: 서버(PostGIS) 계산이 프론트(하버사인)보다 0.1~0.3% 길게 나오는 오차를 허용
+     * (처음 노션 규칙은 100% 이하였으나, 정상 요청이 거절돼서 101%로 완화)
+     */
+    private void validateDistance(LineString path, int distanceM) {
+        // path.toText() = "LINESTRING (126.99 37.51, ...)" 처럼 글자로 바꿔서 DB에 넘김
+        double serverLength = courseRepository.calculateLengthMeters(path.toText());
+        if (serverLength < distanceM * MIN_DISTANCE_RATIO || serverLength > distanceM * MAX_DISTANCE_RATIO) {
+            throw new BadRequestException("COURSE_DISTANCE_MISMATCH");
+        }
+    }
+
+    /**
+     * 경로가 서울 어느 구도 지나지 않으면 저장할 수 없음
+     * Course의 대표 자치구(location)가 필수(NOT NULL)이기 때문
+     */
+    private List<Location> findLocations(LineString path) {
+        List<Location> locations =
+                locationRepository.findTop2ByPathOrderByOverlapDesc(path.toText());
+        if (locations.isEmpty()) {
+            throw new BadRequestException("COURSE_LOCATION_NOT_FOUND");
+        }
+        return locations;
+    }
+
+    /**
+     * 태그 3종(ID로 받음) + 기타 태그(글자로 받음)를 코스에 연결
+     * 선택 항목이라 보낸 것만 연결
+     */
+    private void saveTags(Course course, CourseCreateRequest request) {
+        linkTagById(course, request.terrainTagId(), TagCategory.TERRAIN);
+        linkTagById(course, request.surfaceTagId(), TagCategory.SURFACE);
+        linkTagById(course, request.restroomTagId(), TagCategory.RESTROOM);
+        linkEtcTag(course, request.etcTag());
+    }
+
+    /**
+     * 태그 ID로 찾아서 연결
+     * 지형 칸에 노면 태그 ID를 보내는 실수도 막음
+     */
+    private void linkTagById(Course course, Long tagId, TagCategory expectedCategory) {
+        if (tagId == null) {
+            return;
+        }
+        Tag tag = tagRepository.findById(tagId)
+                .orElseThrow(() -> new NotFoundException("TAG_NOT_FOUND"));
+        if (tag.getCategory() != expectedCategory) {
+            throw new BadRequestException("INVALID_TAG_CATEGORY");
+        }
+        courseTagRepository.save(CourseTag.builder().course(course).tag(tag).build());
+    }
+
+    /**
+     * 기타 태그는 사용자가 직접 쓴 글자이기 때문에
+     * 같은 글자의 기타 태그가 이미 있으면 재사용하고 없으면 새로 만듦
+     */
+    private void linkEtcTag(Course course, String etcTag) {
+        if (etcTag == null || etcTag.isBlank()) {
+            return;
+        }
+        String name = etcTag.strip();
+        Tag tag = tagRepository.findByNameAndCategory(name, TagCategory.ETC)
+                .orElseGet(() -> tagRepository.save(
+                        Tag.builder().name(name).category(TagCategory.ETC).build()
+                ));
+        courseTagRepository.save(CourseTag.builder().course(course).tag(tag).build());
+    }
+
+    /**
+     * S3 키 -> 화면에서 쓸 CDN 주소. 키가 없으면(사진 선택 안함) null 그대로
+     * 예: "course/thumb/abc.png" -> "https://cdn.도메인/course/thumb/abc.png"
+     */
+    private String toCdnUrl(String key) {
+        if (key == null) {
+            return null;
+        }
+        return "https://" + cloudFrontDomain + "/" + key;
+    }
+}

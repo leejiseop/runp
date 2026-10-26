@@ -240,9 +240,62 @@ rm -f /tmp/restore.dump
 Lightsail 에는 IAM Role 을 붙일 수 없어서, 업로드 전용 IAM 사용자의 액세스 키를 `.env` 의
 `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` 로 넣는다 (SDK 기본 자격증명 체인이 읽는다).
 
-- 권한은 이미지 버킷의 업로드 경로에만: `s3:PutObject`, `s3:DeleteObject` (필요 시 `s3:GetObject`) on `arn:aws:s3:::<IMAGE_BUCKET>/<prefix>/*`.
+- 앱은 키가 없을 때 인스턴스 메타데이터(IMDS)로 내려가지 않도록 환경변수 → 시스템 프로퍼티 → `~/.aws` 프로필만 본다 (`S3Config`).
 - 버킷은 퍼블릭 액세스 차단을 유지하고 CloudFront OAC 로만 읽게 한다. 앱은 `CLOUDFRONT_DOMAIN` 기반 공개 URL 을 내려준다.
 - dev / prod 는 사용자(또는 버킷 prefix)를 분리하고, 키는 주기적으로 교체한다.
+
+### 5-1. 업로드 흐름 (presigned URL)
+
+1. 프론트 → `POST /api/images/presigned-url` (`purpose`, `contentType`, `fileSize`)
+2. 앱이 `{purpose}/{uuid}.{ext}` 키로 5분짜리 PUT URL 을 서명해 준다. `Content-Type`·`Content-Length` 가 서명에 들어가므로 다른 형식·크기로 올리면 S3 가 403 으로 거부한다.
+3. 프론트 → 받은 `uploadUrl` 로 S3 에 직접 `PUT` (앱 서버·nginx 를 거치지 않는다)
+4. 도메인 API(후기·코스 등)는 `imageKey` 만 받고, 저장 전에 `ImageKeyValidator` 가 HeadObject 로 실제 업로드 여부·크기·형식을 확인한다.
+
+서명은 서버 시계 기준이라 시계가 틀어지면 URL 이 바로 만료된다. Lightsail Ubuntu 는 기본으로 시간 동기화(`timedatectl` 의 `System clock synchronized: yes`)가 켜져 있으니 끄지 않는다.
+
+### 5-2. 업로드용 IAM 정책
+
+presigned URL 은 **서명한 IAM 사용자의 권한**으로 실행된다. 용도 디렉터리(`review/`, `course/`)에만 권한을 준다.
+HeadObject 는 `s3:GetObject` 권한이 필요하고, `s3:ListBucket` 이 없으면 없는 키에도 404 대신 403 이 와서 "업로드 안 됨"과 "권한 오류"를 구분할 수 없다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": [
+        "arn:aws:s3:::<IMAGE_BUCKET>/review/*",
+        "arn:aws:s3:::<IMAGE_BUCKET>/course/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::<IMAGE_BUCKET>",
+      "Condition": { "StringLike": { "s3:prefix": ["review/*", "course/*"] } }
+    }
+  ]
+}
+```
+
+`s3:DeleteObject` 는 나중에 고아 파일 정리 배치를 만들 때 쓴다. 새 용도(`ImagePurpose`)를 추가하면 여기 경로도 추가한다.
+
+### 5-3. 버킷 CORS
+
+브라우저가 S3 로 직접 `PUT` 하므로 이미지 버킷에 CORS 가 필요하다 (S3 콘솔 → 버킷 → 권한 → CORS). `AllowedOrigins` 는 `.env` 의 `CORS_ALLOWED_ORIGINS` 와 맞춘다.
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://<FRONT_DOMAIN>"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "MaxAgeSeconds": 3000
+  }
+]
+```
 
 ---
 
