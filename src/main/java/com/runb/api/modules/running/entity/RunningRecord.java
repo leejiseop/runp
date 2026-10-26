@@ -2,6 +2,7 @@ package com.runb.api.modules.running.entity;
 
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.course.entity.Course;
+import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
@@ -29,6 +30,11 @@ public class RunningRecord extends BaseEntity {
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
+    // 혼자 뛰어도 모임을 만들기 때문에 모든 러닝 기록은 모임에 속한다
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "crew_id", nullable = false)
+    private Crew crew;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false)
     private Course course;
@@ -54,4 +60,17 @@ public class RunningRecord extends BaseEntity {
 
     @Column(name = "average_pace_seconds")
     private Integer averagePaceSeconds;
+
+    public boolean isFinished() {
+        return endedAt != null;
+    }
+
+    public void finish(OffsetDateTime endedAt, int elapsedSeconds, int distanceMeters,
+                       int averagePaceSeconds, CompletionStatus completionStatus) {
+        this.endedAt = endedAt;
+        this.elapsedSeconds = elapsedSeconds;
+        this.distanceMeters = distanceMeters;
+        this.averagePaceSeconds = averagePaceSeconds;
+        this.completionStatus = completionStatus;
+    }
 }
