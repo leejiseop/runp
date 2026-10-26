@@ -44,7 +44,9 @@ Rules:
 - Validation annotations live on the request DTO, not re-checked manually in the service.
 - Response DTOs have a static `from(Entity)` factory (or a mapper class once there are >2 fields to transform) — never serialize an `@Entity` with Jackson.
 
-## Controller
+## Controller — response envelope
+
+Every success response uses the project envelope `DataResponse<T>` (`com.runb.api.response`), which serializes to `{ "code", "message", "data" }`. Controllers **return `DataResponse` directly — never wrap it in `ResponseEntity`.**
 
 ```java
 @RestController
@@ -54,23 +56,39 @@ public class MemberController {
 
     private final MemberService memberService;
 
+    // 201: @ResponseStatus sets the HTTP status, StatusCode.CREATED sets the body code — keep both in sync
     @PostMapping
-    public ResponseEntity<MemberResponse> create(@Valid @RequestBody CreateMemberRequest request) {
-        MemberResponse response = memberService.create(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    @ResponseStatus(HttpStatus.CREATED)
+    public DataResponse<MemberResponse> create(@Valid @RequestBody CreateMemberRequest request) {
+        return DataResponse.of(StatusCode.CREATED, memberService.create(request));
     }
 
+    // 200: no annotation, DataResponse.of(data)
     @GetMapping("/{id}")
-    public MemberResponse get(@PathVariable Long id) {
-        return memberService.get(id);
+    public DataResponse<MemberResponse> get(@PathVariable Long id) {
+        return DataResponse.of(memberService.get(id));
     }
 
     @GetMapping
-    public Page<MemberResponse> list(@PageableDefault(size = 20, sort = "createdAt") Pageable pageable) {
-        return memberService.list(pageable);
+    public DataResponse<Page<MemberResponse>> list(@PageableDefault(size = 20, sort = "createdAt") Pageable pageable) {
+        return DataResponse.of(memberService.list(pageable));
+    }
+
+    // 204: no body by HTTP spec, so return void
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        memberService.delete(id);
     }
 }
 ```
+
+Rules:
+- **200 OK** → no annotation, `return DataResponse.of(data);`
+- **Any other success status** (201, 202, ...) → `@ResponseStatus(HttpStatus.X)` on the method **and** `DataResponse.of(StatusCode.X, data)`. Spring does not read the body's `code`, so `DataResponse.of(StatusCode.CREATED, ...)` alone still sends HTTP 200 — the annotation is what changes the status line, and the two must name the same code.
+- **204 No Content** → `@ResponseStatus(HttpStatus.NO_CONTENT)` + `void` return.
+- `ResponseEntity` in a controller only when the response needs headers set at runtime (e.g. `Location`, `Content-Disposition` for a file download) or the status is decided at runtime. Say why in a comment when you use it.
+- Error responses are not built in controllers — throw the matching exception (`BadRequestException`, `NotFoundException`, ...) and let `GlobalExceptionHandler` map it. The handler keeps `ResponseEntity<StatusResponse>` because the status differs per exception.
 
 ## Service — transaction boundaries
 
@@ -161,7 +179,8 @@ Accept `Pageable` in the controller (`@PageableDefault` for sane defaults), retu
     @ApiResponse(responseCode = "409", description = "Email already registered")
 })
 @PostMapping
-public ResponseEntity<MemberResponse> create(@Valid @RequestBody CreateMemberRequest request) { ... }
+@ResponseStatus(HttpStatus.CREATED)
+public DataResponse<MemberResponse> create(@Valid @RequestBody CreateMemberRequest request) { ... }
 ```
 
 Every public controller method gets a `@Operation` summary at minimum. Non-2xx responses that matter to a client integrator get an explicit `@ApiResponse`.
@@ -169,13 +188,14 @@ Every public controller method gets a `@Operation` summary at minimum. Non-2xx r
 ## Naming & HTTP Conventions
 
 - Resource paths: plural nouns, no verbs — `/api/members`, `/api/orders/{id}/items`
-- `POST` → 201 + `Location`/body of created resource; `GET` → 200; `PUT`/`PATCH` → 200; `DELETE` → 204
+- `POST` → 201 + body of created resource; `GET` → 200; `PUT`/`PATCH` → 200; `DELETE` → 204 (see Controller rules for how each is written)
 - Query params for filtering/sorting/paging, never for identifying a specific resource
 - Idempotency: `PUT` and `DELETE` must be safe to retry; if `POST` needs retry-safety (e.g. payment creation), require an `Idempotency-Key` header
 
 ## Checklist Before Merging an Endpoint
 
 - [ ] Controller takes/returns DTOs only, never an `@Entity`
+- [ ] Controller returns `DataResponse<T>` directly (no `ResponseEntity` wrapper); non-200 success has `@ResponseStatus` matching the `StatusCode` passed to `DataResponse.of`
 - [ ] Request DTO has Bean Validation annotations; controller method has `@Valid`
 - [ ] Service method has the correct `@Transactional` boundary (read-only default, explicit write override)
 - [ ] New/changed exceptions are mapped in `ApiExceptionHandler` → `ProblemDetail`
