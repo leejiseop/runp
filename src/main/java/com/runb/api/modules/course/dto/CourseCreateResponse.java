@@ -22,7 +22,7 @@ public record CourseCreateResponse(
         CoordinateResponse endPoint,     // 도착 지점
         String photoUrl,            // 코스 사진 URL, 없으면 null
         String courseThumbnail,     // 썸네일 URL
-        Integer completionCount,    // 완주 수 (생성 시 0)
+        Integer completionCount,    // 완주 수 (생성 시 1)
         Integer likeCount,          // 좋아요 수 (생성 시 0)
         Integer reviewCount,        // 후기 수 (생성 시 0)
         Long recordId               // 함께 저장된 첫 러닝 기록 ID
