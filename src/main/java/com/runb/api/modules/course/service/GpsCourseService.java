@@ -26,9 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
 import com.runb.api.modules.running.repository.RunningRecordRepository;
+import com.runb.api.modules.course.dto.CourseSimilarRequest;
+import com.runb.api.modules.course.dto.CourseSimilarResponse;
+import com.runb.api.modules.course.repository.CourseOverlap;
+import java.util.Optional;
 
 /**
- * GPS로 뛴 경로를 새 코스로 등록하는 기능 (POST /api/gps/courses)
+ * GPS로 뛴 경로를 다루는 기능
+ * - 트랙 등록 (POST /api/gps/courses)
+ * - 유사 코스 조회 (POST /api/gps/courses/similar)
  * 코스 조회(CourseService)와 파일이 겹치지 않게 따로 둠
  */
 @Service
@@ -53,6 +59,7 @@ public class GpsCourseService {
     private final MemberRepository memberRepository;
     private final TagRepository tagRepository;
     private final RunningRecordRepository runningRecordRepository;
+    private final CourseMatchService courseMatchService;    // 유사 코스 판정 담당
 
     // S3에 올린 파일을 보여줄 CDN 주소 (application.yml의 aws.cloudfront.domain)
     @Value("${aws.cloudfront.domain}")
@@ -110,6 +117,36 @@ public class GpsCourseService {
 
         // 응답에 코스 정보 + 함께 저장된 러닝 기록 ID를 담음
         return CourseCreateResponse.from(course, record.getId());
+    }
+
+    /**
+     * 유사 코스 조회: 새 코스를 등록하기 전에 같은 코스가 이미 있는지 확인
+     * 있으면 프론트가 이 코스와 같은 코스인가요? 하고 사용자에게 물어봄
+     * - 같은 코스 선택 → 완주 기록 API로 기록만 저장
+     * - 새 코스 선택 → 비슷해도 트랙 등록 허용
+     *
+     * 조회만 하므로 클래스의 읽기 전용(readOnly) 설정을 그대로 사용
+     *
+     * @param request 내가 뛴 경로 (이미 @Valid로 좌표 개수/범위 검사 통과)
+     * @return 가장 비슷한 코스 1개, 없으면 similarCourse가 null인 응답
+     */
+    public CourseSimilarResponse findSimilarCourse(CourseSimilarRequest request){
+        // 1. 판정은 CourseMatchService에게 맡김 -> 같은 코스가 있으면 번호(courseId)와 비율 2개를 받음
+        Optional<CourseOverlap> similar = courseMatchService.findSimilarCourse(request.path());
+
+        // 2. 같은 코스가 없으면 없다는 응답을 바로 돌려줌
+        if (similar.isEmpty()) {
+            return CourseSimilarResponse.empty();
+        }
+
+        // 3. 번호로 코스를 찾음 (이름·자치구·거리가 판정 결과에는 없기 때문)
+        //    판정 쿼리가 삭제된 코스는 이미 걸러서, 여기서 못 찾는 경우는 거의 없지만 안전하게 404 처리
+        CourseOverlap overlap = similar.get();
+        Course course = courseRepository.findById(overlap.getCourseId())
+                .orElseThrow(() -> new NotFoundException("COURSE_NOT_FOUND"));
+
+        // 4. 코스 정보 + 비율을 합쳐서 찾았다는 응답으로 돌려줌
+        return CourseSimilarResponse.of(course, overlap);
     }
 
     /**

@@ -2,6 +2,8 @@ package com.runb.api.modules.course.controller;
 
 import com.runb.api.modules.course.dto.CourseCreateRequest;
 import com.runb.api.modules.course.dto.CourseCreateResponse;
+import com.runb.api.modules.course.dto.CourseSimilarRequest;
+import com.runb.api.modules.course.dto.CourseSimilarResponse;
 import com.runb.api.modules.course.service.GpsCourseService;
 import com.runb.api.response.DataResponse;
 import com.runb.api.response.StatusCode;
@@ -17,7 +19,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * GPS 관련 API의 카운터
  * 직접 계산/저장은 하지 않고, 요청을 받아 Service에 넘기고 결과를 돌려주기만 함
- * 지금은 트랙 등록만 있고, 나중에 GPS 기록 업로드(POST /api/gps)도 여기에 추가
+ * - 트랙 등록 (POST /api/gps/courses)
+ * - 유사 코스 조회 (POST /api/gps/courses/similar)
+ * 나중에 GPS 기록 업로드(POST /api/gps)도 여기에 추가
  */
 @RestController // 이 클래스는 API요청을 받는 곳 이라는 표시
 @RequiredArgsConstructor
@@ -48,5 +52,24 @@ public class GpsCourseController {
         CourseCreateResponse response = gpsCourseService.createGpsCourse(memberId, request);
 
         return DataResponse.of(StatusCode.CREATED, response);
+    }
+
+    /**
+     * 유사 코스 조회: 새 코스를 등록하기 전에 같은 코스가 이미 있는지 확인
+     * 요청: POST /api/gps/courses/similar (본문: { "path": [ {latitude, longitude}, ... ] })
+     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": { "similarCourse": {...} 또는 null } }
+     *
+     * 조회인데 POST인 이유: 좌표가 최대 2000개라 주소(URL)에 다 담을 수 없어서 본문으로 받음
+     * 같은 코스가 없어도 에러가 아니라 정상(200)이고, similarCourse만 null로 감
+     */
+    @PostMapping("/courses/similar")
+    // POST 방식으로 /courses/similar 주소(=/api/gps/courses/similar)에 요청이 오면 이 메서드를 실행
+    // 200 OK라서 @ResponseStatus는 붙이지 않음
+    public DataResponse<CourseSimilarResponse> findSimilarCourse(
+            @Valid @RequestBody CourseSimilarRequest request
+    ) {
+        CourseSimilarResponse response = gpsCourseService.findSimilarCourse(request);
+
+        return DataResponse.of(response);
     }
 }
