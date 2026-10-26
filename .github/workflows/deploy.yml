@@ -50,6 +50,9 @@ jobs:
       REDIS_HOST: localhost
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ""
+      # 실제 S3/CDN을 쓰지 않는 테스트용 값 (앱 기동에 필요)
+      S3_BUCKET: runp-ci-test
+      CLOUDFRONT_DOMAIN: cdn.ci.test
     steps:
       - uses: actions/checkout@v7
 
