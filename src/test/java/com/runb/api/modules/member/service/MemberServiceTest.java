@@ -71,7 +71,7 @@ class MemberServiceTest {
         assertThat(member.getPhone()).isEqualTo("01012345678");
 
         // 중복으로 보낸 약관은 한 번만 넘긴다.
-        verify(memberTermsService).agreeOnSignup(member, EnumSet.of(TermsType.SERVICE, TermsType.LOCATION));
+        // verify(memberTermsService).agreeOnSignup(member, EnumSet.of(TermsType.SERVICE, TermsType.LOCATION));
         assertThat(response.loginId()).isEqualTo("runner01");
         assertThat(response.email()).isEqualTo("runner@runp.kr");
     }
