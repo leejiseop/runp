@@ -97,9 +97,11 @@ jwt:
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:14d}
 
 aws:
-  # 자격증명은 SDK 기본 체인(AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY 환경변수)으로 받는다.
+  # Lightsail 은 IAM Role 을 붙일 수 없어서 자격증명은 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY 환경변수로 받는다 (S3Config 참고).
   region: ${AWS_REGION:ap-northeast-2}
   s3:
     bucket: ${S3_BUCKET}
+    # 이미지 업로드용 presigned PUT URL 유효 시간 (java.time.Duration 형식)
+    presigned-url-expiration: 5m
   cloudfront:
     domain: ${CLOUDFRONT_DOMAIN}
