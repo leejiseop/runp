@@ -10,8 +10,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface CrewCommentRepository extends JpaRepository<CrewComment, Long> {
 
-    // 커서(commentId) 이후 댓글을 작성순으로 조회
-    List<CrewComment> findByCrew_IdAndCommentIdGreaterThanOrderByCommentIdAsc(Long crewId, Long cursor, Pageable pageable);
+    // 커서(댓글 id) 이후 댓글을 작성순으로 조회
+    List<CrewComment> findByCrew_IdAndIdGreaterThanOrderByIdAsc(Long crewId, Long cursor, Pageable pageable);
 
-    Optional<CrewComment> findByCommentIdAndCrew_Id(Long commentId, Long crewId);
+    Optional<CrewComment> findByIdAndCrew_Id(Long commentId, Long crewId);
 }

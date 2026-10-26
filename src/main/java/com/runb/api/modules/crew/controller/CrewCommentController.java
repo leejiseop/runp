@@ -5,6 +5,7 @@ import com.runb.api.modules.crew.dto.CrewCommentResponse;
 import com.runb.api.modules.crew.dto.CrewCommentSliceResponse;
 import com.runb.api.modules.crew.service.CrewCommentService;
 import com.runb.api.response.DataResponse;
+import com.runb.api.response.StatusCode;
 import com.runb.api.response.StatusResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ public class CrewCommentController {
             @Valid @RequestBody CrewCommentRequest request
     ) {
         CrewCommentResponse response = crewCommentService.createComment(crewId, memberId, request.content());
-        return ResponseEntity.status(HttpStatus.CREATED).body(DataResponse.of(response));
+        return ResponseEntity.status(HttpStatus.CREATED).body(DataResponse.of(StatusCode.CREATED, response));
     }
 
     @PatchMapping("/{commentId}")

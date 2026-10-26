@@ -39,7 +39,7 @@ public class CrewCommentService {
         long startCursor = (cursor == null) ? 0L : cursor;
 
         // 다음 페이지 여부를 알기 위해 한 건 더 조회
-        List<CrewComment> comments = crewCommentRepository.findByCrew_IdAndCommentIdGreaterThanOrderByCommentIdAsc(
+        List<CrewComment> comments = crewCommentRepository.findByCrew_IdAndIdGreaterThanOrderByIdAsc(
                 crewId, startCursor, PageRequest.of(0, pageSize + 1));
 
         boolean hasNext = comments.size() > pageSize;
@@ -100,7 +100,7 @@ public class CrewCommentService {
     }
 
     private CrewComment findMyComment(Long crewId, Long commentId, Long memberId) {
-        CrewComment comment = crewCommentRepository.findByCommentIdAndCrew_Id(commentId, crewId)
+        CrewComment comment = crewCommentRepository.findByIdAndCrew_Id(commentId, crewId)
                 .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
 
         if (!comment.isWrittenBy(memberId)) {

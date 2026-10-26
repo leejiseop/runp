@@ -9,7 +9,7 @@ public record CrewCommentResponse(
 ) {
     public static CrewCommentResponse from(CrewComment comment) {
         return new CrewCommentResponse(
-                comment.getCommentId(),
+                comment.getId(),
                 comment.getMember().getId(),
                 comment.getContent()
         );
