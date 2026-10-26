@@ -7,6 +7,8 @@ import com.runb.api.exception.BadRequestException;
 import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.modules.course.dto.CourseCreateRequest;
 import com.runb.api.modules.course.dto.CourseCreateResponse;
+import com.runb.api.modules.course.dto.CourseSimilarRequest;
+import com.runb.api.modules.course.dto.CourseSimilarResponse;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.course.entity.CourseType;
 import com.runb.api.modules.course.entity.SourceType;
@@ -34,7 +36,7 @@ import com.runb.api.modules.running.entity.RunningRecord;
 import com.runb.api.modules.running.repository.RunningRecordRepository;
 
 /**
- * GpsCourseService(코스 등록)가 실제 DB(PostGIS)에서 잘 동작하는지 확인
+ * GpsCourseService(코스 등록, 유사 코스 조회)가 실제 DB(PostGIS)에서 잘 동작하는지 확인
  *
  * 테스트에 필요한 데이터(회원, 자치구, 태그)는 @BeforeEach에서 직접 만들고,
  * @Transactional 덕분에 테스트가 끝나면 전부 롤백된다.
@@ -269,6 +271,53 @@ class GpsCourseServiceTest {
         assertThatThrownBy(() -> gpsCourseService.createGpsCourse(memberId, request))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("INVALID_RUN_TIME");
+    }
+
+    // ===== 유사 코스 조회 =====
+
+    @Test
+    void 같은_길로_등록된_코스가_있으면_그_코스_정보가_담긴다() {
+        // given: 테스트구A 안의 길로 코스를 하나 등록해 둠
+        CourseCreateResponse saved = gpsCourseService.createGpsCourse(memberId, basicRequest(PATH_IN_A, 1520));
+
+        // when: 똑같은 길로 같은 코스가 있는지 물어봄
+        CourseSimilarResponse response = gpsCourseService.findSimilarCourse(new CourseSimilarRequest(PATH_IN_A));
+
+        // then: 방금 등록한 코스가 정보와 함께 들어옴
+        CourseSimilarResponse.SimilarCourse similar = response.similarCourse();
+        assertThat(similar).isNotNull();
+        assertThat(similar.courseId()).isEqualTo(saved.courseId());
+        assertThat(similar.courseName()).isEqualTo("테스트 코스");
+        assertThat(similar.locationName()).isEqualTo("테스트구A");   // 엔티티에서 꺼낸 자치구 이름
+        assertThat(similar.distanceM()).isEqualTo(1520);             // 등록할 때 저장한 거리
+        // 같은 길이라 두 비율 모두 기준(80%) 이상
+        assertThat(similar.courseCoverage()).isGreaterThanOrEqualTo(0.8);
+        assertThat(similar.runCoverage()).isGreaterThanOrEqualTo(0.8);
+    }
+
+    @Test
+    void 근처에_코스가_없으면_similarCourse가_null이다() {
+        // given: 아무 코스도 등록하지 않음 (바다 위 좌표라 기존 데이터와도 안 겹침)
+
+        // when
+        CourseSimilarResponse response = gpsCourseService.findSimilarCourse(new CourseSimilarRequest(PATH_IN_A));
+
+        // then: 에러 없이 "없어요" 응답
+        assertThat(response.similarCourse()).isNull();
+    }
+
+    @Test
+    void 근처_코스와_겹치는_부분이_적으면_similarCourse가_null이다() {
+        // given: B→A 직선 코스(경도 125.020~125.045) 등록
+        //        PATH_IN_A의 출발점(34.010, 125.035)이 이 코스 위라서 후보로는 뽑힘
+        gpsCourseService.createGpsCourse(memberId, basicRequest(PATH_B_TO_A, 2350));
+
+        // when: PATH_IN_A로 물어봄
+        //       코스 2,309m 중 겹치는 곳은 경도 125.035~125.045 구간뿐(약 40%) → 기준 80% 미달
+        CourseSimilarResponse response = gpsCourseService.findSimilarCourse(new CourseSimilarRequest(PATH_IN_A));
+
+        // then: 후보는 있었지만 같은 코스는 아님
+        assertThat(response.similarCourse()).isNull();
     }
 
     // ===== 테스트를 짧게 쓰기 위한 도우미 메서드 =====
