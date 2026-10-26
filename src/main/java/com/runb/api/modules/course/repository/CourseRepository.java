@@ -1,6 +1,8 @@
 package com.runb.api.modules.course.repository;
 
 import com.runb.api.modules.course.entity.Course;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -156,5 +158,38 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
             @Param("bufferM") double bufferM,
             @Param("startRadiusM") double startRadiusM,
             @Param("limit") int limit
+    );
+
+
+    /**
+     * [코스 목록 조회용] 검색어·자치구로 코스를 찾아 한 페이지만 가져옴 (GET /api/courses)
+     * - deletedAt IS NULL: 삭제된 코스 제외
+     * - 코스명 부분 일치: 검색어가 없으면 ''(빈 글자)를 넘겨서 '%%' = 전부 통과
+     * - 자치구 코드: 코스의 대표 자치구(location, 코스 등록 때 경로가 가장 길게 지나는 구) 기준
+     *   코드가 없으면 ''를 넘겨서 조건을 건너뜀
+     * - JOIN FETCH c.location: 카드에 쓰는 대표 자치구 이름을 같이 가져와서 코스마다 따로 조회하지 않게 함 (N+1 방지)
+     * - 정렬·페이지는 Pageable로 받음 (CourseSort.toSort())
+     * - countQuery: 전체 개수(totalElements)를 셀 때 쓰는 쿼리 (FETCH 없이 같은 조건)
+     *
+     * null 대신 ''를 쓰는 이유: PostgreSQL이 null 파라미터의 타입을 몰라서 오류가 날 수 있어서
+     */
+    @Query(value = """
+            SELECT c FROM Course c
+            JOIN FETCH c.location l
+            WHERE c.deletedAt IS NULL
+              AND c.name LIKE CONCAT('%', :keyword, '%')
+              AND (:locationCode = '' OR l.code = :locationCode)
+            """,
+            countQuery = """
+            SELECT COUNT(c) FROM Course c
+            JOIN c.location l
+            WHERE c.deletedAt IS NULL
+              AND c.name LIKE CONCAT('%', :keyword, '%')
+              AND (:locationCode = '' OR l.code = :locationCode)
+            """)
+    Page<Course> searchCourses(
+            @Param("keyword") String keyword,
+            @Param("locationCode") String locationCode,
+            Pageable pageable
     );
 }
