@@ -35,6 +35,16 @@ public class Review extends BaseEntity {
     @Column(name = "content", length = 100)
     private String content;
 
-    @Column(name = "image_url", length = 500)
+    // 사진 CDN 주소 (예: https://cdn.도메인/review/{uuid}.jpg). 사진이 없으면 null
+    @Column(name = "image_url", length = 500, unique = true)
     private String imageUrl;
+
+    public void updateContent(String content) {
+        this.content = content;
+    }
+
+    // 사진 교체(새 주소) 또는 삭제(null)
+    public void changeImage(String imageUrl) {
+        this.imageUrl = imageUrl;
+    }
 }

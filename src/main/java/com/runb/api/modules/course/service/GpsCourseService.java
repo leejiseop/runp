@@ -10,6 +10,7 @@ import com.runb.api.modules.course.entity.CourseTag;
 import com.runb.api.modules.course.entity.SourceType;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.course.repository.CourseTagRepository;
+import com.runb.api.modules.image.service.ImageUrlResolver;
 import com.runb.api.modules.location.entity.Location;
 import com.runb.api.modules.location.repository.LocationRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -20,7 +21,6 @@ import com.runb.api.modules.tag.repository.TagRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.LineString;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.runb.api.modules.running.entity.CompletionStatus;
@@ -61,9 +61,7 @@ public class GpsCourseService {
     private final RunningRecordRepository runningRecordRepository;
     private final CourseMatchService courseMatchService;    // 유사 코스 판정 담당
 
-    // S3에 올린 파일을 보여줄 CDN 주소 (application.yml의 aws.cloudfront.domain)
-    @Value("${aws.cloudfront.domain}")
-    private String cloudFrontDomain;
+    private final ImageUrlResolver imageUrlResolver;  // S3 키 -> 화면에서 쓸 CDN 주소
 
     /**
      * 코스 등록. 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
@@ -97,8 +95,8 @@ public class GpsCourseService {
                 .location2(locations.size() > 1 ? locations.get(1) : null)  // 두 번째 구, 없으면 비움
                 .name(request.courseName())
                 .description(request.description())
-                .photoUrl(toCdnUrl(request.photoKey())) // 키 -> 화면에서 쓸 주소
-                .thumbnailUrl(toCdnUrl(request.thumbnailKey()))
+                .photoUrl(imageUrlResolver.toUrl(request.photoKey())) // 키 -> 화면에서 쓸 주소 (없으면 null)
+                .thumbnailUrl(imageUrlResolver.toUrl(request.thumbnailKey()))
                 .sourceType(SourceType.GPS) // 이 API로 만든 코스는 항상 GPS
                 .courseType(request.courseType())
                 .distanceMeters(request.distanceM())   // 노션: 통과하면 프론트 거리를 그대로 저장
@@ -262,16 +260,5 @@ public class GpsCourseService {
                         Tag.builder().name(name).category(TagCategory.ETC).build()
                 ));
         courseTagRepository.save(CourseTag.builder().course(course).tag(tag).build());
-    }
-
-    /**
-     * S3 키 -> 화면에서 쓸 CDN 주소. 키가 없으면(사진 선택 안함) null 그대로
-     * 예: "course/thumb/abc.png" -> "https://cdn.도메인/course/thumb/abc.png"
-     */
-    private String toCdnUrl(String key) {
-        if (key == null) {
-            return null;
-        }
-        return "https://" + cloudFrontDomain + "/" + key;
     }
 }

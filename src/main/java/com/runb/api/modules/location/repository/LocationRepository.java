@@ -37,4 +37,12 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
             LIMIT 2
             """, nativeQuery = true)
     List<Location> findTop2ByPathOrderByOverlapDesc(@Param("pathWkt") String pathWkt);
+
+    /**
+     * 자치구 목록 조회 (GET /api/locations)
+     * - 삭제되지 않은 구(deleted_at IS NULL)만
+     * - 이름 가나다순 정렬(ORDER BY name ASC)
+     * SQL을 직접 안 써도 메서드 이름 규칙(findAllBy + 조건 + OrderBy + 필드 + Asc)만으로 스프링이 쿼리를 만들어 줌
+     */
+    List<Location> findAllByDeletedAtIsNullOrderByNameAsc();
 }

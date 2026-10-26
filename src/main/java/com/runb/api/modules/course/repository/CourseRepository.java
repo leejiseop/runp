@@ -160,6 +160,27 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     );
 
     /**
+     * 삭제되지 않은 코스가 있는지만 확인 (후기 목록 조회 시 404 판단용)
+     * 엔티티를 조회하면 path 같은 geometry 컬럼까지 읽으므로, 존재 여부만 필요할 때는 이걸 쓴다
+     */
+    boolean existsByIdAndDeletedAtIsNull(Long id);
+
+    /**
+     * 후기 수 +1 (후기 작성 시)
+     * 엔티티 값을 읽어서 +1 하면 동시에 작성될 때 숫자가 덮어써지므로, DB 에서 바로 더한다
+     */
+    @Modifying
+    @Query("UPDATE Course c SET c.reviewCount = c.reviewCount + 1 WHERE c.id = :courseId")
+    int increaseReviewCount(@Param("courseId") Long courseId);
+
+    /**
+     * 후기 수 -1 (후기 삭제 시). 0 아래로는 내려가지 않는다
+     */
+    @Modifying
+    @Query("UPDATE Course c SET c.reviewCount = c.reviewCount - 1 WHERE c.id = :courseId AND c.reviewCount > 0")
+    int decreaseReviewCount(@Param("courseId") Long courseId);
+
+    /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)
      * 자바에서 "읽고 -> +1 -> 저장"하면 두 사람이 동시에 완주할 때 하나가 덮어써져 빠질 수 있음
      * -> DB에 "지금 값에 1을 더하라"라고 한 번에 시켜서 동시에 와도 정확하게 올라감
