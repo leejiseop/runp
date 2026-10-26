@@ -1,0 +1,26 @@
+# 테스트 전용 설정. @SpringBootTest 클래스에 @ActiveProfiles("test") 를 붙이면 적용된다.
+# 환경변수(deploy/.env)나 로컬 개발 DB 없이, Docker 만 켜져 있으면 테스트가 돈다 (IDE·gradle·CI 모두 같음).
+
+spring:
+  datasource:
+    # Testcontainers 가 Docker 로 일회용 PostGIS 컨테이너를 띄운다 (운영과 같은 이미지).
+    # 처음 연결할 때 컨테이너가 뜨고 Flyway 가 V1 부터 적용한다. 테스트가 끝나면 컨테이너는 사라진다.
+    # TC_DAEMON=true: 테스트 클래스(스프링 컨텍스트)가 여러 개여도 컨테이너 하나를 같이 쓴다.
+    url: jdbc:tc:postgis:16-3.5-alpine:///runp?TC_DAEMON=true
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
+    username: test
+    password: test
+
+cors:
+  allowed-origins: http://localhost:5173
+
+# 테스트용 값. 실제 비밀값이 아니다.
+jwt:
+  secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtZm9yLWxvY2FsLWFuZC1jaS10ZXN0cy0wMDAwMDA=
+
+# 실제 S3/CDN 은 쓰지 않는다 (S3 를 부르는 곳은 테스트에서 mock)
+aws:
+  s3:
+    bucket: runp-test
+  cloudfront:
+    domain: cdn.test
