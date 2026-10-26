@@ -55,3 +55,6 @@ out/
 ### Backups ###
 *.dump
 *.sql.gz
+
+### Claude Code (personal settings) ###
+.claude/settings.local.json
