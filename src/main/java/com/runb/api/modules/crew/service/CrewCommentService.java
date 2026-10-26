@@ -1,6 +1,5 @@
 package com.runb.api.modules.crew.service;
 
-import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.crew.dto.CrewCommentResponse;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CrewCommentService {
 
-    private static final int MAX_CONTENT_LENGTH = 100;
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 50;
 
@@ -56,7 +54,6 @@ public class CrewCommentService {
     public CrewCommentResponse createComment(Long crewId, Long memberId, String content) {
         Crew crew = findCrew(crewId);
         validateParticipant(crew, memberId);
-        validateContent(content);
 
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
@@ -73,7 +70,6 @@ public class CrewCommentService {
     @Transactional
     public CrewCommentResponse updateComment(Long crewId, Long commentId, Long memberId, String content) {
         validateParticipant(findCrew(crewId), memberId);
-        validateContent(content);
 
         CrewComment comment = findMyComment(crewId, commentId, memberId);
         comment.updateContent(content);
@@ -107,15 +103,5 @@ public class CrewCommentService {
             throw new ForbiddenException("본인 댓글만 수정·삭제할 수 있습니다.");
         }
         return comment;
-    }
-
-    // 컨트롤러의 Bean Validation과 별개로 서비스에서도 한 번 더 확인
-    private void validateContent(String content) {
-        if (content == null || content.isBlank()) {
-            throw new BadRequestException("댓글 내용을 입력해 주세요.");
-        }
-        if (content.length() > MAX_CONTENT_LENGTH) {
-            throw new BadRequestException("댓글은 100자 이하로 입력해 주세요.");
-        }
     }
 }

@@ -7,7 +7,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.modules.crew.dto.CrewCommentResponse;
 import com.runb.api.modules.crew.entity.Crew;
@@ -96,17 +95,5 @@ class CrewCommentServiceTest {
         assertThatThrownBy(() -> crewCommentService.updateComment(CREW_ID, 10L, MEMBER_A_ID, "바꾼 내용"))
                 .isInstanceOf(ForbiddenException.class);
         assertThat(commentByB.getContent()).isEqualTo("원래 내용");
-    }
-
-    @Test
-    @DisplayName("100자를 넘는 댓글은 400")
-    void createComment_tooLong() {
-        given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
-        given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_A_ID))
-                .willReturn(true);
-
-        assertThatThrownBy(() -> crewCommentService.createComment(CREW_ID, MEMBER_A_ID, "a".repeat(101)))
-                .isInstanceOf(BadRequestException.class);
-        verify(crewCommentRepository, never()).save(any());
     }
 }
