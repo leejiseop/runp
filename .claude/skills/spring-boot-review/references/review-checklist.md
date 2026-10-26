@@ -10,7 +10,11 @@ Grep to find violations:
 ```bash
 grep -rn "Repository " src/main/java --include=*Controller.java   # repository injected straight into a controller
 grep -rn "public .*Entity " src/main/java --include=*Controller.java   # entity type in a controller signature
+grep -rn "ResponseEntity" src/main/java --include=*Controller.java    # envelope wrapped in ResponseEntity (allowed only for runtime headers/status, with a comment)
+grep -rn "StatusCode\.\(CREATED\|ACCEPTED\)" src/main/java --include=*Controller.java   # each hit needs a matching @ResponseStatus on the method
 ```
+
+**Response rule**: controllers return `DataResponse<T>` directly. 200 → `DataResponse.of(data)` with no annotation; other success codes → `@ResponseStatus(HttpStatus.X)` + `DataResponse.of(StatusCode.X, data)`; 204 → `@ResponseStatus(HttpStatus.NO_CONTENT)` + `void`. `DataResponse.of(StatusCode.CREATED, ...)` without `@ResponseStatus` is a FAIL: the body says 201 but the HTTP status line is still 200.
 
 Why it matters: once a controller returns an `@Entity` directly, Jackson serializes whatever Hibernate proxy state happens to be loaded at that moment — lazy fields either throw `LazyInitializationException` (if `open-in-view: false`, correctly) or silently trigger extra queries (if `open-in-view: true`). Either way the API's response shape is now coupled to the persistence model and can change without anyone touching the controller.
 

@@ -8,10 +8,10 @@ import com.runb.api.response.StatusCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -34,7 +34,9 @@ public class GpsCourseController {
      */
     @PostMapping("/courses")
     // POST 방식으로 /courses 주소(=/api/gps/courses)에 요청이 오면 이 메서드를 실행
-    public ResponseEntity<DataResponse<CourseCreateResponse>> createGpsCourse(
+    @ResponseStatus(HttpStatus.CREATED)
+    // HTTP 상태를 201로 정함. 본문의 code(StatusCode.CREATED)만으로는 HTTP 상태가 200 그대로라 둘 다 맞춰야 함
+    public DataResponse<CourseCreateResponse> createGpsCourse(
             @Valid @RequestBody CourseCreateRequest request
             // @RequestBody: 요청 본문의 JSON을 CourseCreateRequest 상자로 옮겨담음
             // @Valid: 그 상자에 붙어 있는 검사 표시를 실행, 하나라도 안맞으면 이 메서드에 들어오기 전에 400 응답으로 거절
@@ -45,8 +47,6 @@ public class GpsCourseController {
         // Service에 일을 시키고 결과를 받음
         CourseCreateResponse response = gpsCourseService.createGpsCourse(memberId, request);
 
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(DataResponse.of(StatusCode.CREATED, response));
+        return DataResponse.of(StatusCode.CREATED, response);
     }
 }
