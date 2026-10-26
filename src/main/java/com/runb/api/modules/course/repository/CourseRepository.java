@@ -6,6 +6,44 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
+
+/**
+ * 코스 Repository (주석이 너무 길면 아래로 옮기겠습니다)
+ * 아래 native query들은 PostGIS(PostgreSQL 지도 계산 확장) 함수를 사용
+ *
+ * [자주 쓰는 PostGIS 함수]
+ * ST_GeomFromText(글자, 4326)
+ *  - 글자로 적힌 경로를 지도 위의 선으로 바꿈
+ *  - 4326: "GPS 위도/경도 좌표"라는 표시
+ *  - 예: ST_GeomFromText('LINESTRING(126.98 37.51, 126.99 37.51)', 4326) -> 두 점을 잇는 선
+ *
+ * ST_Length(선)
+ *  - 선의 길이를 잼
+ *  - 예: ST_Length(CAST(경로 AS geography)) -> 1000.5(m)
+ *
+ * ST_Intersection(A, B)
+ *  - A 중에서 B와 겹치는 부분만 남김
+ *  - 예: ST_Intersection(코스 조각, 띠) -> 코스 조각 중 띠 안에 들어간 부분만
+ *
+ * ST_DumpSegments(선)
+ *  - 선을 짧은 조각들로 자름 (FROM 뒤에 써서 조각 하나하나를 s.geom으로 꺼냄)
+ *  - 예: FROM ST_DumpSegments(코스 경로) -> A-B-C 코스를 [A-B], [B-C] 조각으로
+ *
+ * ST_DWithin(A, B, 거리)
+ *  - A와 B가 그 거리 안에 있는지 확인 (맞으면 true)
+ *  - 예: ST_DWithin(CAST(코스 경로 AS geography), CAST(내 출발점 AS geography), 100) -> 내 출발점이 코스에서 100m 안이면 true
+ *
+ * ST_StartPoint(선)
+ *  - 선의 첫번째 점을 꺼냄
+ *  - 예: ST_StartPoint(내 경로) -> 내가 출발한 위치
+ *
+ * ====== CAST 사용법 =====
+ *  - 값의 종류를 바꿈
+ *  - CAST(경로 AS geography): "m 단위"로 길이를 재거나 넓히고 싶을 때
+ *  - CAST(띠 AS geometry): 코스 경로(geometry)와 비교하려고 종류를 다시 맞출 때
+ */
+
 @Repository
 public interface CourseRepository extends JpaRepository<Course, Long> {
 
@@ -24,4 +62,99 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
             SELECT ST_Length(CAST(ST_GeomFromText(:pathWkt, 4326) AS geography))
             """, nativeQuery = true)
     Double calculateLengthMeters(@Param("pathWkt") String pathWkt);
+
+    /**
+     * [완주 판정용] 코스 중 내가 뛴 비율 (0.0 ~ 1.0)
+     * 내가 뛴 길이 이 코스를 몇 % 지나갔나?
+     *
+     * 계산 순서:
+     * 1. ST_GeomFromText(:runPathWkt, 4326) : 내가 뛴 경로(글자) -> 지도 도형
+     *      :runPathWkt : 프론트에서 받은 경로를 글자로 바꾼 것
+     *      을 DB가 계산할 수 있는 선으로 바꿈
+     * 2. ST_Buffer(CAST(.. AS geography), : bufferM)
+     *          : 내 경로를 양 옆으로 bufferM 미터씩 넓힌 띠(GPS 오차 감안), geography로 바꿔야 미터 단위로 넓힐 수 있음
+     *          CAST(... AS geography): 미터 단위로 넓히려는 변환
+     * 3. ST_DumpSegments(c.path) : 코스 경로를 짧은 구간들로 자름 -> 왕복/두 바퀴 처럼 같은 길을 여러번 지나는 코스도 빠짐없이 세기 위해
+     *                              (통째로 계산하면 겹치는 길을 한 번만 세서 비율이 절반으로 나옴)
+     * 4. 구간마다 ST_Intersection(구간, 띠) : 띠 안에 들어온 부분의 길이를 재고
+     * 5. SUM(...) : 전부 더한 뒤
+     * 6. ÷ 코스 전체 길이 : 비율
+     *
+     * 코스가 없으면 null을 돌려줌
+     */
+    @Query(value = """
+        SELECT (
+                SELECT SUM(ST_Length(CAST(ST_Intersection(
+                                          s.geom,
+                                          CAST(ST_Buffer(CAST(ST_GeomFromText(:runPathWkt, 4326) AS geography), :bufferM) AS geometry)
+                )AS geography)))
+                FROM ST_DumpSegments(c.path) s        
+        ) / ST_Length(CAST(c.path AS geography))
+        FROM course c
+        WHERE c.course_id = :courseId
+""", nativeQuery = true)
+    Double calculateCourseCoverage(
+            @Param("courseId") Long courseId,
+            @Param("runPathWkt") String runPathWkt,
+            @Param("bufferM") double bufferM
+    );
+
+    /**
+     * [유사 코스 판정용] 내 경로와 비슷한 기존 코스 후보를 찾음
+     *
+     * 1. 내 경로의 출발점이 코스 경로에서 startRadiusM 미터 안에 있는 코스만 먼저 추림(ST_DWithin)
+     *  -> 루프는 아무 지점에서나 출발할 수 있어서, 코스의 출발점이 아닌 코스 경로 위 어디든으로 비교
+     *  -> 모든 코스와 겹침을 계산하면 느리기 때문에 먼저 추리는 것
+     * 2. 추린 코스마다 비율 2개와 코스 길이를 계산 (계산 방식은 calculateCourseCoverage와 같은 구간별 합산)
+     *  - courseCoverage: 코스 중 내가 뛴 비율
+     *  - runCoverage: 내가 뛴 길 중 코스 위였던 비율 (코스 밖으로 많이 벗어나지 않았나)
+     *  - courseLengthM: 코스 길이 (내 거리와 비교용)
+     * 3. 두 비율 중 작은 값이 큰 순서로 최대 limit개 (가장 비슷한 코스가 맨 앞)
+     *
+     * 몇 % 이상을 같은 코스로 볼지는 Service에서 판단
+     * 결과 칸 이름을 큰 따옴표로 감싼 이유: PostgreSQL은 따옴표가 없으면 이름을 소문자로 바꿔서
+     * CourseOverlap의 getCourseId() 등과 이름이 맞지 않게 되기 때문
+     */
+    @Query(value = """
+            -- 3단계. 계산 결과표 t에서 4칸을 꺼냄 
+            SELECT t."courseId", t."courseCoverage", t."runCoverage", t."courseLengthM"
+            FROM (
+                -- 2단계. 후보 코스마다 숫자 3개를 계산 
+                SELECT c.course_id AS "courseId",
+                        -- 숫자 1. 코스 중 내가 뛴 비율 (코스를 조각내서 내 길 띠 안에 들어온 길이 합 / 코스 길이)
+                       (
+                           SELECT SUM(ST_Length(CAST(ST_Intersection(
+                                      s.geom,
+                                      CAST(ST_Buffer(CAST(r.geom AS geography), :bufferM) AS geometry)
+                                  ) AS geography)))
+                           FROM ST_DumpSegments(c.path) s
+                       ) / ST_Length(CAST(c.path AS geography)) AS "courseCoverage",
+                        -- 숫자 2. 내가 뛴 길 중 코스 위였던 비율 (내 길을 조각내서 코스 띠 안에 들어온 길이 합 / 내 길 길이)
+                       (
+                           SELECT SUM(ST_Length(CAST(ST_Intersection(
+                                      s.geom,
+                                      CAST(ST_Buffer(CAST(c.path AS geography), :bufferM) AS geometry)
+                                  ) AS geography)))
+                           FROM ST_DumpSegments(r.geom) s
+                       ) / ST_Length(CAST(r.geom AS geography)) AS "runCoverage",
+                        -- 숫자 3. 코스 길이(m), Service에서 내가 뛴 거리와 비교할 때 사용
+                       ST_Length(CAST(c.path AS geography)) AS "courseLengthM"
+                FROM course c,
+                    -- 내 경로를 r이라는 이름으로 한 번만 도형으로 바꿔둠 
+                     (SELECT ST_GeomFromText(:runPathWkt, 4326) AS geom) r
+                WHERE c.deleted_at IS NULL      -- 1단계. 삭제되지 않은 코스 중 내 출발점에서 startRadiusM 안을 지나가는 코스만 후보로 
+                  AND ST_DWithin(CAST(c.path AS geography),
+                                 CAST(ST_StartPoint(r.geom) AS geography),
+                                 :startRadiusM)
+            ) t
+            -- 두 비율 중 낮은 쪽을 점수로 보고, 점수가 높은 코스부터 정렬(가장 비슷한 코스가 맨 앞) 
+            ORDER BY LEAST(t."courseCoverage", t."runCoverage") DESC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<CourseOverlap> findSimilarCandidates(
+            @Param("runPathWkt") String runPathWkt,
+            @Param("bufferM") double bufferM,
+            @Param("startRadiusM") double startRadiusM,
+            @Param("limit") int limit
+    );
 }
