@@ -1,9 +1,33 @@
 package com.runb.api.modules.review.repository;
 
 import com.runb.api.modules.review.entity.Review;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ReviewRepository extends JpaRepository<Review, Long> {
+
+    // 삭제(soft delete)되지 않은 후기 하나
+    Optional<Review> findByIdAndDeletedAtIsNull(Long id);
+
+    /**
+     * 후기 목록 첫 페이지: 이 코스의 삭제되지 않은 후기를 최신순(reviewId 큰 순)으로 limit 개
+     * Service 는 hasNext 를 알기 위해 size + 1 개를 요청한다
+     */
+    List<Review> findByCourseIdAndDeletedAtIsNullOrderByIdDesc(Long courseId, Limit limit);
+
+    /**
+     * 후기 목록 다음 페이지: cursor(이전 응답의 마지막 reviewId)보다 작은 ID 만
+     * offset 이 아니라 ID 기준이라 조회 중 새 후기가 추가돼도 중복·누락이 없다
+     */
+    List<Review> findByCourseIdAndIdLessThanAndDeletedAtIsNullOrderByIdDesc(Long courseId, Long cursor, Limit limit);
+
+    // 이 코스에 내가 쓴 후기 중 삭제하지 않은 것의 수 (작성 가능 횟수 비교용)
+    long countByMemberIdAndCourseIdAndDeletedAtIsNull(Long memberId, Long courseId);
+
+    // 다른 후기에서 이미 쓰는 사진인지 (삭제된 후기 포함. image_url unique 제약과 같은 범위)
+    boolean existsByImageUrl(String imageUrl);
 }
