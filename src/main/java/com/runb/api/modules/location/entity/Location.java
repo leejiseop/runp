@@ -29,8 +29,8 @@ public class Location extends BaseEntity {
     @Column(name = "code", length = 5, nullable = false)
     private String code;
 
-    @Column(name = "location_name", length = 10, nullable = true)
-    private String locationName;
+    @Column(name = "sigungu", length = 10, nullable = true)
+    private String sigungu;
 
     @Column(name = "boundary", columnDefinition = "geometry(MultiPolygon, 4326)", nullable = false)
     private MultiPolygon boundary;
