@@ -1,6 +1,6 @@
-import axios from 'axios'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import apiClient from '@/api/client'
 import { CURRENT_USER } from '@/constants/user'
 
 /**
@@ -24,7 +24,7 @@ const useAuthStore = create(
       // 가입하면 바로 로그인된 상태가 돼요. agreedTerms는 member_terms 테이블에 저장될 값이에요.
       // signup: () => set({ user: CURRENT_USER }),
       signup: async (payload) => {
-        const res = await axios.post('/api/members', payload)
+        const res = await apiClient.post('/api/members', payload)
         set({ user: res.data?.data ?? { ...CURRENT_USER, email: payload.email } })
       },
 
@@ -32,7 +32,8 @@ const useAuthStore = create(
       logout: () => set({ user: null }),
     }),
     // 새로고침해도 로그인이 유지되도록 sessionStorage에 저장 (탭을 닫으면 로그아웃)
-    { name: 'runp-auth-v1', storage: createJSONStorage(() => sessionStorage) },
+    // v2: user에 loginId가 생겼어요. 예전(v1)에 저장된 loginId 없는 user는 무시해요.
+    { name: 'runp-auth-v2', storage: createJSONStorage(() => sessionStorage) },
   ),
 )
 

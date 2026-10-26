@@ -13,10 +13,11 @@ const AUTH_TABS = [
   { value: 'signup', label: '회원가입' },
 ]
 
-// 회원가입 입력 규칙 — 서버 member 테이블 기준 (login_id 50자, password 255자, email 255자, phone 20자)
-// TODO: 서버 검증 규칙이 정해지면 같은 값으로 맞추기
+// 회원가입 입력 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 바꿀 때는 양쪽을 같이 바꿔요.
 const LOGIN_ID_RULE = /^[a-z0-9]{4,20}$/ // 영문 소문자·숫자 4~20자
-const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,20}$/ // 영문·숫자 포함 8~20자
+// 영문·숫자·특수문자를 각각 1자 이상 포함한 8~64자 (공백·한글 불가)
+const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z\d])[\x21-\x7E]{8,64}$/
+const PASSWORD_MAX_LENGTH = 64
 const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RULE = /^01[016789]-\d{3,4}-\d{4}$/ // 010-1234-5678
 
@@ -98,7 +99,7 @@ function SignupForm() {
 
   const errors = {
     loginId: errorOf(loginId, LOGIN_ID_RULE, '영문 소문자와 숫자로 4~20자 입력해 주세요'),
-    password: errorOf(password, PASSWORD_RULE, '영문과 숫자를 포함해 8~20자 입력해 주세요'),
+    password: errorOf(password, PASSWORD_RULE, '영문, 숫자, 특수문자를 모두 포함해 8~64자 입력해 주세요'),
     passwordConfirm: passwordConfirm && passwordConfirm !== password ? '비밀번호가 일치하지 않아요' : '',
     email: errorOf(email, EMAIL_RULE, '이메일 형식이 올바르지 않아요'),
     phone: errorOf(phone, PHONE_RULE, '휴대폰 번호를 끝까지 입력해 주세요'),
@@ -157,18 +158,18 @@ function SignupForm() {
         label="비밀번호"
         type="password"
         placeholder="비밀번호를 입력해 주세요"
-        maxLength={20}
+        maxLength={PASSWORD_MAX_LENGTH}
         autoComplete="new-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        hint="영문·숫자 포함 8~20자"
+        hint="영문·숫자·특수문자 포함 8~64자"
         error={errors.password}
       />
       <Input
         label="비밀번호 확인"
         type="password"
         placeholder="비밀번호를 한 번 더 입력해 주세요"
-        maxLength={20}
+        maxLength={PASSWORD_MAX_LENGTH}
         autoComplete="new-password"
         value={passwordConfirm}
         onChange={(e) => setPasswordConfirm(e.target.value)}

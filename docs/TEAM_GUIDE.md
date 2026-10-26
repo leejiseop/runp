@@ -224,9 +224,15 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 0~100점, 처음 50점. 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
 - **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
 
-### API 연동 계획 (제안)
-- `src/api/` 폴더를 만들고 axios(설치돼 있음) 공통 설정을 한 곳에 둬요.
-- 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
+### API 연동
+- 요청은 모두 `src/api/client.js`의 `apiClient`(axios 공통 설정)로 보내요. `axios`를 직접 import 하지 않아요.
+  ```js
+  import apiClient from '@/api/client'
+  const res = await apiClient.post('/api/members', payload)
+  ```
+- **로컬**: 백엔드(runp-api)를 `localhost:8080`으로 띄우고 `npm run dev` 하면, 개발 서버가 `/api` 요청을 백엔드로 넘겨줘요(`vite.config.js`의 proxy). 주소가 다르면 `.env.local`의 `VITE_API_PROXY_TARGET`을 바꿔요.
+- **배포**: GitHub Actions가 빌드할 때 환경별 `VITE_API_BASE_URL`(백엔드 도메인)을 넣어서, 그 주소로 바로 요청해요.
+- 연동된 API: 회원가입 `POST /api/members`. 나머지는 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
 
 ---
 

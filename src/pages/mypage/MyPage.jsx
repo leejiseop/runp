@@ -3,6 +3,7 @@ import { Avatar, Card, ListItem, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import MannerGauge from '@/components/mypage/MannerGauge'
 import { guidePath, myRecordsPath, PATHS } from '@/constants/navigation'
+import { INITIAL_MANNER_SCORE } from '@/constants/user'
 import useMyRecords from '@/hooks/useMyRecords'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './MyPage.module.css'
@@ -16,15 +17,19 @@ export default function MyPage() {
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
 
+  // 회원가입 응답(user)에는 loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아직 API가 없어요.
+  // TODO: 매너점수 API(GET) 연동 후 user.mannerScore 대신 그 값을 사용
+  const mannerScore = user.mannerScore ?? INITIAL_MANNER_SCORE
+
   return (
     <div className={styles.page}>
       {/* 계정정보 */}
       <Card className={styles.account}>
-        <Avatar name={user.name} size="lg" />
+        <Avatar name={user.loginId} size="lg" />
         <div>
-          <p className={styles.name}>{user.name}</p>
+          <p className={styles.name}>{user.loginId}</p>
           <p className={styles.sub}>{user.email}</p>
-          <p className={styles.sub}>{user.region}</p>
+          {user.region && <p className={styles.sub}>{user.region}</p>}
         </div>
       </Card>
 
@@ -32,7 +37,7 @@ export default function MyPage() {
       <section>
         <SectionHeader title="매너점수" />
         <Card className={styles.manner}>
-          <MannerGauge score={user.mannerScore} />
+          <MannerGauge score={mannerScore} />
           <p className={styles.mannerCaption}>함께 뛴 러너들의 평가로 만들어져요</p>
           <Link to={guidePath('manner')} className={styles.mannerLink}>
             매너점수 평가 방식 보기
