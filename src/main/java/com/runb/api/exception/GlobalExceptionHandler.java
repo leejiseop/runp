@@ -51,6 +51,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<StatusResponse> handleForbidden(ForbiddenException e) {
+        StatusResponse response = StatusResponse.of(403, e);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
+    }
+
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<StatusResponse> handleNotFound(NotFoundException e) {
         StatusResponse response = StatusResponse.of(404, e);
