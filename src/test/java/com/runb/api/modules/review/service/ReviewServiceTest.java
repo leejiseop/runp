@@ -46,6 +46,7 @@ import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
  * S3를 보는 imageKey 검증과 사진 삭제는 mock 으로 바꾼다.
  */
 @SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
+@ActiveProfiles("test") // 일회용 PostGIS 컨테이너 사용 (src/test/resources/application-test.yml)
 @Transactional
 class ReviewServiceTest {
 

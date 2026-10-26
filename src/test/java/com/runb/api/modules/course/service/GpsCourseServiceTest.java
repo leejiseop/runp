@@ -30,6 +30,7 @@ import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
@@ -47,6 +48,7 @@ import com.runb.api.modules.running.repository.RunningRecordRepository;
  */
 @SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
 // ↑ CDN 주소를 테스트 전용 값으로 고정. CI·로컬 환경변수 값과 상관없이 결과가 같게 한다.
+@ActiveProfiles("test") // 일회용 PostGIS 컨테이너 사용 (src/test/resources/application-test.yml)
 @Transactional // 테스트 하나가 끝날 때마다 DB에 저장한 내용을 롤백
 class GpsCourseServiceTest {
 

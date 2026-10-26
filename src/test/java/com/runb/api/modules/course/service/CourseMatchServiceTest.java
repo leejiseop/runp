@@ -24,6 +24,7 @@ import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 코스들은 서울이 아닌 바다 위 좌표에 서로 2km 이상 떨어뜨려 두어서 실제 데이터나 다른 테스트 코스가 유사 코스 후보로 섞이지 않게 함
  */
 @SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
+@ActiveProfiles("test") // 일회용 PostGIS 컨테이너 사용 (src/test/resources/application-test.yml)
 @Transactional
 class CourseMatchServiceTest {
 
