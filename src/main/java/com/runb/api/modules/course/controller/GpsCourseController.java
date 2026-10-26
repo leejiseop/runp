@@ -4,12 +4,15 @@ import com.runb.api.modules.course.dto.CourseCreateRequest;
 import com.runb.api.modules.course.dto.CourseCreateResponse;
 import com.runb.api.modules.course.dto.CourseSimilarRequest;
 import com.runb.api.modules.course.dto.CourseSimilarResponse;
+import com.runb.api.modules.course.dto.CourseRecordCreateRequest;
+import com.runb.api.modules.course.dto.CourseRecordCreateResponse;
 import com.runb.api.modules.course.service.GpsCourseService;
 import com.runb.api.response.DataResponse;
 import com.runb.api.response.StatusCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 직접 계산/저장은 하지 않고, 요청을 받아 Service에 넘기고 결과를 돌려주기만 함
  * - 트랙 등록 (POST /api/gps/courses)
  * - 유사 코스 조회 (POST /api/gps/courses/similar)
+ * - 기존 코스 완주 기록 (POST /api/gps/courses/{courseId}/records)
  * 나중에 GPS 기록 업로드(POST /api/gps)도 여기에 추가
  */
 @RestController // 이 클래스는 API요청을 받는 곳 이라는 표시
@@ -71,5 +75,26 @@ public class GpsCourseController {
         CourseSimilarResponse response = gpsCourseService.findSimilarCourse(request);
 
         return DataResponse.of(response);
+    }
+
+    /**
+     * 기존 코스 완주 기록: 유사 코스 조회 후 "같은 코스" 옵션을 골랐을 때, 그 코스에 완주 기록을 저장
+     * 요청: POST /api/gps/courses/{courseId}/records
+     *      (본문: { path, startedAt, endedAt, elapsedSec })
+     * 응답: HTTP 201 + { "code": 201, "message": "Created", "data": CourseRecordCreateResponse }
+     */
+    @PostMapping("/courses/{courseId}/records")
+    @ResponseStatus(HttpStatus.CREATED) // 새 기록이 만들어지므로 201, 트랙 등록과 같은 방식
+    public DataResponse<CourseRecordCreateResponse> createCourseRecord(
+            @PathVariable Long courseId,
+            // @PathVariable: 주소의 {courseId} 자리의 값을 이 변수에 담아줌
+            @Valid @RequestBody CourseRecordCreateRequest request
+    ) {
+        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
+        Long memberId = 1L;
+
+        CourseRecordCreateResponse response = gpsCourseService.createCourseRecord(memberId, courseId, request);
+
+        return DataResponse.of(StatusCode.CREATED, response);
     }
 }

@@ -30,11 +30,15 @@ import com.runb.api.modules.course.dto.CourseSimilarRequest;
 import com.runb.api.modules.course.dto.CourseSimilarResponse;
 import com.runb.api.modules.course.repository.CourseOverlap;
 import java.util.Optional;
+import com.runb.api.modules.course.dto.CourseRecordCreateRequest;
+import com.runb.api.modules.course.dto.CourseRecordCreateResponse;
+import java.time.OffsetDateTime;
 
 /**
  * GPS로 뛴 경로를 다루는 기능
  * - 트랙 등록 (POST /api/gps/courses)
  * - 유사 코스 조회 (POST /api/gps/courses/similar)
+ * - 기존 코스 완주 기록 (POST /api/gps/courses/{courseId}/records)
  * 코스 조회(CourseService)와 파일이 겹치지 않게 따로 둠
  */
 @Service
@@ -48,6 +52,9 @@ public class GpsCourseService {
     // 서버가 잰 길이가 프론트 거리의 몇 % 이하여야 통과인지
     // PostGIS는 지구 모양을 더 정확히 반영해서 프론트(하버사인 공식)보다 0.1~0.3% 길게 나오므로 1%를 허용
     private static final double MAX_DISTANCE_RATIO = 1.01;
+
+    // 완주 기록으로 인정하는 최소 거리(m). 코스 최소 거리(1km)와 같은 기준
+    private static final int MIN_RUN_DISTANCE_M = 1000;
 
     // S3 키가 어떤 폴더로 시작해야 하는지 (노션: 사진 course/, 썸네일 course/thumb/)
     private static final String PHOTO_KEY_PREFIX = "course/";
@@ -148,6 +155,63 @@ public class GpsCourseService {
     }
 
     /**
+     * 기존 코스 완주 기록: 유사 코스 조회 후 사용자가 "같은 코스" 옵션을 선택했을 때
+     * 새 코스를 만들지 않고, 그 코스에 완주 기록 1개를 저장하고 완주 수를 +1
+     * 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
+     *
+     * @param memberId 뛴 회원 (JWT 전까지는 컨트롤러에서 임시로 1L)
+     * @param courseId 완주했다고 고른 코스 (주소의 {courseId})
+     * @param request 뛴 경로/시각/운동 시간 (이미 @Valid 검사 통과)
+     */
+    @Transactional
+    public CourseRecordCreateResponse createCourseRecord(Long memberId, Long courseId, CourseRecordCreateRequest request) {
+
+        // 1. 코스가 있는지 (없으면 404)
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new NotFoundException("COURSE_NOT_FOUND"));
+
+        // 2. 종료 시각이 시작 시각보다 뒤인지 (트랙 등록과 같은 검사)
+        validateRunTime(request.startedAt(), request.endedAt());
+
+        // 3. 거리는 프론트 값을 받지 않고 서버가 경로로 직접 잼
+        LineString path = GeometryUtils.toLineString(request.path());
+        double serverLength = courseRepository.calculateLengthMeters(path.toText());
+        if (serverLength < MIN_RUN_DISTANCE_M) {
+            throw new BadRequestException("RUN_TOO_SHORT");
+        }
+
+        // 4. 서버가 완주를 다시 판정 (코스 80% 이상 지남 + 거리 80% 이상)
+        // 프론트가 같은 코스라고 보내도 그대로 믿지 않음 -> 조작된 요청으로 아무 코스에나 기록을 넣는 것을 막음
+        if (!courseMatchService.isCompleted(courseId, request.path())) {
+            throw new BadRequestException("NOT_SAME_COURSE");
+        }
+
+        // 5. 뛴 회원
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND"));
+
+        // 6. 완주 기록 저장 (판정을 통과했으므로 COMPLETED)
+        int distanceM = (int) Math.round(serverLength); // 소수점 거리 -> 정수 m
+        RunningRecord record = runningRecordRepository.save(RunningRecord.builder()
+                .member(member)
+                .course(course)
+                .startedAt(request.startedAt())
+                .endedAt(request.endedAt())
+                .elapsedSeconds(request.elapsedSec())
+                .distanceMeters(distanceM)
+                .averagePaceSeconds(calculatePaceSeconds(request.elapsedSec(), distanceM))
+                .completionStatus(CompletionStatus.COMPLETED)
+                .build());
+
+        // 7. 완주 수 +1 (DB가 한 번에 더해서 동시에 완주해도 안전) -> +1 된 최신 값을 다시 읽음
+        courseRepository.increaseCompletionCount(courseId);
+        int completionCount = courseRepository.findCompletionCount(courseId);
+
+        // 8. 저장된 기록 + 최신 완주 수를 응답으로
+        return CourseRecordCreateResponse.of(record, completionCount);
+    }
+
+    /**
      * 썸네일 키는 필수라 항상 검사하고, 사진 키는 보냈을 때만 검사
      * 실제로 S3에 파일이 있는지는 presigned 기능이 생기면 추가
      */
@@ -205,9 +269,7 @@ public class GpsCourseService {
      */
     private RunningRecord saveFirstRecord(Member member, Course course, CourseCreateRequest request) {
         // 종료 시각이 시작 시각보다 앞이면 잘못된 요청
-        if (request.endedAt().isBefore(request.startedAt())) {
-            throw new BadRequestException("INVALID_RUN_TIME");
-        }
+        validateRunTime(request.startedAt(), request.endedAt());
 
         RunningRecord record = RunningRecord.builder()
                 .member(member)
@@ -220,6 +282,16 @@ public class GpsCourseService {
                 .completionStatus(CompletionStatus.COMPLETED)
                 .build();
         return runningRecordRepository.save(record);
+    }
+
+    /**
+     * 종료 시각이 시작 시각보다 앞이면 잘못된 요청
+     * 트랙 등록(첫 기록)과 기존 코스 완주 기록이 같이 사용
+     */
+    private void validateRunTime(OffsetDateTime startedAt, OffsetDateTime endedAt) {
+        if (endedAt.isBefore(startedAt)) {
+            throw new BadRequestException("INVALID_RUN_TIME");
+        }
     }
 
     /**
