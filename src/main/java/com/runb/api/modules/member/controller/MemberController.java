@@ -26,9 +26,7 @@ public class MemberController {
     public ResponseEntity<DataResponse<MemberSignupResponse>> signup(
             @Valid @RequestBody MemberSignupRequest request
     ) {
-        System.out.println("여기 도나요?");
         MemberSignupResponse response = memberService.signup(request);
-        System.out.println("여기 도나요?2");
         return ResponseEntity.status(HttpStatus.CREATED).body(DataResponse.of(StatusCode.CREATED, response));
     }
 
