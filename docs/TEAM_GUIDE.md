@@ -40,6 +40,8 @@ src/
 ├─ index.css                ← 전체 기본 스타일 (스크롤바 숨김 포함)
 ├─ styles/tokens.css        ← 색상·글자 크기·간격 등 디자인 값 ★
 │
+├─ api/                     ← 백엔드 API 호출 (client.js 공통 설정 + 기능별 파일: reviews.js, images.js)
+│
 ├─ pages/                   ← 화면 1개 = 폴더 안의 [Page.jsx + Page.module.css] 한 쌍
 │  ├─ home/                 홈
 │  ├─ course/               코스 생성 · 코스 목록 · 코스 상세
@@ -60,7 +62,8 @@ src/
 │  ├─ navigation.js         화면 주소(PATHS) · 하단 탭 · 더보기 메뉴 ★
 │  ├─ user.js               현재 사용자 (로그인 전 임시)
 │  ├─ meeting.js            모임 인원 규칙 (최소 2명 ~ 최대 4명)
-│  ├─ review.js             리뷰 태그 목록 · 태그/사진 최대 개수
+│  ├─ review.js             리뷰 글자 수·사진 장수 규칙 · 서버 에러 문구
+│  ├─ image.js              이미지 업로드 규칙 (용도 · JPG/PNG · 5MB)
 │  ├─ courseTags.js         코스 태그 그룹 (지형·노면·화장실·기타)
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
 │  └─ guide.js, terms.js    이용안내 · 약관 본문
@@ -107,7 +110,7 @@ src/
 - **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
-- **리뷰는 한 사람당 코스별로 하나**예요. 내 리뷰가 없으면 리뷰 모달에 [리뷰 작성하기], 있으면 내 리뷰가 맨 위에 오고 [수정] 버튼이 생겨요. 남의 리뷰는 수정할 수 없어요. 태그는 `constants/review.js`의 목록에서만 골라요(최대 5개).
+- **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·기타 태그(10자, 작성 때만)이고 별점은 없어요. 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요. 지형·노면·화장실 태그는 태그 목록 API가 생기면 추가해요(TODO).
 - **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **20초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **코스 생성 흐름**: 방법 선택 → (직접 그리기 또는 GPS 기록) → **코스 확인** → 코스 목록. 코스 확인 화면은 `useCourseDraftStore`의 경로만 읽으니 **GPS 방식도 경로만 store에 넣으면 그대로 재사용**돼요. 그리던 경로는 선택 화면에서 새로 시작할 때 비워요(확인 화면에서 비우면 '경로 없음' 규칙 때문에 그리기 화면으로 튕겨요).
@@ -172,7 +175,7 @@ src/
 | `StatGrid` | 라벨 + 큰 숫자 가로 나열 | 거리·시간·완주·별점 |
 | `StatItem` | 아이콘 + 작은 수치 | 카드 안 `5.0km` |
 | `Rating` | 별점 (읽기 전용) | 리뷰 |
-| `ImagePicker` | 이미지 첨부 (최대 장수 지정) | 리뷰 사진(3장), 코스 이미지(1장) |
+| `ImagePicker` | 이미지 첨부 (최대 장수 지정). `onChange`의 두 번째 값으로 새로 고른 파일을 받아 업로드해요 | 리뷰 사진(1장), 코스 이미지(1장) |
 | `TagChip` | 눌러서 고르는 태그 버튼 | 리뷰 태그, 코스 태그 |
 | `Avatar` | 프로필 동그라미 (이름 첫 글자) | 참가자, 댓글 |
 | `PageTitle` / `SectionHeader` | 페이지 제목 / 섹션 제목 + 전체보기 | |
@@ -186,17 +189,17 @@ src/
 ## 6. 데이터와 상태
 
 ### 임시 데이터 (`src/mocks/`)
-- `courses.js`, `reviews.js`, `meetings.js`, `support.js` — **API 연동 전까지만** 사용해요.
+- `courses.js`, `meetings.js`, `support.js` — **API 연동 전까지만** 사용해요. (리뷰는 API로 연동돼서 임시 데이터를 지웠어요)
 - 백엔드 API를 만들 때 **이 파일의 필드 이름과 구조를 참고**하면 프론트 수정이 최소화돼요.
 
   | 데이터 | 주요 필드 |
   |---|---|
   | 코스 | `id, title, district, dong, startLat, startLng, distanceKm, paceSec, likes, completions, tags[{label, highlight}], recommended, limitNotice?, createdAt` |
-  | 리뷰 | `id, courseId, author, rating(1~5), content, tags[], photos[], createdAt` |
+  | 리뷰 (API) | `reviewId, content, imageUrl, createdAt("2026-10-21T19:20:00+09:00"), mine` — 작성자 이름·별점·태그는 응답에 없어요 |
   | 모임 | `id, courseId, date("2026-10-24"), time("06:30"), paceSec, max(2~4), status(OPEN/RUNNING/FINISHED), host, participants[], comments[]` |
 
 - **단위:** 페이스는 **초/km 숫자**(`330`)로 저장하고, 화면 표시는 `formatPace(330)` → `5'30"`로 해요. 거리는 km 숫자예요.
-- 코스의 **별점 평균과 리뷰 수는 저장하지 않고** 리뷰 목록에서 계산해요 (`utils/review.js`의 `getAverageRating`).
+- 코스의 **리뷰 수**는 서버 코스 데이터의 `reviewCount`를 써요 (코스 API 연동 전이라 지금은 0).
 - 모임의 "마감"은 따로 저장하지 않아요. **참가자 수 ≥ 최대 인원**이면 마감으로 계산해요(`utils/meeting.js`).
 
 ### 전역 상태 (`src/stores/`, zustand)
@@ -204,7 +207,6 @@ src/
 |---|---|---|
 | `useMeetingStore.js` | 모임 목록 + 개설·참가·취소·댓글·시작·종료 | **sessionStorage** (새로고침해도 유지, 탭을 닫으면 초기화) |
 | `useCourseStore.js` | 코스 목록 + 코스 생성 (`getCourse(id)`도 여기) | **sessionStorage** |
-| `useReviewStore.js` | 리뷰 목록 + 작성·수정 | 메모리 (새로고침하면 초기화) |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유 | 메모리 (새로 만들기 시작할 때 초기화) |
 | `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
@@ -220,8 +222,16 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 0~100점, 처음 50점. 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
 - **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
 
-### API 연동 계획 (제안)
-- `src/api/` 폴더를 만들고 axios(설치돼 있음) 공통 설정을 한 곳에 둬요.
+### API 연동
+- 서버 주소는 `.env.local`의 `VITE_API_BASE_URL`(로컬: `http://localhost:8080`)이에요. 배포 빌드는 GitHub Environment 변수로 넣어요.
+- 모든 호출은 `api/client.js`의 `client`로 해요. 응답 봉투 `{ code, message, data }`에서 **`data`만** 돌려줘요.
+  ```js
+  import client from './client'
+  export const getReviews = ({ courseId, cursor }) => client.get('/api/reviews', { params: { courseId, cursor } })
+  ```
+- 실패하면 `ApiError`(`status`, `serverMessage`)를 던져요. 화면 문구는 `getErrorMessage(error, 문구표, 기본문구)`로 바꿔요 (예: `constants/review.js`의 `REVIEW_ERROR_MESSAGES`).
+- **이미지**는 `api/images.js`의 `uploadImage(file, IMAGE_PURPOSE.REVIEW)`로 S3에 바로 올리고, 받은 `imageKey`만 각 API에 넘겨요. (S3 버킷 CORS에 프론트 주소의 PUT 허용이 필요해요)
+- 로그인 전이라 서버는 모든 요청을 임시로 1번 회원으로 처리해요 (`client.js`의 TODO).
 - 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
 
 ---
@@ -271,5 +281,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 마이페이지 계정 관리(차단 목록 관리, 사용자 정보 수정, 로그아웃) 화면
 - [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
 - [ ] 러닝 중 다른 화면 이동 시 처리 정책
-- [ ] 리뷰 사진 업로드 API — 지금은 브라우저 임시 주소라 새로고침하면 사라져요 (기존 예시 사진은 외부 임시 이미지라 인터넷 연결 필요)
-- [ ] 리뷰 삭제 기능
+- [x] 리뷰 API 연동 (목록·작성·수정·삭제, 사진 업로드)
+- [ ] 리뷰 지형·노면·화장실 태그 (태그 목록 API 필요)
+- [ ] 마이페이지 "내가 쓴 후기" API 연동
+- [ ] 코스 이미지 업로드 — `uploadImage(file, IMAGE_PURPOSE.COURSE)`로 연결 가능

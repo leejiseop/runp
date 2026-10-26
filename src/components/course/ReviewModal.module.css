@@ -1,21 +1,18 @@
-.summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-fill);
+.writeButton {
+  margin-top: var(--space-3);
 }
 
-.score {
-  font-size: var(--font-size-2xl);
-  font-weight: 800;
-}
-
-.total {
-  margin-left: auto;
+/* 불러오는 중 안내 */
+.status {
+  padding: var(--space-5) 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-sub);
+  text-align: center;
+}
+
+/* 무한 스크롤: 이 칸이 보이면 다음 페이지를 불러와요 */
+.sentinel {
+  height: 1px;
 }
 
 .item {
@@ -26,35 +23,40 @@
   border-top: 1px solid var(--color-border);
 }
 
-.writeButton {
-  margin-top: var(--space-3);
-}
-
-.author {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.authorText {
-  flex: 1;
-  min-width: 0;
-}
-
-.name {
+/* 작성일 · 내 리뷰 · 수정/삭제 */
+.head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
 }
 
-.meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.date {
   font-size: var(--font-size-xs);
   color: var(--color-text-disabled);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* 삭제 확인 */
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-fill);
+  font-size: var(--font-size-sm);
+}
+
+.error {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
 }
 
 .photos {
@@ -77,11 +79,4 @@
   margin-top: var(--space-3);
   font-size: var(--font-size-sm);
   line-height: 1.6;
-}
-
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
 }

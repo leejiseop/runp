@@ -1,57 +1,66 @@
 import { useState } from 'react'
-import { Button, ImagePicker, Input, TagChip } from '@/components/common'
-import Icon from '@/components/icons/Icon'
-import { MAX_REVIEW_PHOTOS, MAX_REVIEW_TAGS, REVIEW_TAGS } from '@/constants/review'
+import { Button, ImagePicker, Input } from '@/components/common'
+import { getErrorMessage } from '@/api/client'
+import { IMAGE_ACCEPT, IMAGE_CONTENT_TYPES, MAX_IMAGE_FILE_SIZE } from '@/constants/image'
+import { MAX_REVIEW_CONTENT, MAX_REVIEW_ETC_TAG, MAX_REVIEW_PHOTOS, REVIEW_ERROR_MESSAGES } from '@/constants/review'
 import styles from './ReviewForm.module.css'
 
 /**
  * 리뷰 작성·수정 폼
  * @param initialReview  수정할 때 기존 리뷰 (작성할 때는 없음)
- * @param onSave         저장 시 { rating, content, tags, photos }를 넘겨줘요
+ * @param onSave         저장 시 { content, etcTag, image } 를 넘겨줘요. 실패하면 에러를 던지면 폼에 문구가 떠요
+ *                       image: 기존 사진이면 { url }, 새로 고른 사진이면 { url, file }, 사진 없음이면 null
+ * 기타 태그는 작성할 때만 고를 수 있어요 (서버 수정 API는 내용·사진만 바꿔요)
  */
 export default function ReviewForm({ initialReview, onCancel, onSave }) {
-  const [rating, setRating] = useState(initialReview?.rating ?? 5)
+  const isEdit = Boolean(initialReview)
   const [content, setContent] = useState(initialReview?.content ?? '')
-  const [tags, setTags] = useState(initialReview?.tags ?? [])
-  const [photos, setPhotos] = useState(initialReview?.photos ?? [])
+  const [etcTag, setEtcTag] = useState('')
+  const [image, setImage] = useState(initialReview?.imageUrl ? { url: initialReview.imageUrl } : null)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
 
-  const toggleTag = (tag) => {
-    if (tags.includes(tag)) setTags(tags.filter((t) => t !== tag))
-    else if (tags.length < MAX_REVIEW_TAGS) setTags([...tags, tag])
+  const handleImageChange = (nextImages, added = []) => {
+    if (nextImages.length === 0) {
+      setImage(null)
+      return
+    }
+    const picked = added[0]
+    if (!picked) return
+    // 서버에서도 확인하지만, 업로드 전에 먼저 걸러서 안내해요
+    if (!IMAGE_CONTENT_TYPES.includes(picked.file.type)) {
+      setError(REVIEW_ERROR_MESSAGES.INVALID_IMAGE_CONTENT_TYPE)
+      return
+    }
+    if (picked.file.size > MAX_IMAGE_FILE_SIZE) {
+      setError(REVIEW_ERROR_MESSAGES.IMAGE_FILE_SIZE_EXCEEDED)
+      return
+    }
+    setError('')
+    setImage(picked)
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    onSave({ rating, content: content.trim(), tags, photos })
+    setSubmitting(true)
+    setError('')
+    try {
+      await onSave({ content: content.trim(), etcTag: etcTag.trim(), image })
+      // 성공하면 모달이 목록으로 돌아가면서 이 폼은 사라져요
+    } catch (err) {
+      setError(getErrorMessage(err, REVIEW_ERROR_MESSAGES, '리뷰를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'))
+      setSubmitting(false)
+    }
   }
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
-      {/* 별점 */}
-      <section className={styles.section}>
-        <h3 className={styles.label}>별점</h3>
-        <div className={styles.stars}>
-          {[1, 2, 3, 4, 5].map((score) => (
-            <button
-              key={score}
-              type="button"
-              className={score <= rating ? styles.starOn : styles.starOff}
-              onClick={() => setRating(score)}
-              aria-label={`${score}점`}
-              aria-pressed={score === rating}
-            >
-              <Icon name="star" size={32} strokeWidth={1.5} filled />
-            </button>
-          ))}
-        </div>
-      </section>
-
       {/* 한 줄 설명 */}
       <section className={styles.section}>
         <Input
           label="한 줄 설명"
           placeholder="예) 자전거도로와 분리돼 있어 편해요."
-          maxLength={100}
+          maxLength={MAX_REVIEW_CONTENT}
           value={content}
           onChange={(e) => setContent(e.target.value)}
         />
@@ -60,35 +69,42 @@ export default function ReviewForm({ initialReview, onCancel, onSave }) {
       {/* 사진 */}
       <section className={styles.section}>
         <h3 className={styles.label}>
-          사진 <span className={styles.sub}>(최대 {MAX_REVIEW_PHOTOS}장)</span>
+          사진 <span className={styles.sub}>(최대 {MAX_REVIEW_PHOTOS}장 · JPG, PNG · 5MB 이하)</span>
         </h3>
-        <ImagePicker images={photos} onChange={setPhotos} max={MAX_REVIEW_PHOTOS} />
+        <ImagePicker
+          images={image ? [image.url] : []}
+          onChange={handleImageChange}
+          max={MAX_REVIEW_PHOTOS}
+          accept={IMAGE_ACCEPT}
+        />
       </section>
 
-      {/* 태그 */}
-      <section className={styles.section}>
-        <h3 className={styles.label}>
-          태그 <span className={styles.sub}>(최대 {MAX_REVIEW_TAGS}개)</span>
-        </h3>
-        <div className={styles.tags}>
-          {REVIEW_TAGS.map((tag) => (
-            <TagChip
-              key={tag}
-              label={tag}
-              selected={tags.includes(tag)}
-              onClick={() => toggleTag(tag)}
-              disabled={!tags.includes(tag) && tags.length >= MAX_REVIEW_TAGS}
-            />
-          ))}
-        </div>
-      </section>
+      {/* 기타 태그 (작성할 때만) */}
+      {!isEdit && (
+        <section className={styles.section}>
+          <Input
+            label="태그"
+            hint={`이 코스를 한마디로 표현해 주세요 (${MAX_REVIEW_ETC_TAG}자 이내, 선택)`}
+            placeholder="예) 야경 좋음"
+            maxLength={MAX_REVIEW_ETC_TAG}
+            value={etcTag}
+            onChange={(e) => setEtcTag(e.target.value)}
+          />
+        </section>
+      )}
+
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
 
       <div className={styles.buttons}>
-        <Button variant="outline" fullWidth onClick={onCancel}>
+        <Button variant="outline" fullWidth onClick={onCancel} disabled={submitting}>
           취소
         </Button>
-        <Button type="submit" fullWidth disabled={!content.trim()}>
-          저장
+        <Button type="submit" fullWidth disabled={!content.trim() || submitting}>
+          {submitting ? '저장 중…' : '저장'}
         </Button>
       </div>
     </form>

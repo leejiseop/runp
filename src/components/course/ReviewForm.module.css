@@ -21,25 +21,10 @@
   color: var(--color-text-sub);
 }
 
-/* 별점 */
-.stars {
-  display: flex;
-  gap: var(--space-1);
-}
-
-.starOn {
-  color: var(--color-star);
-}
-
-.starOff {
-  color: var(--color-border);
-}
-
-/* 태그 */
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+/* 저장 실패 안내 */
+.error {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
 }
 
 /* 취소 / 저장 */

@@ -64,7 +64,7 @@ export default function MyRecordsPage() {
               <ListItem
                 key={review.id}
                 title={getCourse(review.courseId).title}
-                description={`★ ${review.rating} · ${review.content}`}
+                description={review.content}
                 to={courseDetailPath(review.courseId)}
               />
             ))}
