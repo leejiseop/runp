@@ -23,6 +23,9 @@ import org.locationtech.jts.geom.LineString;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.runb.api.modules.running.entity.CompletionStatus;
+import com.runb.api.modules.running.entity.RunningRecord;
+import com.runb.api.modules.running.repository.RunningRecordRepository;
 
 /**
  * GPS로 뛴 경로를 새 코스로 등록하는 기능 (POST /api/gps/courses)
@@ -49,6 +52,7 @@ public class GpsCourseService {
     private final LocationRepository locationRepository;
     private final MemberRepository memberRepository;
     private final TagRepository tagRepository;
+    private final RunningRecordRepository runningRecordRepository;
 
     // S3에 올린 파일을 보여줄 CDN 주소 (application.yml의 aws.cloudfront.domain)
     @Value("${aws.cloudfront.domain}")
@@ -94,13 +98,18 @@ public class GpsCourseService {
                 .path(path)
                 .startPoint(GeometryUtils.toPoint(request.path().getFirst()))   // 첫 좌표 = 출발점
                 .endPoint(GeometryUtils.toPoint(request.path().getLast()))
+                .completionCount(1) // GPS로 만든 코스 = 만든 사람이 직접 뛰었으므로 첫 완주자 1명으로 시작
                 .build();
         courseRepository.save(course);
 
-        // 7. 태그 연결 (코스가 저장돼서 ID가 생긴 뒤에 진행)
+        // 7. 첫 러닝 기록 저장 (코스가 저장돼서 ID가 생긴 뒤에 진행)
+        RunningRecord record = saveFirstRecord(member, course, request);
+
+        // 8. 태그 연결
         saveTags(course, request);
 
-        return CourseCreateResponse.from(course);
+        // 응답에 코스 정보 + 함께 저장된 러닝 기록 ID를 담음
+        return CourseCreateResponse.from(course, record.getId());
     }
 
     /**
@@ -152,6 +161,38 @@ public class GpsCourseService {
         linkTagById(course, request.surfaceTagId(), TagCategory.SURFACE);
         linkTagById(course, request.restroomTagId(), TagCategory.RESTROOM);
         linkEtcTag(course, request.etcTag());
+    }
+
+    /**
+     * 코스를 만들면서 뛴 기록을 "완주"로 저장
+     * 코스 경로 = 뛴 경로라서 완주 판정 없이 바로 COMPLETED로 둠
+     * 거리는 검증을 통과한 프론트 거리(distanceM)를 그대로 사용 (코스 거리와 같은 값)
+     */
+    private RunningRecord saveFirstRecord(Member member, Course course, CourseCreateRequest request) {
+        // 종료 시각이 시작 시각보다 앞이면 잘못된 요청
+        if (request.endedAt().isBefore(request.startedAt())) {
+            throw new BadRequestException("INVALID_RUN_TIME");
+        }
+
+        RunningRecord record = RunningRecord.builder()
+                .member(member)
+                .course(course)
+                .startedAt(request.startedAt())
+                .endedAt(request.endedAt())
+                .elapsedSeconds(request.elapsedSec())
+                .distanceMeters(request.distanceM())
+                .averagePaceSeconds(calculatePaceSeconds(request.elapsedSec(), request.distanceM()))
+                .completionStatus(CompletionStatus.COMPLETED)
+                .build();
+        return runningRecordRepository.save(record);
+    }
+
+    /**
+     * 평균 페이스 (초/km) = 운동 시간 (초) / 거리(km)
+     * distanceM은 이미 1000 이상으로 검증돼서 0으로 나눌 일은 없음
+     */
+    private int calculatePaceSeconds(int elapsedSec, int distanceM) {
+        return (int) Math.round(elapsedSec * 1000.0 / distanceM);
     }
 
     /**

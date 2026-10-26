@@ -19,6 +19,7 @@ import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.tag.entity.Tag;
 import com.runb.api.modules.tag.entity.TagCategory;
 import com.runb.api.modules.tag.repository.TagRepository;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,9 @@ import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
+import com.runb.api.modules.running.entity.CompletionStatus;
+import com.runb.api.modules.running.entity.RunningRecord;
+import com.runb.api.modules.running.repository.RunningRecordRepository;
 
 /**
  * GpsCourseService(코스 등록)가 실제 DB(PostGIS)에서 잘 동작하는지 확인
@@ -73,6 +77,11 @@ class GpsCourseServiceTest {
             new CoordinateRequest(34.030, 125.115)
     );
 
+    // 테스트용 러닝 시각: 2026-10-23 06:30 ~ 07:05 (35분), 일시정지 없이 2100초
+    private static final OffsetDateTime STARTED_AT = OffsetDateTime.parse("2026-10-23T06:30:00+09:00");
+    private static final OffsetDateTime ENDED_AT = OffsetDateTime.parse("2026-10-23T07:05:00+09:00");
+    private static final int ELAPSED_SEC = 2100;
+
     @Autowired
     private GpsCourseService gpsCourseService;  // 테스트 대상
     @Autowired
@@ -85,6 +94,8 @@ class GpsCourseServiceTest {
     private LocationRepository locationRepository;
     @Autowired
     private TagRepository tagRepository;
+    @Autowired
+    private RunningRecordRepository runningRecordRepository;    // 함께 저장된 기록 확인용
 
     // @BeforeEach에서 만든 테스트 데이터의 ID (각 테스트에서 사용)
     private Long memberId;
@@ -130,7 +141,8 @@ class GpsCourseServiceTest {
                 surfaceTagId,
                 restroomTagId,
                 "야경 좋음",            // 기타 태그 (없으니 새로 만들어진다)
-                "course/thumb/test.png"
+                "course/thumb/test.png",
+                STARTED_AT, ENDED_AT, ELAPSED_SEC
         );
 
         // when
@@ -146,7 +158,15 @@ class GpsCourseServiceTest {
         assertThat(response.endPoint().latitude()).isEqualTo(34.015);     // 마지막 좌표 = 도착점
         assertThat(response.photoUrl()).isEqualTo("https://cdn.test/course/photo.jpg"); // 키 → CDN 주소
         assertThat(response.courseThumbnail()).isEqualTo("https://cdn.test/course/thumb/test.png");
-        assertThat(response.completionCount()).isZero();
+        assertThat(response.completionCount()).isEqualTo(1);   // 만든 사람이 첫 완주자
+
+        // then: 첫 러닝 기록이 함께 저장됐는지
+        RunningRecord record = runningRecordRepository.findById(response.recordId()).orElseThrow(); // 응답의 기록 ID로 찾기 (없으면 실패)
+        assertThat(record.getCourse().getId()).isEqualTo(response.courseId());          // 방금 만든 코스의 기록인지
+        assertThat(record.getCompletionStatus()).isEqualTo(CompletionStatus.COMPLETED); // 완주로 저장
+        assertThat(record.getDistanceMeters()).isEqualTo(1520);                        // 프론트 거리 그대로
+        assertThat(record.getElapsedSeconds()).isEqualTo(ELAPSED_SEC);                 // 운동 시간 그대로
+        assertThat(record.getAveragePaceSeconds()).isEqualTo(1382);                    // 2100초 ÷ 1.52km = 1381.6 → 반올림 1382초
 
         // then: 태그 4개가 코스에 연결됐는지
         assertThat(courseTagRepository.count()).isEqualTo(courseTagCountBefore + 4);
@@ -206,7 +226,8 @@ class GpsCourseServiceTest {
         CourseCreateRequest request = new CourseCreateRequest(
                 "코스", null, null, CourseType.ONE_WAY, 1520, PATH_IN_A,
                 null, null, null, null,
-                "review/abc.png"  // ← 잘못된 썸네일 키
+                "review/abc.png", // ← 잘못된 썸네일 키
+                STARTED_AT, ENDED_AT, ELAPSED_SEC
         );
 
         // when & then
@@ -222,13 +243,32 @@ class GpsCourseServiceTest {
                 "코스", null, null, CourseType.ONE_WAY, 1520, PATH_IN_A,
                 surfaceTagId,  // ← 잘못된 칸
                 null, null, null,
-                "course/thumb/test.png"
+                "course/thumb/test.png",
+                STARTED_AT, ENDED_AT, ELAPSED_SEC
         );
 
         // when & then
         assertThatThrownBy(() -> gpsCourseService.createGpsCourse(memberId, request))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("INVALID_TAG_CATEGORY");
+    }
+
+    @Test
+    void 종료_시각이_시작_시각보다_앞이면_거절된다() {
+        // given: 종료(06:00)가 시작(06:30)보다 30분 앞
+        CourseCreateRequest request = new CourseCreateRequest(
+                "코스", null, null, CourseType.ONE_WAY, 1520, PATH_IN_A,
+                null, null, null, null,
+                "course/thumb/test.png",
+                STARTED_AT,
+                STARTED_AT.minusMinutes(30),   // ← 시작보다 이른 종료 시각
+                ELAPSED_SEC
+        );
+
+        // when & then
+        assertThatThrownBy(() -> gpsCourseService.createGpsCourse(memberId, request))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("INVALID_RUN_TIME");
     }
 
     // ===== 테스트를 짧게 쓰기 위한 도우미 메서드 =====
@@ -238,7 +278,8 @@ class GpsCourseServiceTest {
         return new CourseCreateRequest(
                 "테스트 코스", null, null, CourseType.ONE_WAY, distanceM, path,
                 null, null, null, null,
-                "course/thumb/test.png"
+                "course/thumb/test.png",
+                STARTED_AT, ENDED_AT, ELAPSED_SEC
         );
     }
 
