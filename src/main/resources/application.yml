@@ -32,6 +32,15 @@ spring:
   jpa:
     open-in-view: false
     show-sql: false
+    hibernate:
+      # 스키마는 Flyway(src/main/resources/db/migration)로만 바꾸고, Hibernate 는 일치 여부만 검사한다.
+      ddl-auto: validate
+
+  flyway:
+    locations: classpath:db/migration
+    # PostGIS 이미지는 초기화 때 spatial_ref_sys 를 만들어 두므로, 이력 테이블이 없으면 0 으로 baseline 후 V1 부터 적용한다.
+    baseline-on-migrate: true
+    baseline-version: 0
 
   data:
     redis:

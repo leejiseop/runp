@@ -30,15 +30,16 @@ public class Inquiry extends BaseEntity {
     @Column(name = "title")
     private String title;
 
-    @Column(name = "content")
+    @Column(name = "content", columnDefinition = "text")
     private String content;
 
     @Column(name = "type")
     private String type;
 
-    @Column(name = "status")
-    private String status;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 20)
+    private InquiryStatus status;
 
-    @Column(name = "answer")
+    @Column(name = "answer", columnDefinition = "text")
     private String answer;
 }

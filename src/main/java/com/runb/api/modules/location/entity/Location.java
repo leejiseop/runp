@@ -10,7 +10,7 @@ import org.locationtech.jts.geom.MultiPolygon;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "LOCATION")
+@Table(name = "location")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -20,7 +20,7 @@ public class Location extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "id")
+    @Column(name = "location_id")
     private Long id;
 
     @Column(name = "name", length = 10, nullable = false)

@@ -1,22 +1,30 @@
 package com.runb.api.modules.crew.entity;
 
+import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
-import lombok.AccessLevel;
+import java.time.OffsetDateTime;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "CREW_COMMENT")
+@Table(name = "crew_comment")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class CrewComment {
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@EntityListeners(AuditingEntityListener.class)
+public class CrewComment extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "comment_id")
-    private Long commentId;
+    @Column(name = "crew_comment_id")
+    private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
@@ -26,21 +34,6 @@ public class CrewComment {
     @JoinColumn(name = "crew_id", nullable = false)
     private Crew crew;
 
-    @Column(name = "content", nullable = false, length = 100)
+    @Column(name = "content", length = 100)
     private String content;
-
-    @Builder
-    private CrewComment(Member member, Crew crew, String content) {
-        this.member = member;
-        this.crew = crew;
-        this.content = content;
-    }
-
-    public void updateContent(String content) {
-        this.content = content;
-    }
-
-    public boolean isWrittenBy(Long memberId) {
-        return member.getId().equals(memberId);
-    }
 }

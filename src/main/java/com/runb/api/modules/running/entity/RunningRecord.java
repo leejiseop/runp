@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "RUNNING_RECORD")
+@Table(name = "running_record")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -22,7 +22,7 @@ public class RunningRecord extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "record_id")
+    @Column(name = "running_record_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -45,8 +45,9 @@ public class RunningRecord extends BaseEntity {
     @Column(name = "elapsed_seconds", nullable = false)
     private Integer elapsedSeconds;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "completion_status", length = 20)
-    private String completionStatus;
+    private CompletionStatus completionStatus;
 
     @Column(name = "distance_meters")
     private Integer distanceMeters;

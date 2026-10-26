@@ -22,8 +22,9 @@ public class Terms extends BaseEntity {
     @Column(name = "terms_id")
     private Long id;
 
-    @Column(name = "type")
-    private String type;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", length = 30)
+    private TermsType type;
 
     @Column(name = "title")
     private String title;

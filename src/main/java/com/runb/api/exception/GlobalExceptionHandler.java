@@ -70,6 +70,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
 
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<StatusResponse> handleConflict(ConflictException e) {
+        StatusResponse response = StatusResponse.of(409, e);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
     @ExceptionHandler(ServerException.class)
     public ResponseEntity<StatusResponse> handleServer(ServerException e) {
         StatusResponse response = StatusResponse.of(500, e);

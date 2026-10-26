@@ -29,9 +29,9 @@ public class TermsRevision extends BaseEntity {
     @Column(name = "version")
     private String version;
 
-    @Column(name = "content")
+    @Column(name = "content", columnDefinition = "text")
     private String content;
 
-    @Column(name = "mandatory")
-    private Boolean mandatory;
+    @Column(name = "is_mandatory")
+    private Boolean isMandatory;
 }

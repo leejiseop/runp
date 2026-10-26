@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "CREW")
+@Table(name = "crew")
 @Getter
 @Builder
 @NoArgsConstructor
@@ -31,18 +31,17 @@ public class Crew extends BaseEntity {
     @Column(name = "name")
     private String name;
 
-    @Column(name = "date")
-    private OffsetDateTime crewDate;
+    @Column(name = "start_at")
+    private OffsetDateTime startAt;
 
+    // 참가 가능한 최소 매너점수 (0~200, null 이면 제한 없음)
     @Column(name = "mannerscore_limit")
-    private String mannerscoreLimit;
+    private Integer mannerscoreLimit;
 
-    @Column(name = "goal_pace")
-    private String goalPace;
-
-    @Column(name = "nickname_list")
-    private String nicknameList;
+    // 목표 페이스 (1km 당 초)
+    @Column(name = "goal_pace_seconds")
+    private Integer goalPaceSeconds;
 
     @Column(name = "max_participants")
-    private int maxParticipant;
+    private Integer maxParticipants;
 }
