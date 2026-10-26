@@ -53,6 +53,7 @@ public class MemberService {
         Set<TermsType> agreedTypes = request.agreedTerms().isEmpty()// 약관을 하나도 동의하지 않은 경우 (isEmpty()가 true):
                 ? EnumSet.noneOf(TermsType.class)
                 : EnumSet.copyOf(request.agreedTerms()); //동의한 약관이 있는 경우 (isEmpty()가 false). EnumSet.copyOf(...) : 사용자가 동의한 약관들을 복사해서 EnumSet으로 만듭니다.
+        // TODO: 약관 데이터 준비되면 주석 해제
 //        memberTermsService.agreeOnSignup(savedMember, agreedTypes);// 약관 동의
 
         return MemberSignupResponse.from(savedMember);
