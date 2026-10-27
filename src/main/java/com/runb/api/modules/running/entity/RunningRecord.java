@@ -30,9 +30,10 @@ public class RunningRecord extends BaseEntity {
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
-    // 혼자 뛰어도 모임을 만들기 때문에 모든 러닝 기록은 모임에 속한다
+    // 모임 러닝 기록은 항상 모임이 있다 (RunningRecordService 에서 보장)
+    // TODO: GpsCourseService(parksy551188)가 방 기반으로 바뀌면 NOT NULL 마이그레이션 추가
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "crew_id", nullable = false)
+    @JoinColumn(name = "crew_id")
     private Crew crew;
 
     @ManyToOne(fetch = FetchType.LAZY)
