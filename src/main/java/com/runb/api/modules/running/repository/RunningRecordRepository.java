@@ -3,10 +3,14 @@ package com.runb.api.modules.running.repository;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
 import jakarta.persistence.LockModeType;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -16,6 +20,22 @@ public interface RunningRecordRepository extends JpaRepository<RunningRecord, Lo
     boolean existsByCrew_IdAndMember_IdAndDeletedAtIsNull(Long crewId, Long memberId);
 
     Optional<RunningRecord> findByCrew_IdAndMember_IdAndDeletedAtIsNull(Long crewId, Long memberId);
+
+    /**
+     * 약속 시간이 crewStartAtBefore 보다 이른 모임에서 아직 끝나지 않은 기록을 soft delete 한다
+     * 한 번에 UPDATE 하므로 엔티티 리스너(updated_at 자동 기록)를 거치지 않아 updated_at 도 직접 넣는다
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE RunningRecord r
+               SET r.deletedAt = :now, r.updatedAt = :now
+             WHERE r.endedAt IS NULL
+               AND r.deletedAt IS NULL
+               AND r.crew.id IN (SELECT c.id FROM Crew c WHERE c.startAt < :crewStartAtBefore)
+            """)
+    int softDeleteUnfinishedByCrewStartAtBefore(
+            @Param("crewStartAtBefore") OffsetDateTime crewStartAtBefore,
+            @Param("now") OffsetDateTime now);
 
     /**
      * [후기 작성용] 이 회원이 이 코스에서 남긴 기록 중 완주 상태가 status 인 것을 잠그고(FOR UPDATE) 가져온다

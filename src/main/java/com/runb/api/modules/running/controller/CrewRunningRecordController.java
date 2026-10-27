@@ -1,8 +1,8 @@
 package com.runb.api.modules.running.controller;
 
-import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningStartRequest;
 import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.service.RunningRecordService;
 import com.runb.api.response.DataResponse;
@@ -26,7 +26,7 @@ public class CrewRunningRecordController {
     public DataResponse<RunningStartResponse> start(
             @PathVariable Long crewId,
             @RequestHeader("X-Member-Id") Long memberId,
-            @Valid @RequestBody CoordinateRequest request
+            @Valid @RequestBody RunningStartRequest request
     ) {
         return DataResponse.of(StatusCode.CREATED, runningRecordService.start(crewId, memberId, request));
     }

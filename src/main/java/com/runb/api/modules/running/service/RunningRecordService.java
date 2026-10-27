@@ -4,9 +4,7 @@ import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
-import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.util.DistanceUtils;
-import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
@@ -14,6 +12,7 @@ import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningStartRequest;
 import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
@@ -29,21 +28,25 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 모임 러닝 시작·종료.
  * 타이머·일시정지·재개는 프론트가 관리하고, 서버는 시작과 종료 시점의 시간·위치만 검증한다.
+ * 모임 러닝 기록은 항상 모임(crew)과 함께 저장한다. (crew_id 컬럼은 GPS 코스 기록 때문에 아직 nullable)
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RunningRecordService {
 
-    // 출발점·도착점에서 이 거리(m) 안이어야 시작, 완주 인정
+    // 출발지에서 이 거리(m) 안이어야 시작, 도착지에서 이 거리 안이어야 완주 인정
     static final double ALLOWED_RADIUS_METERS = 50;
-    // 약속 시간 이만큼 전부터 시작 가능 (상한 없음)
+    // 약속 시간 이만큼 전부터 시작 가능
     static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
-    // 시작 후 이 시간 안에만 종료 가능
-    static final Duration FINISH_TIME_LIMIT = Duration.ofHours(4);
-    static final int MIN_FINISH_DISTANCE_METERS = 1000;
+    // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님)
+    static final Duration RUNNING_TIME_LIMIT = Duration.ofHours(4);
+    // 이보다 짧게 달리고 끝내면 기록을 저장하지 않는다
+    static final int MIN_SAVE_DISTANCE_METERS = 1000;
     // 프론트 운동 시간이 서버가 잰 경과 시간보다 이만큼(초)까지는 길어도 허용 (네트워크 지연 등)
     static final long ELAPSED_TOLERANCE_SECONDS = 60;
+    // 마감 후 이 시간까지는 늦게 도착한 종료 요청을 받고, 지나면 끝나지 않은 기록을 정리한다
+    static final Duration UNFINISHED_GRACE = Duration.ofMinutes(10);
 
     private final RunningRecordRepository runningRecordRepository;
     private final CrewRepository crewRepository;
@@ -52,22 +55,29 @@ public class RunningRecordService {
     private final Clock clock;
 
     @Transactional
-    public RunningStartResponse start(Long crewId, Long memberId, CoordinateRequest location) {
+    public RunningStartResponse start(Long crewId, Long memberId, RunningStartRequest request) {
         Crew crew = findCrew(crewId);
         validateParticipant(crew, memberId);
 
+        // 1km 미만으로 끝내 soft delete 된 기록은 세지 않으므로 마감 전이면 다시 시작할 수 있다
         if (runningRecordRepository.existsByCrew_IdAndMember_IdAndDeletedAtIsNull(crewId, memberId)) {
             throw new ConflictException("이미 시작한 러닝 기록이 있습니다.");
         }
 
         OffsetDateTime now = OffsetDateTime.now(clock);
-        validateStartTime(crew, now);
+        OffsetDateTime deadline = finishDeadlineAt(crew);
+        if (now.isBefore(crew.getStartAt().minus(START_OPEN_BEFORE))) {
+            throw new BadRequestException("약속 시간 5분 전부터 시작할 수 있습니다.");
+        }
+        if (now.isAfter(deadline)) {
+            throw new BadRequestException("모임 러닝 시간이 끝났습니다.");
+        }
 
-        // TODO: 모임 출발점(MTG-05)이 생기면 코스 출발점 대신 모임 출발점으로 교체
-        Course course = crew.getCourse();
-        double distanceToStart = DistanceUtils.haversineMeters(location.latitude(), location.longitude(), course.getStartPoint());
+        // TODO: 모임 좌표 컬럼(Tarantoss) 생기면 DB에서 읽고 요청 필드 제거
+        double distanceToStart = DistanceUtils.haversineMeters(
+                request.latitude(), request.longitude(), request.startLatitude(), request.startLongitude());
         if (distanceToStart > ALLOWED_RADIUS_METERS) {
-            throw new BadRequestException("출발점 50m 이내에서만 시작할 수 있습니다.");
+            throw new BadRequestException("출발지 50m 이내에서만 시작할 수 있습니다.");
         }
 
         Member member = memberRepository.findById(memberId)
@@ -76,7 +86,7 @@ public class RunningRecordService {
         RunningRecord record = RunningRecord.builder()
                 .crew(crew)
                 .member(member)
-                .course(course)
+                .course(crew.getCourse())
                 .startedAt(now)
                 .elapsedSeconds(0)
                 .build();
@@ -88,7 +98,7 @@ public class RunningRecordService {
             throw new ConflictException("이미 시작한 러닝 기록이 있습니다.");
         }
 
-        return RunningStartResponse.of(record, now.plus(FINISH_TIME_LIMIT), distanceToStart);
+        return RunningStartResponse.of(record, deadline, distanceToStart);
     }
 
     @Transactional
@@ -102,25 +112,27 @@ public class RunningRecordService {
             throw new ConflictException("이미 종료한 러닝 기록입니다.");
         }
 
+        // 마감 이후에 도착한 종료 요청(네트워크 지연 등)은 거절하지 않고 마감 시각에 끝난 것으로 저장한다
+        OffsetDateTime deadline = finishDeadlineAt(crew);
         OffsetDateTime now = OffsetDateTime.now(clock);
-        if (now.isAfter(record.getStartedAt().plus(FINISH_TIME_LIMIT))) {
-            throw new ConflictException("시작 후 4시간이 지나 종료할 수 없습니다.");
-        }
+        OffsetDateTime endedAt = now.isAfter(deadline) ? deadline : now;
 
-        long wallClockSeconds = Duration.between(record.getStartedAt(), now).toSeconds();
+        long wallClockSeconds = Duration.between(record.getStartedAt(), endedAt).toSeconds();
         if (request.elapsedSeconds() > wallClockSeconds + ELAPSED_TOLERANCE_SECONDS) {
             throw new BadRequestException("운동 시간이 시작 후 지난 시간보다 깁니다.");
         }
 
-        if (request.distanceMeters() < MIN_FINISH_DISTANCE_METERS) {
-            throw new BadRequestException("1km 이상 달려야 종료할 수 있습니다.");
+        // TODO: 모임 좌표 컬럼(Tarantoss) 생기면 DB에서 읽고 요청 필드 제거
+        double distanceToEnd = DistanceUtils.haversineMeters(
+                request.latitude(), request.longitude(), request.endLatitude(), request.endLongitude());
+
+        if (request.distanceMeters() < MIN_SAVE_DISTANCE_METERS) {
+            record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), null, null);
+            record.delete();
+            return RunningFinishResponse.notSaved(record, distanceToEnd);
         }
 
-        // TODO: 모임 도착점(MTG-05)이 생기면 코스 도착점 대신 모임 도착점으로 교체
-        double distanceToEnd = DistanceUtils.haversineMeters(
-                request.latitude(), request.longitude(), crew.getCourse().getEndPoint());
-
-        // 도착점 밖에서 종료해도 거절하지 않고 완주 불인정으로 저장한다
+        // 도착지 밖에서 종료해도 거절하지 않고 완주 불인정으로 저장한다
         // TODO: 경로 기반 완주 판정(CourseMatchService.isCompleted)은 GPS 업로드 담당과 합의 후 추가
         CompletionStatus completionStatus = distanceToEnd <= ALLOWED_RADIUS_METERS
                 ? CompletionStatus.COMPLETED
@@ -128,9 +140,23 @@ public class RunningRecordService {
 
         int averagePaceSeconds = (int) Math.round(request.elapsedSeconds() * 1000.0 / request.distanceMeters());
 
-        record.finish(now, request.elapsedSeconds(), request.distanceMeters(), averagePaceSeconds, completionStatus);
+        record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), averagePaceSeconds, completionStatus);
 
-        return RunningFinishResponse.of(record, distanceToEnd);
+        return RunningFinishResponse.saved(record, distanceToEnd);
+    }
+
+    /**
+     * 브라우저 종료 등으로 종료 요청이 오지 않은 채 마감(+ 유예)이 지난 기록을 저장하지 않은 것으로 정리한다.
+     * 거리 정보가 없어 완주를 판정할 수 없으므로 soft delete 한다.
+     *
+     * @return 정리한 기록 수
+     */
+    @Transactional
+    public int discardUnfinishedAfterDeadline() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        // 약속 시간 + 4시간 + 유예 < now  <=>  약속 시간 < now - 4시간 - 유예
+        OffsetDateTime crewStartAtBefore = now.minus(RUNNING_TIME_LIMIT).minus(UNFINISHED_GRACE);
+        return runningRecordRepository.softDeleteUnfinishedByCrewStartAtBefore(crewStartAtBefore, now);
     }
 
     private Crew findCrew(Long crewId) {
@@ -144,12 +170,10 @@ public class RunningRecordService {
         }
     }
 
-    private void validateStartTime(Crew crew, OffsetDateTime now) {
+    private OffsetDateTime finishDeadlineAt(Crew crew) {
         if (crew.getStartAt() == null) {
             throw new BadRequestException("약속 시간이 정해지지 않은 모임입니다.");
         }
-        if (now.isBefore(crew.getStartAt().minus(START_OPEN_BEFORE))) {
-            throw new BadRequestException("약속 시간 5분 전부터 시작할 수 있습니다.");
-        }
+        return crew.getStartAt().plus(RUNNING_TIME_LIMIT);
     }
 }

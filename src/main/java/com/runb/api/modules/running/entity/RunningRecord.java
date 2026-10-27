@@ -66,8 +66,9 @@ public class RunningRecord extends BaseEntity {
         return endedAt != null;
     }
 
+    // 1km 미만으로 끝나 저장하지 않는 기록은 averagePaceSeconds, completionStatus 를 null 로 남긴다
     public void finish(OffsetDateTime endedAt, int elapsedSeconds, int distanceMeters,
-                       int averagePaceSeconds, CompletionStatus completionStatus) {
+                       Integer averagePaceSeconds, CompletionStatus completionStatus) {
         this.endedAt = endedAt;
         this.elapsedSeconds = elapsedSeconds;
         this.distanceMeters = distanceMeters;
