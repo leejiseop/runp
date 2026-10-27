@@ -1,10 +1,13 @@
 package com.runb.api.modules.member.service;
 
+import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
+import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
+import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.terms.entity.TermsType;
@@ -63,6 +66,27 @@ public class MemberService {
 //        memberTermsService.agreeOnSignup(savedMember, agreedTypes);// 약관 동의
 
         return MemberSignupResponse.from(savedMember);
+    }
+
+    /**
+     * 비밀번호 변경: 현재 비밀번호 확인 → 새 비밀번호 해시로 교체 (트랜잭션이 끝날 때 UPDATE 된다)
+     * 현재 비밀번호가 틀리면 401 이 아니라 400 으로 응답한다.
+     * 401 은 프론트(authInterceptor)가 access token 만료로 보고 재발급·재시도를 하기 때문이다.
+     * 로그인 상태(refresh token)는 그대로 둔다 → 변경한 기기에서는 다시 로그인하지 않아도 된다.
+     */
+    @Transactional
+    public void changePassword(Long memberId, PasswordChangeRequest request) {
+        Member member = memberRepository.findByIdAndDeletedAtIsNull(memberId)
+                .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
+
+        if (!passwordEncoder.matches(request.currentPassword(), member.getPassword())) {
+            throw new BadRequestException("현재 비밀번호가 올바르지 않습니다.");
+        }
+        if (passwordEncoder.matches(request.newPassword(), member.getPassword())) {
+            throw new BadRequestException("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
+        }
+
+        member.changePassword(passwordEncoder.encode(request.newPassword()));
     }
 
     // 중복 확인과 저장 사이에 같은 아이디·이메일로 동시에 가입하면 DB unique 인덱스에서 걸린다.
