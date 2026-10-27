@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, ImagePicker, Input, TagChip, TextArea } from '@/components/common'
+import { Button, ImagePicker, Input, TextArea } from '@/components/common'
+import CourseTagPicker from '@/components/course/CourseTagPicker'
 import SubHeader from '@/components/layout/SubHeader'
 import LiveRouteMap from '@/components/meeting/LiveRouteMap'
-import { COURSE_TAG_GROUPS } from '@/constants/courseTags'
 import { PATHS } from '@/constants/navigation'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
 import useCourseStore from '@/stores/useCourseStore'
@@ -49,13 +49,6 @@ export default function CourseConfirmPage() {
   if (points.length < 2) return <Navigate to={retryPath} replace />
 
   const distanceKm = getTotalDistanceKm(points)
-
-  // 태그 고르기: 하나만 고르는 그룹은 같은 그룹의 다른 태그를 빼고 새로 넣어요
-  const toggleTag = (group, tag) => {
-    if (tags.includes(tag)) setTags(tags.filter((t) => t !== tag))
-    else if (group.multiple) setTags([...tags, tag])
-    else setTags([...tags.filter((t) => !group.tags.includes(t)), tag])
-  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -112,16 +105,7 @@ export default function CourseConfirmPage() {
 
         <section className={styles.section}>
           <h3 className={styles.label}>태그</h3>
-          {COURSE_TAG_GROUPS.map((group) => (
-            <div key={group.name} className={styles.tagGroup}>
-              <span className={styles.tagGroupName}>{group.name}</span>
-              <div className={styles.tags}>
-                {group.tags.map((tag) => (
-                  <TagChip key={tag} label={tag} selected={tags.includes(tag)} onClick={() => toggleTag(group, tag)} />
-                ))}
-              </div>
-            </div>
-          ))}
+          <CourseTagPicker value={tags} onChange={setTags} />
         </section>
 
         <Button type="submit" size="lg" fullWidth disabled={!title.trim()}>

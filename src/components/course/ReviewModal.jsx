@@ -58,9 +58,11 @@ export default function ReviewModal({ open, onClose, courseId }) {
 const uploadIfNew = (image) => (image?.file ? uploadImage(image.file, IMAGE_PURPOSE.REVIEW) : undefined)
 
 // POST /api/reviews
-const saveNewReview = async ({ courseId, content, etcTag, image }) => {
+// TODO: 태그 목록 API(GET /api/tags)가 생기면 고른 태그(tags)를 서버 형식으로 바꿔서 함께 보내기
+//       (서버는 지형·노면·화장실 tagId 각 1개 + 기타 태그 글자 1개를 받아요. 지금은 태그를 보내지 않아요)
+const saveNewReview = async ({ courseId, content, image }) => {
   const imageKey = await uploadIfNew(image)
-  await createReview({ courseId, content, etcTag: etcTag || undefined, imageKey })
+  await createReview({ courseId, content, imageKey })
 }
 
 // PATCH /api/reviews/:id — 바뀐 항목만 보내요. 아무것도 안 바뀌었으면 요청하지 않아요 (서버는 400 NO_CHANGES)

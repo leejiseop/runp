@@ -1,10 +1,10 @@
 // 리뷰 작성 규칙 (서버 리뷰 API 명세와 같은 값)
 export const MAX_REVIEW_CONTENT = 100 // 내용 1~100자
-export const MAX_REVIEW_ETC_TAG = 10 // 기타 태그 10자 이내
 export const MAX_REVIEW_PHOTOS = 1 // 사진 1장
 export const REVIEW_PAGE_SIZE = 10 // 목록 한 번에 불러오는 개수 (서버 최대 20)
 
-// TODO: 태그 목록 API(GET /api/tags)가 생기면 지형·노면·화장실 태그(카테고리별 1개, tagId)도 고를 수 있게 추가
+// 리뷰 태그는 코스 태그(constants/courseTags.js)와 같은 목록에서 골라요 (components/course/CourseTagPicker)
+// TODO: 태그 목록 API(GET /api/tags)가 생기면 고른 태그를 서버로 보내기 (ReviewModal 의 saveNewReview)
 
 // 서버 에러 message → 화면 문구
 export const REVIEW_ERROR_MESSAGES = {
