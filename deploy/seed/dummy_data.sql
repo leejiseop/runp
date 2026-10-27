@@ -392,7 +392,8 @@ INSERT INTO guide (type, title, content, seq, created_at, updated_at) VALUES
 --       코스 102 기준 출발지 37.510, 127.100 / 도착지 37.520, 127.100
 -- ============================================================
 INSERT INTO member (member_id, login_id, password, email, phone, created_at, updated_at)
-SELECT v.id, v.login_id, 'password1234!', v.login_id || '@example.com', v.phone, now(), now()
+SELECT v.id, v.login_id, -- 평문 'password1234!' 의 BCrypt 해시 (로그인 시 이 비밀번호를 쓴다)
+       '$2a$10$Cbp5dsBYVghdzbaXUweyAOPE7vbBlqrMqF1QdWnc75xhno.rCSYK.', v.login_id || '@example.com', v.phone, now(), now()
   FROM (VALUES
     (101, 'dummy_a', '010-9000-0001'),
     (102, 'dummy_b', '010-9000-0002'),
