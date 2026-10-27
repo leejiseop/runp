@@ -8,6 +8,7 @@ import com.runb.api.response.StatusCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,12 +35,10 @@ public class MannerscoreVoteController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public DataResponse<MannerEvaluationResponse> evaluate(
+            @AuthenticationPrincipal Long memberId,
             @PathVariable Long crewId,
             @Valid @RequestBody MannerEvaluationRequest request
     ) {
-        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
-        Long memberId = 1L;
-
         MannerEvaluationResponse response = mannerscoreVoteService.evaluate(memberId, crewId, request);
         return DataResponse.of(StatusCode.CREATED, response);
     }

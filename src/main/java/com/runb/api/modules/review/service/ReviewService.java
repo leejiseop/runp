@@ -94,7 +94,7 @@ public class ReviewService {
      * 작성 조건 (명세): 이 코스의 완주 기록이 있어야 하고(없으면 403),
      * 삭제하지 않은 내 후기 수 < 내 완주 기록 수 여야 한다(아니면 409)
      *
-     * @param memberId 후기를 쓰는 회원 (JWT 전까지는 컨트롤러에서 임시로 1L)
+     * @param memberId 후기를 쓰는 회원 (로그인한 회원, 컨트롤러에서 @AuthenticationPrincipal 로 받는다)
      */
     @Transactional
     public ReviewCreateResponse createReview(Long memberId, ReviewCreateRequest request) {

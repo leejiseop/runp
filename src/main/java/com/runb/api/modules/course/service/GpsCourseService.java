@@ -73,7 +73,7 @@ public class GpsCourseService {
     /**
      * 코스 등록. 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
      *
-     * @param memberId 코스를 만드는 회원 (JWT 전까지는 컨트롤러에서 임시로 1L)
+     * @param memberId 코스를 만드는 회원 (로그인한 회원, 컨트롤러에서 @AuthenticationPrincipal 로 받는다)
      * @param request 프론트가 보낸 요청 양식 (이미 @Valid로 기본 검사를 통과한 상태)
      */
     @Transactional
@@ -159,7 +159,7 @@ public class GpsCourseService {
      * 새 코스를 만들지 않고, 그 코스에 완주 기록 1개를 저장하고 완주 수를 +1
      * 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
      *
-     * @param memberId 뛴 회원 (JWT 전까지는 컨트롤러에서 임시로 1L)
+     * @param memberId 뛴 회원 (로그인한 회원, 컨트롤러에서 @AuthenticationPrincipal 로 받는다)
      * @param courseId 완주했다고 고른 코스 (주소의 {courseId})
      * @param request 뛴 경로/시각/운동 시간 (이미 @Valid 검사 통과)
      */
