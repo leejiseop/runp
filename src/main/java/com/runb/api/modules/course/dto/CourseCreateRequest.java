@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import jakarta.validation.constraints.PositiveOrZero;
+import java.time.OffsetDateTime;
 
 /**
  * 트랙 등록(POST /api/gps/courses) 요청 양식의 Body와 맞춤
@@ -56,6 +58,20 @@ public record CourseCreateRequest(
 
         // 코스 썸네일: 필수, 프론트가 경로로 그린 이미지를 S3에 올리고 받은 키 (예: course/thumb/abc.png)
         @NotBlank(message = "썸네일은 필수입니다.")
-        String thumbnailKey
+        String thumbnailKey,
+
+        // 러닝 시작 시각: 필수. 예: "2026-10-23T06:30:00+09:00"
+        // OffsetDateTime = 날짜·시각 + 시간대(+09:00)까지 담는 타입. DB 컬럼(timestamptz)과 같은 종류
+        @NotNull(message = "시작 시각은 필수입니다.")
+        OffsetDateTime startedAt,
+
+        // 러닝 종료 시각: 필수
+        @NotNull(message = "종료 시각은 필수입니다.")
+        OffsetDateTime endedAt,
+
+        // 일시정지를 뺀 실제 운동 시간(초): 필수, 0 이상
+        @NotNull(message = "운동 시간은 필수입니다.")
+        @PositiveOrZero(message = "운동 시간은 0 이상이어야 합니다.")
+        Integer elapsedSec
 ) {
 }

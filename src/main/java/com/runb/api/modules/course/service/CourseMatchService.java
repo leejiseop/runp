@@ -36,10 +36,9 @@ public class CourseMatchService {
 
     // 내가 뛴 거리 ÷  코스 길이의 허용 범위
     // - 완주: 최소 80% (왕복 코스를 편도만 뛴 경우를 걸러냄)
-    // - 유사: 80~125% (직선 코스를 왕복으로 뛰었거나 두 바퀴 뛴 경로를 같은 코스로 보지 않게)
-    // [확인 필요] 유사의 상한은 임의로 결정했으므로 논의 필요
+    // - 유사: 80~120% (직선 코스를 왕복으로 뛰었거나 두 바퀴 뛴 경로를 같은 코스로 보지 않게)
     private static final double MIN_LENGTH_RATIO = 0.8;
-    private static final double MAX_LENGTH_RATIO = 1.25;
+    private static final double MAX_LENGTH_RATIO = 1.20;
 
     // 유사 코스 후보: 내 출발점에서 이 거리(m) 안을 지나가는 코스만 비교
     private static final double CANDIDATE_RADIUS_M = 100;
@@ -100,7 +99,7 @@ public class CourseMatchService {
      * 후보 하나가 같은 코스 기준을 모두 통과하는지
      * - 코스 중 내가 뛴 비율 >= 80% (코스를 거의 다 지나감)
      * - 내가 뛴 길 중 코스 비율 >= 80% (코스 밖으로 많이 벗어나지 않음)
-     * - 내 거리 ÷ 코스 길이가 80 ~ 125% (길이도 비슷함)
+     * - 내 거리 ÷ 코스 길이가 80 ~ 120% (길이도 비슷함)
      */
     private boolean isSimilar(CourseOverlap candidate, double runLength) {
         double lengthRatio = runLength / candidate.getCourseLengthM();
