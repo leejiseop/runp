@@ -2,6 +2,7 @@ package com.runb.api.modules.member.controller;
 
 import com.runb.api.config.SecurityConfig;
 import com.runb.api.exception.ConflictException;
+import com.runb.api.global.security.JwtProvider;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
 import com.runb.api.modules.member.service.MemberService;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,10 @@ class MemberControllerTest {
 
     @MockitoBean
     private MemberService memberService;
+
+    // SecurityConfig 의 JWT 필터가 쓰는 빈. 회원가입은 토큰 없이 호출하므로 실제로 쓰이지 않는다.
+    @MockitoBean
+    private JwtProvider jwtProvider;
 
     private static final String VALID_BODY = """
             {
