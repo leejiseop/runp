@@ -25,3 +25,20 @@ export const findSimilarCourse = (points) => client
             path: points.map(({lat, lng}) => ({
                 latitude: lat, longitude: lng
             })),})
+
+/**
+ * ======== 트랙 등록 ========
+ * GPS로 뛴 경로를 새 코스로 등록 (첫 러닝 기록도 서버가 같이 저장)
+ *
+ * [부르는 곳] CourseConfirmPage.jsx (코스 확인 화면)의 handleSubmit - [코스 생성] 버튼
+ *      (러닝 기록 화면에서 "새 코스로 공개" -> 저장하기 -> 이 화면으로 옴)
+ * [가는 곳] 서버 POST /api/gps/courses -> GpsCourseController.createGpsCourse -> GpsCourseService.createGpsCourse
+ *      -> 거리 재검증(90~101%) -> 자치구 판정 -> 코스 저장 -> 첫 기록 저장(완주수+1) -> 태그 연결
+ * [돌아오는 것] CourseCreateResponse -> { courseId, courseName, locationName, distanceM, completionCount, recordId, ... }
+ * [쓰이는 곳] 코스 확인 화면의 "코스가 만들어졌어요" 결과 창 (자치구, 완주 수 표시)
+ *
+ * @param {Object} body CourseCreateRequest와 같은 모양
+ *      { courseName, description, photoKey, courseType, distanceM, path, thumbnailKey, startedAt, endedAt, elapsedSec }
+ * @returns {Promise<Object>} CourseCreateResponse (client가 data만 꺼내 줌)
+ */
+export const createGpsCourse = (body) => client.post('/api/gps/courses', body)
