@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from '@/components/layout/AppLayout'
 import ScrollToTop from '@/components/layout/ScrollToTop'
 import { PATHS } from '@/constants/navigation'
+import AuthPage from '@/pages/auth/AuthPage'
 import CourseCreatePage from '@/pages/course/CourseCreatePage'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
@@ -19,6 +20,7 @@ import RunningPage from '@/pages/meeting/RunningPage'
 import MeetingListPage from '@/pages/meeting/MeetingListPage'
 import MyPage from '@/pages/mypage/MyPage'
 import MyRecordsPage from '@/pages/mypage/MyRecordsPage'
+import PasswordChangePage from '@/pages/mypage/PasswordChangePage'
 import FaqPage from '@/pages/support/FaqPage'
 import InquiryCreatePage from '@/pages/support/InquiryCreatePage'
 import InquiryListPage from '@/pages/support/InquiryListPage'
@@ -36,6 +38,8 @@ export default function App() {
           <Route path={PATHS.COURSE_LIST} element={<CourseListPage />} />
           <Route path={PATHS.MEETING_LIST} element={<MeetingListPage />} />
           <Route path={PATHS.MYPAGE} element={<MyPage />} />
+          {/* 로그인 전 하단 탭의 [로그인] (마이페이지 자리) */}
+          <Route path={PATHS.LOGIN} element={<AuthPage />} />
         </Route>
 
         {/* 하위 화면: 페이지에서 <SubHeader /> 사용 */}
@@ -50,6 +54,7 @@ export default function App() {
           <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />
           <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
           <Route path={PATHS.MY_RECORDS} element={<MyRecordsPage />} />
+          <Route path={PATHS.PASSWORD_CHANGE} element={<PasswordChangePage />} />
           <Route path={PATHS.GUIDE} element={<GuidePage />} />
           <Route path={PATHS.TERMS} element={<TermsPage />} />
           <Route path={PATHS.NOTICES} element={<NoticeListPage />} />

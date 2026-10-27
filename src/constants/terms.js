@@ -6,9 +6,13 @@ const dummy = (title) => [
   { heading: '제4조 (기타)', body: '이 약관에서 정하지 않은 사항은 관계 법령 및 회사가 정한 운영정책에 따릅니다.' },
 ]
 
+// type: 서버 TermsType 값 / required: 회원가입 때 꼭 동의해야 하는지 (TODO: 서버 terms_revision.is_mandatory로 교체)
 export const TERMS = {
-  service: { title: '서비스이용약관', effectiveDate: '2026.11.01', sections: dummy('서비스이용약관') },
-  'privacy-consent': { title: '개인정보 수집 및 동의', effectiveDate: '2026.11.01', sections: dummy('개인정보 수집 및 이용 동의') },
-  location: { title: '위치정보 이용동의', effectiveDate: '2026.11.01', sections: dummy('위치정보 이용약관') },
-  'privacy-policy': { title: '개인정보 처리방침', effectiveDate: '2026.11.01', sections: dummy('개인정보 처리방침') },
+  service: { type: 'SERVICE', required: true, title: '서비스이용약관', effectiveDate: '2026.11.01', sections: dummy('서비스이용약관') },
+  'privacy-consent': { type: 'PRIVACY_COLLECTION', required: true, title: '개인정보 수집 및 동의', effectiveDate: '2026.11.01', sections: dummy('개인정보 수집 및 이용 동의') },
+  location: { type: 'LOCATION', required: true, title: '위치정보 이용동의', effectiveDate: '2026.11.01', sections: dummy('위치정보 이용약관') },
+  'privacy-policy': { type: 'PRIVACY_POLICY', required: true, title: '개인정보 처리방침', effectiveDate: '2026.11.01', sections: dummy('개인정보 처리방침') },
 }
+
+export const TERMS_KEYS = Object.keys(TERMS)
+export const REQUIRED_TERMS_KEYS = TERMS_KEYS.filter((key) => TERMS[key].required)

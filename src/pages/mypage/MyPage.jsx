@@ -1,25 +1,35 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { Avatar, Card, ListItem, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import MannerGauge from '@/components/mypage/MannerGauge'
-import { guidePath, myRecordsPath } from '@/constants/navigation'
-import { CURRENT_USER } from '@/constants/user'
+import { guidePath, myRecordsPath, PATHS } from '@/constants/navigation'
+import { INITIAL_MANNER_SCORE } from '@/constants/user'
 import useMyRecords from '@/hooks/useMyRecords'
+import useAuthStore from '@/stores/useAuthStore'
 import styles from './MyPage.module.css'
 
 /** 마이페이지: 계정정보 → 매너점수 → 러닝 기록 → 계정 관리 */
 export default function MyPage() {
+  const user = useAuthStore((state) => state.user)
+  const logout = useAuthStore((state) => state.logout)
   const { runs, courses, reviews } = useMyRecords()
+
+  // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
+  if (!user) return <Navigate to={PATHS.LOGIN} replace />
+
+  // 로그인 응답(user)에는 id·loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아직 API가 없어요.
+  // TODO: 매너점수 API(GET) 연동 후 user.mannerScore 대신 그 값을 사용
+  const mannerScore = user.mannerScore ?? INITIAL_MANNER_SCORE
 
   return (
     <div className={styles.page}>
       {/* 계정정보 */}
       <Card className={styles.account}>
-        <Avatar name={CURRENT_USER.name} size="lg" />
+        <Avatar name={user.loginId} size="lg" />
         <div>
-          <p className={styles.name}>{CURRENT_USER.name}</p>
-          <p className={styles.sub}>{CURRENT_USER.email}</p>
-          <p className={styles.sub}>{CURRENT_USER.region}</p>
+          <p className={styles.name}>{user.loginId}</p>
+          <p className={styles.sub}>{user.email}</p>
+          {user.region && <p className={styles.sub}>{user.region}</p>}
         </div>
       </Card>
 
@@ -27,7 +37,7 @@ export default function MyPage() {
       <section>
         <SectionHeader title="매너점수" />
         <Card className={styles.manner}>
-          <MannerGauge score={CURRENT_USER.mannerScore} />
+          <MannerGauge score={mannerScore} />
           <p className={styles.mannerCaption}>함께 뛴 러너들의 평가로 만들어져요</p>
           <Link to={guidePath('manner')} className={styles.mannerLink}>
             매너점수 평가 방식 보기
@@ -46,13 +56,13 @@ export default function MyPage() {
         </Card>
       </section>
 
-      {/* 계정 관리 — TODO: 각 화면은 로그인 기능과 함께 구현 */}
+      {/* 계정 관리 — TODO: 차단 목록 화면 구현 */}
       <section>
         <SectionHeader title="계정 관리" />
         <Card padding="none">
           <ListItem icon="close" title="차단 목록 관리" onClick={() => {}} />
-          <ListItem icon="edit" title="사용자 정보 수정" description="닉네임, 비밀번호 등" onClick={() => {}} />
-          <ListItem icon="logout" title="로그아웃" onClick={() => {}} />
+          <ListItem icon="edit" title="사용자 정보 수정" description="비밀번호 변경" to={PATHS.PASSWORD_CHANGE} />
+          <ListItem icon="logout" title="로그아웃" onClick={logout} />
         </Card>
       </section>
     </div>

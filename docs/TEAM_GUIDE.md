@@ -95,6 +95,8 @@ src/
 | `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
 | `/mypage` | 마이페이지 (계정정보 · 매너점수 · 러닝 기록 · 계정 관리) | `pages/mypage/MyPage` | 로고 + 햄버거 |
 | `/mypage/records?tab=runs` | 내 러닝 기록 (runs / courses / reviews) | `pages/mypage/MyRecordsPage` | 뒤로가기 |
+| `/mypage/password` | 비밀번호 변경 (현재 비밀번호 · 새 비밀번호 · 확인). 마이페이지 [사용자 정보 수정]에서 들어와요 | `pages/mypage/PasswordChangePage` | 뒤로가기 |
+| `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
 | `/terms/:type` | 약관 4종 | `pages/info/TermsPage` | 뒤로가기 |
 | `/support/...` | 공지사항 · 나의 민원 · 민원 작성 · FAQ | `pages/support/*` | 뒤로가기 |
@@ -210,6 +212,7 @@ src/
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유 | 메모리 (새로 만들기 시작할 때 초기화) |
 | `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
+| `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
 
 ```jsx
 // 꺼내 쓰는 법
@@ -219,19 +222,22 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - 임시 모임 데이터가 꼬이면 개발자도구 → Application → Session Storage → `runp-meetings-v2`를 삭제하세요.
 - 임시 데이터 구조를 바꿨다면 `useMeetingStore.js`의 저장 이름 끝 숫자(`-v2`)를 올려요. 그래야 팀원들 브라우저에 남은 예전 데이터가 무시돼요.
 - **현재 사용자**는 `constants/user.js`의 `CURRENT_USER`(임시: 이름, 이메일, 지역, 매너점수)예요. 로그인을 붙이면 여기만 바꾸면 돼요.
+- **로그인 상태**는 `useAuthStore`에 있어요. 하단 탭은 로그인 전이면 `BOTTOM_TABS`의 `guest` 값([로그인])으로 바뀌고, 로그인 없이 `/mypage`에 들어오면 `/login`으로 보내요. 로그인·회원가입은 API(`/api/auth/login`, `/api/members`)로 연동돼 있지만, 다른 화면(모임·코스)은 아직 `CURRENT_USER.name`으로 '나'를 구분해요.
+- **회원가입 입력값**은 서버 `member` 테이블 기준이에요: `login_id`(로그인 아이디, PK는 `member_id`) · `password` · `email` · `phone`. 닉네임은 받지 않아요. 약관 동의는 `member_terms`에 저장될 값으로, 약관별 필수 여부는 `constants/terms.js`의 `required`에 있어요(서버 `is_mandatory`로 교체 예정). 입력 규칙(정규식)은 `pages/auth/AuthPage.jsx` 맨 위에 있어요.
 - **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 0~100점, 처음 50점. 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
 - **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
 
 ### API 연동
-- 서버 주소는 `.env.local`의 `VITE_API_BASE_URL`(로컬: `http://localhost:8080`)이에요. 배포 빌드는 GitHub Environment 변수로 넣어요.
+- 서버 주소는 `VITE_API_BASE_URL`이에요. 배포 빌드는 GitHub Environment 변수로 넣어요.
+- **로컬**: `.env.local`의 `VITE_API_BASE_URL`을 비워 두고 백엔드를 `localhost:8080`으로 띄운 뒤 `npm run dev` 하면, 개발 서버가 `/api` 요청을 백엔드로 넘겨줘요(`vite.config.js`의 proxy, CORS 걱정 없음). 백엔드 주소가 다르면 `VITE_API_PROXY_TARGET`을 바꿔요.
 - 모든 호출은 `api/client.js`의 `client`로 해요. 응답 봉투 `{ code, message, data }`에서 **`data`만** 돌려줘요.
   ```js
   import client from './client'
   export const getReviews = ({ courseId, cursor }) => client.get('/api/reviews', { params: { courseId, cursor } })
   ```
-- 실패하면 `ApiError`(`status`, `serverMessage`)를 던져요. 화면 문구는 `getErrorMessage(error, 문구표, 기본문구)`로 바꿔요 (예: `constants/review.js`의 `REVIEW_ERROR_MESSAGES`).
+- 실패하면 `ApiError`(`status`, `serverMessage`)를 던져요. 화면 문구는 `getErrorMessage(error, 문구표, 기본문구)`로 바꿔요 (예: `constants/review.js`의 `REVIEW_ERROR_MESSAGES`). 서버 message가 이미 화면 문구인 로그인·회원가입은 문구표 자리에 `null`을 넣어 그대로 보여줘요.
+- **로그인 토큰**: 로그인하면 `api/authInterceptor.js`가 요청마다 `Authorization: Bearer {accessToken}`을 붙이고, 401이 오면 refresh token으로 재발급해서 한 번 다시 보내요. 각 API 파일에서 따로 할 일은 없어요.
 - **이미지**는 `api/images.js`의 `uploadImage(file, IMAGE_PURPOSE.REVIEW)`로 S3에 바로 올리고, 받은 `imageKey`만 각 API에 넘겨요. (S3 버킷 CORS에 프론트 주소의 PUT 허용이 필요해요)
-- 로그인 전이라 서버는 모든 요청을 임시로 1번 회원으로 처리해요 (`client.js`의 TODO).
 - 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
 
 ---

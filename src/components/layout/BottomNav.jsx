@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import Icon from '@/components/icons/Icon'
 import { BOTTOM_TABS, PATHS } from '@/constants/navigation'
+import useAuthStore from '@/stores/useAuthStore'
 import styles from './BottomNav.module.css'
 
 /** 지금 주소(pathname)에서 이 탭을 선택된 상태로 보여줄지 */
@@ -17,11 +18,14 @@ function isTabActive(tabPath, pathname) {
 
 export default function BottomNav() {
   const { pathname } = useLocation()
+  const isLoggedIn = useAuthStore((state) => state.user !== null)
 
   return (
     <nav className={styles.nav} aria-label="하단 메뉴">
       <ul className={styles.list}>
-        {BOTTOM_TABS.map((tab) => {
+        {BOTTOM_TABS.map((item) => {
+          // 로그인 전에는 guest 값으로 바꿔서 보여줘요 (마이페이지 → 로그인)
+          const tab = !isLoggedIn && item.guest ? item.guest : item
           const isActive = isTabActive(tab.path, pathname)
           return (
             <li key={tab.path}>
