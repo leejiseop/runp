@@ -207,7 +207,7 @@ class CourseMatchServiceTest {
 
     @Test
     void 직선_코스를_왕복으로_뛴_길은_같은_코스가_아니다() {
-        // 겹침 비율은 양쪽 다 100%지만 내 거리가 코스의 2배 → 125% 초과
+        // 겹침 비율은 양쪽 다 100%지만 내 거리가 코스의 2배 → 120% 초과
         List<CoordinateRequest> run = List.of(
                 new CoordinateRequest(34.010, 125.035),
                 new CoordinateRequest(34.010, 125.050),

@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 @Repository
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
@@ -24,4 +26,10 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Member m WHERE m.id = :id AND m.deletedAt IS NULL")
     Optional<Member> findByIdForUpdate(@Param("id") Long id);
+
+    // 로그인: 탈퇴하지 않은 회원만 찾는다.
+    Optional<Member> findByLoginIdAndDeletedAtIsNull(String loginId);
+
+    // 토큰 재발급: 그 사이 탈퇴했는지 확인한다.
+    boolean existsByIdAndDeletedAtIsNull(Long id);
 }
