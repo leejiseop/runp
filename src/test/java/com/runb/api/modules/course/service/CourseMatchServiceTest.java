@@ -24,6 +24,7 @@ import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 코스들은 서울이 아닌 바다 위 좌표에 서로 2km 이상 떨어뜨려 두어서 실제 데이터나 다른 테스트 코스가 유사 코스 후보로 섞이지 않게 함
  */
 @SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
+@ActiveProfiles("test") // 일회용 PostGIS 컨테이너 사용 (src/test/resources/application-test.yml)
 @Transactional
 class CourseMatchServiceTest {
 
@@ -205,7 +207,7 @@ class CourseMatchServiceTest {
 
     @Test
     void 직선_코스를_왕복으로_뛴_길은_같은_코스가_아니다() {
-        // 겹침 비율은 양쪽 다 100%지만 내 거리가 코스의 2배 → 125% 초과
+        // 겹침 비율은 양쪽 다 100%지만 내 거리가 코스의 2배 → 120% 초과
         List<CoordinateRequest> run = List.of(
                 new CoordinateRequest(34.010, 125.035),
                 new CoordinateRequest(34.010, 125.050),
