@@ -1,6 +1,8 @@
 package com.runb.api.modules.member.service;
 
 import com.runb.api.exception.ConflictException;
+import com.runb.api.modules.mannerscore.entity.Mannerscore;
+import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
 import com.runb.api.modules.member.entity.Member;
@@ -23,11 +25,12 @@ import java.util.Set;
 public class MemberService {
 
     private final MemberRepository memberRepository;
+    private final MannerscoreRepository mannerscoreRepository;
     private final MemberTermsService memberTermsService;
     private final PasswordEncoder passwordEncoder;
 
     /**
-     * 회원가입: 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 약관 동의 저장
+     * 회원가입: 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 매너 점수 초기값 저장 → 약관 동의 저장
      * 약관 동의 저장이 실패하면 회원 저장도 함께 취소된다.
      */
     @Transactional
@@ -48,6 +51,9 @@ public class MemberService {
                 .phone(request.phone().replace("-", ""))
                 .build();
         Member savedMember = saveMember(member);
+
+        // 매너 점수 초기값 (좋아요 20, 싫어요 20, 점수 100)
+        mannerscoreRepository.save(Mannerscore.createDefault(savedMember));
 
         //삼항 연산자 동작:
         Set<TermsType> agreedTypes = request.agreedTerms().isEmpty()// 약관을 하나도 동의하지 않은 경우 (isEmpty()가 true):
