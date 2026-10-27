@@ -179,4 +179,29 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     @Modifying
     @Query("UPDATE Course c SET c.reviewCount = c.reviewCount - 1 WHERE c.id = :courseId AND c.reviewCount > 0")
     int decreaseReviewCount(@Param("courseId") Long courseId);
+
+    /**
+     * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)
+     * 자바에서 "읽고 -> +1 -> 저장"하면 두 사람이 동시에 완주할 때 하나가 덮어써져 빠질 수 있음
+     * -> DB에 "지금 값에 1을 더하라"라고 한 번에 시켜서 동시에 와도 정확하게 올라감
+     *
+     * @Modifying: 조회가 아니라 값을 바꾸는 쿼리라는 표시 (없으면 실행 시 에러)
+     * flushAutomatically: 실행 전에 아직 DB에 안 보낸 변경 (방금 저장한 기록 등)을 먼저 보냄
+     * clearAutomatically: 실행 후 JPA가 기억하던 엔티티를 비움
+     *  -> 비우지 않으면 아래 조회에서 +1 전의 낡은 값을 돌려줄 수 있음
+     * PostGIS 함수가 필요 없어서 nativeQuery 없이 JPQL(엔티티 이름 기준 쿼리)로 씀
+     * 반환하는 int: 바뀐 줄 수 (코스가 있으면 1, 실제로 코스가 없는 경우는 이전에 걸러짐)
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Course c " +
+            "SET c.completionCount = c.completionCount + 1 " +
+            "WHERE c.id = :courseId")
+    int increaseCompletionCount(@Param("courseId") Long courseId);
+
+    /**
+     * 코스의 현재 완주 수만 꺼냄 (+1 직후 최신 값을 응답에 담을 때 사용)
+     * 코스 전체를 다시 불러오지 않고 숫자 하나만 읽어서 가벼움
+     */
+    @Query("SELECT c.completionCount FROM Course c WHERE c.id = :courseId")
+    Integer findCompletionCount(@Param("courseId") Long courseId);
 }
