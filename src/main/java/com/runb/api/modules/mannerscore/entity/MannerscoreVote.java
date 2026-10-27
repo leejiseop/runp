@@ -3,6 +3,7 @@ package com.runb.api.modules.mannerscore.entity;
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
+import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -33,4 +34,8 @@ public class MannerscoreVote extends BaseEntity {
 
     @Column(name = "is_like")
     private Boolean isLike;
+
+    // 매너 점수에 반영되는 시각 (평가 시점 + 랜덤 1~2일, 이 시각 뒤 첫 새벽 4시 배치에서 반영). 익명성을 위해 바로 반영하지 않는다
+    @Column(name = "applies_at", nullable = false)
+    private OffsetDateTime appliesAt;
 }

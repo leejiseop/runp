@@ -11,7 +11,7 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_DIR="${COMPOSE_DIR:-$(dirname "$SCRIPT_DIR")}"
-WAIT_TIMEOUT="${WAIT_TIMEOUT:-180}"
+WAIT_TIMEOUT="${WAIT_TIMEOUT:-300}"
 
 log() { printf '%s [deploy] %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }

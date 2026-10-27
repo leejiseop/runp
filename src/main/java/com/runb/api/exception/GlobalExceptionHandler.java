@@ -1,5 +1,8 @@
 package com.runb.api.exception;
 
+import com.runb.api.response.DataResponse;
+import com.runb.api.response.ResponseDTO;
+import com.runb.api.response.StatusCode;
 import com.runb.api.response.StatusResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -76,9 +79,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
 
+    // data 가 있으면 { code, message, data } 모양으로, 없으면 기존처럼 { code, message } 로 내려준다
     @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<StatusResponse> handleConflict(ConflictException e) {
-        StatusResponse response = StatusResponse.of(409, e);
+    public ResponseEntity<ResponseDTO> handleConflict(ConflictException e) {
+        ResponseDTO response = e.getData() == null
+                ? StatusResponse.of(409, e)
+                : DataResponse.of(StatusCode.CONFLICT, e.getMessage(), e.getData());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
