@@ -12,7 +12,7 @@ public record CourseListResponse (
     boolean hasNext //다음 페이지가 있는디
 ) {
     /**
-     * DB에서 꺼낸 한 페이지(Page<Course>를 카드로 바꾼 것) → 응답
+     * DB에서 꺼낸 한 페이지(Page<CourseSummaryResponse>) → 응답
      */
     public static CourseListResponse from(Page<CourseSummaryResponse> page) {
         return new CourseListResponse(

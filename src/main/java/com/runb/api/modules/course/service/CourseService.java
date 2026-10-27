@@ -33,8 +33,8 @@ public class CourseService {
      * 코스 목록 조회
      * 1. 파라미터 검사 (검색어 길이, page, size)
      * 2. 검색어·자치구 코드가 없으면 ''로 바꿔서 조건을 건너뛰게 함
-     * 3. DB에서 조건에 맞는 코스를 정렬 기준대로 한 페이지만 가져옴
-     * 4. 코스 하나씩 카드(CourseSummaryResponse)로 바꾸고, 페이지 정보와 함께 돌려줌
+     * 3. DB에서 조건에 맞는 코스를 정렬 기준대로 한 페이지만, 카드(CourseSummaryResponse) 모양으로 가져옴
+     * 4. 카드 목록과 페이지 정보를 함께 돌려줌
      *
      * @param keyword      코스명 검색어 (선택)
      * @param locationCode 대표 자치구 코드 (선택, 예: 11650)
@@ -57,8 +57,8 @@ public class CourseService {
         String code = locationCode == null ? "" : locationCode.strip();
         Pageable pageable = PageRequest.of(page, size, sort.toSort());
 
-        Page<CourseSummaryResponse> courses = courseRepository.searchCourses(trimmedKeyword, code, pageable)
-                .map(CourseSummaryResponse::from);  // Course -> 코스 카드
+        // Repository가 카드에 필요한 칸만 골라서 바로 CourseSummaryResponse로 만들어 줌
+        Page<CourseSummaryResponse> courses = courseRepository.searchCourses(trimmedKeyword, code, pageable);
 
         return CourseListResponse.from(courses);
     }
