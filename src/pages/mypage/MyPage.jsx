@@ -17,7 +17,7 @@ export default function MyPage() {
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
 
-  // 회원가입 응답(user)에는 loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아직 API가 없어요.
+  // 로그인 응답(user)에는 id·loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아직 API가 없어요.
   // TODO: 매너점수 API(GET) 연동 후 user.mannerScore 대신 그 값을 사용
   const mannerScore = user.mannerScore ?? INITIAL_MANNER_SCORE
 

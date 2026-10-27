@@ -11,4 +11,13 @@ const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '',
 })
 
+/**
+ * 화면에 보여줄 에러 문구. 서버가 보낸 message(예: "이미 사용 중인 아이디입니다.")가 있으면 그걸 써요.
+ *   catch (error) { setFormError(getErrorMessage(error, '로그인에 실패했어요')) }
+ */
+export function getErrorMessage(error, fallback) {
+  if (!error.response) return '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
+  return error.response.data?.message || fallback
+}
+
 export default apiClient

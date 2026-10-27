@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { getErrorMessage } from '@/api/client'
 import { Button, Input, PageTitle, Tabs } from '@/components/common'
 import TermsAgreement from '@/components/auth/TermsAgreement'
 import { PATHS } from '@/constants/navigation'
@@ -54,12 +55,22 @@ function LoginForm() {
   const login = useAuthStore((state) => state.login)
   const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
-  const canSubmit = loginId.trim() && password
+  const [submitting, setSubmitting] = useState(false) // 요청 중에는 버튼을 막아 두 번 보내지 않게
+  const [formError, setFormError] = useState('')
+  const canSubmit = loginId.trim() && password && !submitting
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    login({ loginId: loginId.trim(), password })
-    navigate(PATHS.MYPAGE, { replace: true }) // 뒤로 가기로 로그인 화면에 돌아오지 않게
+    setSubmitting(true)
+    setFormError('')
+    try {
+      await login({ loginId: loginId.trim(), password })
+      navigate(PATHS.MYPAGE, { replace: true }) // 뒤로 가기로 로그인 화면에 돌아오지 않게
+    } catch (error) {
+      // 401이면 서버 문구 "아이디 또는 비밀번호가 올바르지 않습니다."
+      setFormError(getErrorMessage(error, '로그인에 실패했어요. 다시 시도해 주세요.'))
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -80,8 +91,13 @@ function LoginForm() {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      {formError && (
+        <p className={styles.formError} role="alert">
+          {formError}
+        </p>
+      )}
       <Button type="submit" size="lg" fullWidth disabled={!canSubmit}>
-        로그인
+        {submitting ? '로그인 중…' : '로그인'}
       </Button>
     </form>
   )
@@ -96,6 +112,8 @@ function SignupForm() {
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [agreedTerms, setAgreedTerms] = useState([]) // 동의한 약관 key 목록
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState('')
 
   const errors = {
     loginId: errorOf(loginId, LOGIN_ID_RULE, '영문 소문자와 숫자로 4~20자 입력해 주세요'),
@@ -107,7 +125,7 @@ function SignupForm() {
   const allFilled = loginId && password && passwordConfirm && email && phone
   const noErrors = Object.values(errors).every((error) => !error)
   const requiredAgreed = REQUIRED_TERMS_KEYS.every((key) => agreedTerms.includes(key))
-  const canSubmit = allFilled && noErrors && requiredAgreed
+  const canSubmit = allFilled && noErrors && requiredAgreed && !submitting
 
   /**
    * 
@@ -126,6 +144,8 @@ function SignupForm() {
    */
   const handleSubmit = async (e) => {
     e.preventDefault()
+    setSubmitting(true)
+    setFormError('')
     try {
       await signup({
         loginId,
@@ -137,6 +157,9 @@ function SignupForm() {
       navigate(PATHS.MYPAGE, { replace: true })//회원가입 -> 자동로그인 -> 마이페이지로 이동
     } catch (error) {
       console.error('회원가입 요청 실패:', error)
+      // 409면 서버 문구 "이미 사용 중인 아이디입니다." 등
+      setFormError(getErrorMessage(error, '회원가입에 실패했어요. 다시 시도해 주세요.'))
+      setSubmitting(false)
     }
   }
 
@@ -196,8 +219,13 @@ function SignupForm() {
         error={errors.phone}
       />
       <TermsAgreement agreed={agreedTerms} onChange={setAgreedTerms} />
+      {formError && (
+        <p className={styles.formError} role="alert">
+          {formError}
+        </p>
+      )}
       <Button type="submit" size="lg" fullWidth disabled={!canSubmit}>
-        회원가입
+        {submitting ? '가입 중…' : '회원가입'}
       </Button>
     </form>
   )
