@@ -1,6 +1,8 @@
 package com.runb.api.modules.member.service;
 
 import com.runb.api.exception.ConflictException;
+import com.runb.api.modules.mannerscore.entity.Mannerscore;
+import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
 import com.runb.api.modules.member.entity.Member;
@@ -35,6 +37,9 @@ class MemberServiceTest {
     private MemberRepository memberRepository;
 
     @Mock
+    private MannerscoreRepository mannerscoreRepository;
+
+    @Mock
     private MemberTermsService memberTermsService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -43,7 +48,7 @@ class MemberServiceTest {
 
     @BeforeEach
     void setUp() {
-        memberService = new MemberService(memberRepository, memberTermsService, passwordEncoder);
+        memberService = new MemberService(memberRepository, mannerscoreRepository, memberTermsService, passwordEncoder);
     }
 
     private MemberSignupRequest request(String loginId, String email, List<TermsType> agreedTerms) {
@@ -69,6 +74,14 @@ class MemberServiceTest {
         assertThat(passwordEncoder.matches("runP@1234", member.getPassword())).isTrue();
         assertThat(member.getEmail()).isEqualTo("runner@runp.kr");
         assertThat(member.getPhone()).isEqualTo("01012345678");
+
+        // 매너 점수 초기값: 좋아요 20, 싫어요 20, 점수 100
+        ArgumentCaptor<Mannerscore> savedScore = ArgumentCaptor.forClass(Mannerscore.class);
+        verify(mannerscoreRepository).save(savedScore.capture());
+        assertThat(savedScore.getValue().getMember()).isSameAs(member);
+        assertThat(savedScore.getValue().getLikeCount()).isEqualTo(20);
+        assertThat(savedScore.getValue().getDislikeCount()).isEqualTo(20);
+        assertThat(savedScore.getValue().getScore()).isEqualTo(100);
 
         // 중복으로 보낸 약관은 한 번만 넘긴다.
         // verify(memberTermsService).agreeOnSignup(member, EnumSet.of(TermsType.SERVICE, TermsType.LOCATION));
@@ -105,6 +118,7 @@ class MemberServiceTest {
 
         assertThatThrownBy(() -> memberService.signup(request("runner01", "runner@runp.kr", List.of())))
                 .isInstanceOf(ConflictException.class);
+        verify(mannerscoreRepository, never()).save(any());
         verify(memberTermsService, never()).agreeOnSignup(any(), any());
     }
 }

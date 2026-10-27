@@ -45,4 +45,11 @@ public interface RunningRecordRepository extends JpaRepository<RunningRecord, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<RunningRecord> findAllByMemberIdAndCourseIdAndCompletionStatusAndDeletedAtIsNull(
             Long memberId, Long courseId, CompletionStatus completionStatus);
+
+    /**
+     * [매너 평가용] 이 회원이 이 코스에서 endedAt 이후에 러닝을 종료한 기록이 있는지
+     * 러닝 기록에는 모임 ID가 없어서, "모임 코스 + 모임 시작 시각 이후 종료"를 모임 러닝 종료로 본다
+     */
+    boolean existsByMemberIdAndCourseIdAndEndedAtGreaterThanEqualAndDeletedAtIsNull(
+            Long memberId, Long courseId, OffsetDateTime endedAt);
 }
