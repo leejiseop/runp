@@ -2,7 +2,6 @@ import { courseDetailPath, meetingRoomPath } from '@/constants/navigation'
 import { CURRENT_USER } from '@/constants/user'
 import useCourseStore, { getCourse } from '@/stores/useCourseStore'
 import useMeetingStore from '@/stores/useMeetingStore'
-import useReviewStore from '@/stores/useReviewStore'
 import useRunRecordStore from '@/stores/useRunRecordStore'
 import { formatElapsed } from '@/utils/format'
 import { formatMeetingDate } from '@/utils/meeting'
@@ -15,7 +14,6 @@ import { formatMeetingDate } from '@/utils/meeting'
 export default function useMyRecords() {
   const allCourses = useCourseStore((state) => state.courses)
   const meetings = useMeetingStore((state) => state.meetings)
-  const reviews = useReviewStore((state) => state.reviews)
   const soloRecords = useRunRecordStore((state) => state.records)
 
   // 1) 혼자 달린 기록 (GPS 코스 생성 → 러닝 기록에서 저장)
@@ -40,7 +38,8 @@ export default function useMyRecords() {
     runs: [...soloRuns, ...meetingRuns],
     // 내가 만든 코스 (코스 생성 화면에서 만든 코스)
     courses: allCourses.filter((course) => course.author === CURRENT_USER.name),
-    // 내가 쓴 후기
-    reviews: reviews.filter((review) => review.author === CURRENT_USER.name),
+    // 내가 쓴 후기 [{ id, courseId, content }]
+    // TODO: "내가 쓴 후기" API가 생기면 연동 (리뷰 API는 코스별 목록만 있어서 지금은 비어 있어요)
+    reviews: [],
   }
 }

@@ -20,10 +20,9 @@ const useAuthStore = create(
     (set, get) => ({
       ...LOGGED_OUT,
 
-      // POST /api/auth/login — 실패하면 axios 에러를 그대로 던져요 (화면에서 메시지를 보여줘요)
+      // POST /api/auth/login — 실패하면 ApiError 를 그대로 던져요 (화면에서 메시지를 보여줘요)
       login: async ({ loginId, password }) => {
-        const res = await apiClient.post('/api/auth/login', { loginId, password })
-        const { token, member } = res.data.data
+        const { token, member } = await apiClient.post('/api/auth/login', { loginId, password })
         set({ user: member, accessToken: token.accessToken, refreshToken: token.refreshToken })
       },
 

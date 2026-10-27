@@ -68,7 +68,7 @@ function LoginForm() {
       navigate(PATHS.MYPAGE, { replace: true }) // 뒤로 가기로 로그인 화면에 돌아오지 않게
     } catch (error) {
       // 401이면 서버 문구 "아이디 또는 비밀번호가 올바르지 않습니다."
-      setFormError(getErrorMessage(error, '로그인에 실패했어요. 다시 시도해 주세요.'))
+      setFormError(getErrorMessage(error, null, '로그인에 실패했어요. 다시 시도해 주세요.'))
       setSubmitting(false)
     }
   }
@@ -158,7 +158,7 @@ function SignupForm() {
     } catch (error) {
       console.error('회원가입 요청 실패:', error)
       // 409면 서버 문구 "이미 사용 중인 아이디입니다." 등
-      setFormError(getErrorMessage(error, '회원가입에 실패했어요. 다시 시도해 주세요.'))
+      setFormError(getErrorMessage(error, null, '회원가입에 실패했어요. 다시 시도해 주세요.'))
       setSubmitting(false)
     }
   }

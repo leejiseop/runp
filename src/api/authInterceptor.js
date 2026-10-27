@@ -11,7 +11,7 @@ function refreshTokens() {
     const { refreshToken } = useAuthStore.getState()
     refreshing = apiClient
       .post('/api/auth/refresh', { refreshToken })
-      .then((res) => useAuthStore.getState().setTokens(res.data.data))
+      .then((tokens) => useAuthStore.getState().setTokens(tokens)) // client 가 봉투에서 data 만 꺼내줘요
       .finally(() => {
         refreshing = null
       })
@@ -24,6 +24,8 @@ function refreshTokens() {
  * 1. 요청마다 Authorization: Bearer {accessToken} 헤더를 붙여요.
  * 2. 401(access token 만료)이 오면 refresh token 으로 새 토큰을 받아 그 요청을 한 번 다시 보내요.
  * 3. 재발급도 실패하면(refresh token 만료·로그아웃) 로그인 상태를 지워요 → 로그인 화면으로 가요.
+ *
+ * client.js 의 응답 처리가 먼저 돌아서, 여기로 오는 값은 이미 꺼낸 data / ApiError 예요.
  */
 export function setupAuthInterceptor() {
   apiClient.interceptors.request.use((config) => {
@@ -33,11 +35,11 @@ export function setupAuthInterceptor() {
   })
 
   apiClient.interceptors.response.use(
-    (response) => response,
+    (data) => data,
     async (error) => {
-      const { config, response } = error
+      const { config, status } = error // ApiError
       const canRetry =
-        response?.status === 401 &&
+        status === 401 &&
         config &&
         !config.retried &&
         !AUTH_FREE_URLS.includes(config.url) &&

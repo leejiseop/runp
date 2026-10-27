@@ -9,10 +9,8 @@ import { meetingCreatePath, PATHS } from '@/constants/navigation'
 import { getCourse } from '@/stores/useCourseStore'
 import useLikeStore from '@/stores/useLikeStore'
 import useMeetingStore from '@/stores/useMeetingStore'
-import useReviewStore from '@/stores/useReviewStore'
 import { formatDistance, formatDuration, formatNumber } from '@/utils/format'
 import { isRecruiting } from '@/utils/meeting'
-import { getAverageRating } from '@/utils/review'
 import styles from './CourseDetailPage.module.css'
 
 const shareCourse = async (title) => {
@@ -27,11 +25,8 @@ const shareCourse = async (title) => {
 
 export default function CourseDetailPage() {
   const courseId = Number(useParams().id)
-  // TODO: API 연동 시 GET /api/courses/:id, /api/courses/:id/reviews 로 교체
+  // TODO: API 연동 시 GET /api/courses/:id 로 교체 (리뷰는 ReviewModal 이 GET /api/reviews 로 불러와요)
   const course = getCourse(courseId)
-  const allReviews = useReviewStore((state) => state.reviews)
-  const reviews = allReviews.filter((review) => review.courseId === courseId)
-  const averageRating = getAverageRating(reviews)
   const meetings = useMeetingStore((state) => state.meetings)
   const openMeetings = meetings.filter((m) => m.courseId === courseId && isRecruiting(m))
 
@@ -102,7 +97,6 @@ export default function CourseDetailPage() {
           { label: '거리', value: formatDistance(course.distanceKm) },
           { label: '예상 시간', value: formatDuration(course.distanceKm, course.paceSec) },
           { label: '완주', value: `${formatNumber(course.completions)}명` },
-          { label: '별점', value: averageRating !== null ? `★ ${averageRating.toFixed(1)}` : '-', tone: 'star' },
         ]}
       />
 
@@ -129,7 +123,8 @@ export default function CourseDetailPage() {
       </section>
 
       <Button variant="outline" fullWidth leftIcon="message" onClick={() => setReviewOpen(true)} className={styles.reviewButton}>
-        리뷰 보기 ({reviews.length})
+        {/* TODO: 코스 상세 API 연동 후 리뷰 수(reviewCount) 표시 */}
+        리뷰 보기
       </Button>
 
       <BottomCTA>
@@ -138,7 +133,7 @@ export default function CourseDetailPage() {
         </Button>
       </BottomCTA>
 
-      <ReviewModal open={reviewOpen} onClose={closeReview} course={course} reviews={reviews} />
+      <ReviewModal open={reviewOpen} onClose={closeReview} courseId={course.id} />
     </>
   )
 }

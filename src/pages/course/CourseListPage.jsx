@@ -3,7 +3,6 @@ import { Button, EmptyState, Input, PageTitle, SelectSheet } from '@/components/
 import CourseCard from '@/components/course/CourseCard'
 import { ALL_REGIONS, REGION_OPTIONS } from '@/constants/regions'
 import useCourseStore from '@/stores/useCourseStore'
-import useReviewStore from '@/stores/useReviewStore'
 import styles from './CourseListPage.module.css'
 
 const SORT_OPTIONS = [
@@ -14,9 +13,10 @@ const SORT_OPTIONS = [
 ]
 
 // TODO: API 연동 시 GET /api/courses?keyword=&region=&sort= 로 교체
-const searchCourses = ({ courses, keyword, region, sort, reviews }) => {
+const searchCourses = ({ courses, keyword, region, sort }) => {
   const q = keyword.trim()
-  const reviewCountOf = (course) => reviews.filter((review) => review.courseId === course.id).length
+  // 리뷰 수는 서버 코스 데이터의 reviewCount (임시 코스 데이터에는 없어서 0)
+  const reviewCountOf = (course) => course.reviewCount ?? 0
 
   const sorters = {
     COMPLETIONS: (a, b) => b.completions - a.completions,
@@ -34,8 +34,7 @@ export default function CourseListPage() {
   const [region, setRegion] = useState(ALL_REGIONS)
   const [sort, setSort] = useState('LATEST') // 기본 최신순: 방금 만든 코스가 맨 위에 보이도록
   const allCourses = useCourseStore((state) => state.courses)
-  const reviews = useReviewStore((state) => state.reviews)
-  const courses = searchCourses({ courses: allCourses, keyword, region, sort, reviews })
+  const courses = searchCourses({ courses: allCourses, keyword, region, sort })
 
   const resetFilters = () => {
     setKeyword('')
