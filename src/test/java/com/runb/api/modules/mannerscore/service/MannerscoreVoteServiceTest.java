@@ -141,6 +141,19 @@ class MannerscoreVoteServiceTest {
     }
 
     @Test
+    void 평가는_1일에서_2일_사이_랜덤한_반영_시각으로_저장된다() {
+        evaluate(voter, target, MannerEvaluation.LIKE);
+
+        MannerscoreVote vote = mannerscoreVoteRepository
+                .findFirstByVoterIdAndTargetIdAndDeletedAtIsNullOrderByCreatedAtDesc(voter.getId(), target.getId())
+                .orElseThrow();
+        // 반영 시각은 저장 직전에 정해서 created_at 보다 아주 조금 앞설 수 있다
+        assertThat(vote.getAppliesAt().toInstant()).isBetween(
+                vote.getCreatedAt().plusDays(1).minusSeconds(5).toInstant(),
+                vote.getCreatedAt().plusDays(2).toInstant());
+    }
+
+    @Test
     void 싫어요는_false_로_저장된다() {
         evaluate(voter, target, MannerEvaluation.DISLIKE);
 
