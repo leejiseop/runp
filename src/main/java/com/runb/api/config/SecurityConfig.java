@@ -30,6 +30,13 @@ public class SecurityConfig {
                         // 인증 없이 호출할 수 있는 API 허용 목록. 나머지는 모두 인증이 필요하다.
                         .requestMatchers(HttpMethod.POST, "/api/members").permitAll()
                         .requestMatchers("/error").permitAll()
+
+                        // 코스 목록(GET /api/courses)·코스 상세(GET /api/courses/{courseId})는 로그인 없이 조회 가능
+                        // /* 는 한 단계까지만 열림 → /api/courses/12 는 열리고, /api/courses/12/likes(좋아요)는 계속 로그인 필요
+                        .requestMatchers(HttpMethod.GET, "/api/courses", "/api/courses/*").permitAll()
+                        // 자치구 목록(GET /api/locations)은 로그인 없이 조회 가능 (코스·모임 목록의 자치구 드롭다운용)
+                        .requestMatchers(HttpMethod.GET, "/api/locations").permitAll()
+
                         .anyRequest().authenticated()
                 );
         return http.build();
