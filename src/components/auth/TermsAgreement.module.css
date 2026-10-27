@@ -1,0 +1,59 @@
+.wrap {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.all {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: 700;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.view {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+  text-decoration: underline;
+}
+
+/* 약관 본문 모달 */
+.document {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-disabled);
+}
+
+.heading {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+.body {
+  font-size: var(--font-size-sm);
+  line-height: 1.7;
+  color: var(--color-text-sub);
+  white-space: pre-line;
+}

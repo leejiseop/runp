@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from '@/components/layout/AppLayout'
 import ScrollToTop from '@/components/layout/ScrollToTop'
 import { PATHS } from '@/constants/navigation'
+import AuthPage from '@/pages/auth/AuthPage'
 import CourseCreatePage from '@/pages/course/CourseCreatePage'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
@@ -36,6 +37,8 @@ export default function App() {
           <Route path={PATHS.COURSE_LIST} element={<CourseListPage />} />
           <Route path={PATHS.MEETING_LIST} element={<MeetingListPage />} />
           <Route path={PATHS.MYPAGE} element={<MyPage />} />
+          {/* 로그인 전 하단 탭의 [로그인] (마이페이지 자리) */}
+          <Route path={PATHS.LOGIN} element={<AuthPage />} />
         </Route>
 
         {/* 하위 화면: 페이지에서 <SubHeader /> 사용 */}
