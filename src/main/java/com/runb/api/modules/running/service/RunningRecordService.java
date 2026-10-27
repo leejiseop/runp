@@ -1,9 +1,190 @@
 package com.runb.api.modules.running.service;
 
+import com.runb.api.exception.BadRequestException;
+import com.runb.api.exception.ConflictException;
+import com.runb.api.exception.ForbiddenException;
+import com.runb.api.exception.NotFoundException;
+import com.runb.api.global.util.DistanceUtils;
+import com.runb.api.modules.crew.entity.Crew;
+import com.runb.api.modules.crew.repository.CrewParticipantRepository;
+import com.runb.api.modules.crew.repository.CrewRepository;
+import com.runb.api.modules.member.entity.Member;
+import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.running.dto.RunningFinishRequest;
+import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningStartRequest;
+import com.runb.api.modules.running.dto.RunningStartResponse;
+import com.runb.api.modules.running.entity.CompletionStatus;
+import com.runb.api.modules.running.entity.RunningRecord;
+import com.runb.api.modules.running.repository.CrewSchedule;
+import com.runb.api.modules.running.repository.RunningCrewScheduleRepository;
+import com.runb.api.modules.running.repository.RunningRecordRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 모임 러닝 시작·종료.
+ * 타이머·일시정지·재개는 프론트가 관리하고, 서버는 시작과 종료 시점의 시간·위치만 검증한다.
+ * 러닝 기록은 개인 기록이라 모임을 저장하지 않는다. 종료 때는 경로의 crewId 로 모임 일정을 다시 찾아 마감을 계산한다.
+ */
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class RunningRecordService {
+
+    // 출발지에서 이 거리(m) 안이어야 시작, 도착지에서 이 거리 안이어야 완주 인정
+    static final double ALLOWED_RADIUS_METERS = 50;
+    // 약속 시간 이만큼 전부터 시작 가능
+    static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
+    // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님)
+    static final Duration RUNNING_TIME_LIMIT = Duration.ofHours(4);
+    // 이보다 짧게 달리고 끝내면 기록을 저장하지 않는다
+    static final int MIN_SAVE_DISTANCE_METERS = 1000;
+    // 프론트 운동 시간이 서버가 잰 경과 시간보다 이만큼(초)까지는 길어도 허용 (네트워크 지연 등)
+    static final long ELAPSED_TOLERANCE_SECONDS = 60;
+    // 마감 후 이 시간까지는 늦게 도착한 종료 요청을 받고, 지나면 끝나지 않은 기록을 정리한다
+    static final Duration UNFINISHED_GRACE = Duration.ofMinutes(10);
+    // 시작은 약속 5분 전 ~ 마감 사이라서, 시작 시각 + 이 시간이면 항상 마감 이후다
+    static final Duration MAX_RUNNING_WINDOW = RUNNING_TIME_LIMIT.plus(START_OPEN_BEFORE);
+
+    private final RunningRecordRepository runningRecordRepository;
+    private final RunningCrewScheduleRepository runningCrewScheduleRepository;
+    private final CrewRepository crewRepository;
+    private final CrewParticipantRepository crewParticipantRepository;
+    private final MemberRepository memberRepository;
+    private final Clock clock;
+
+    @Transactional
+    public RunningStartResponse start(Long crewId, Long memberId, RunningStartRequest request) {
+        Crew crew = crewRepository.findById(crewId)
+                .orElseThrow(() -> new NotFoundException("모임을 찾을 수 없습니다."));
+        if (!crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(crewId, memberId)) {
+            throw new ForbiddenException("모임 참가자만 이용할 수 있습니다.");
+        }
+
+        // 다른 모임에서 달리는 중이어도 막는다. 1km 미만으로 끝내 soft delete 된 기록은 세지 않는다
+        // 동시에 들어온 시작 요청은 서버에서 따로 막지 않는다 (화면에서 버튼을 비활성화해 막기로 함)
+        if (runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(memberId)) {
+            throw new ConflictException("아직 끝나지 않은 러닝 기록이 있습니다.");
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime deadline = finishDeadlineAt(crew.getStartAt());
+        if (now.isBefore(crew.getStartAt().minus(START_OPEN_BEFORE))) {
+            throw new BadRequestException("약속 시간 5분 전부터 시작할 수 있습니다.");
+        }
+        if (now.isAfter(deadline)) {
+            throw new BadRequestException("모임 러닝 시간이 끝났습니다.");
+        }
+
+        // TODO: 모임 좌표 컬럼(Tarantoss) 생기면 DB에서 읽고 요청 필드 제거
+        double distanceToStart = DistanceUtils.haversineMeters(
+                request.latitude(), request.longitude(), request.startLatitude(), request.startLongitude());
+        if (distanceToStart > ALLOWED_RADIUS_METERS) {
+            throw new BadRequestException("출발지 50m 이내에서만 시작할 수 있습니다.");
+        }
+
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
+
+        RunningRecord record = runningRecordRepository.save(RunningRecord.builder()
+                .member(member)
+                .course(crew.getCourse())
+                .startedAt(now)
+                .elapsedSeconds(0)
+                .build());
+
+        return RunningStartResponse.of(record, crewId, deadline, distanceToStart);
+    }
+
+    @Transactional
+    public RunningFinishResponse finish(Long crewId, Long recordId, Long memberId, RunningFinishRequest request) {
+        RunningRecord record = runningRecordRepository.findByIdAndDeletedAtIsNull(recordId)
+                .orElseThrow(() -> new NotFoundException("러닝 기록을 찾을 수 없습니다."));
+        if (!record.getMember().getId().equals(memberId)) {
+            throw new ForbiddenException("본인 러닝 기록만 종료할 수 있습니다.");
+        }
+        if (record.isFinished()) {
+            throw new ConflictException("이미 종료한 러닝 기록입니다.");
+        }
+
+        // 모임은 마감 후 soft delete 되므로 삭제된 모임도 조회한다
+        CrewSchedule crew = runningCrewScheduleRepository.findSchedule(crewId)
+                .orElseThrow(() -> new NotFoundException("모임을 찾을 수 없습니다."));
+        OffsetDateTime crewStartAt = crew.getStartAt() == null
+                ? null
+                : OffsetDateTime.ofInstant(crew.getStartAt(), clock.getZone());
+        validateRecordBelongsTo(record, crew.getCourseId(), crewStartAt);
+
+        // 마감 이후에 도착한 종료 요청(네트워크 지연 등)은 거절하지 않고 마감 시각에 끝난 것으로 저장한다
+        OffsetDateTime deadline = finishDeadlineAt(crewStartAt);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime endedAt = now.isAfter(deadline) ? deadline : now;
+
+        long wallClockSeconds = Duration.between(record.getStartedAt(), endedAt).toSeconds();
+        if (request.elapsedSeconds() > wallClockSeconds + ELAPSED_TOLERANCE_SECONDS) {
+            throw new BadRequestException("운동 시간이 시작 후 지난 시간보다 깁니다.");
+        }
+
+        // TODO: 모임 좌표 컬럼(Tarantoss) 생기면 DB에서 읽고 요청 필드 제거
+        double distanceToEnd = DistanceUtils.haversineMeters(
+                request.latitude(), request.longitude(), request.endLatitude(), request.endLongitude());
+
+        if (request.distanceMeters() < MIN_SAVE_DISTANCE_METERS) {
+            record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), null, null);
+            record.delete();
+            return RunningFinishResponse.notSaved(record, crewId, distanceToEnd);
+        }
+
+        // 도착지 밖에서 종료해도 거절하지 않고 완주 불인정으로 저장한다
+        // TODO: 경로 기반 완주 판정(CourseMatchService.isCompleted)은 GPS 업로드 담당과 합의 후 추가
+        CompletionStatus completionStatus = distanceToEnd <= ALLOWED_RADIUS_METERS
+                ? CompletionStatus.COMPLETED
+                : CompletionStatus.INCOMPLETE;
+
+        int averagePaceSeconds = (int) Math.round(request.elapsedSeconds() * 1000.0 / request.distanceMeters());
+
+        record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), averagePaceSeconds, completionStatus);
+
+        return RunningFinishResponse.saved(record, crewId, distanceToEnd);
+    }
+
+    /**
+     * 브라우저 종료 등으로 종료 요청이 오지 않은 채 마감(+ 유예)이 지난 기록을 저장하지 않은 것으로 정리한다.
+     * 기록에 모임이 없으므로 시작 시각 기준으로 본다 (시작 + 4시간 5분 이후는 항상 마감 이후).
+     * 거리 정보가 없어 완주를 판정할 수 없으므로 soft delete 한다.
+     *
+     * @return 정리한 기록 수
+     */
+    @Transactional
+    public int discardUnfinishedAfterDeadline() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime startedBefore = now.minus(MAX_RUNNING_WINDOW).minus(UNFINISHED_GRACE);
+        return runningRecordRepository.softDeleteUnfinishedStartedBefore(startedBefore, now);
+    }
+
+    /**
+     * 기록에 모임이 없어서 경로의 crewId 가 다른 모임이면 마감이 달라질 수 있다.
+     * 같은 코스이고, 시작 시각이 그 모임의 시작 가능 시간(약속 5분 전 ~ 마감) 안이어야 그 모임의 기록으로 본다.
+     */
+    private void validateRecordBelongsTo(RunningRecord record, Long crewCourseId, OffsetDateTime startAt) {
+        boolean sameCourse = record.getCourse().getId().equals(crewCourseId);
+        boolean startedInWindow = startAt != null
+                && !record.getStartedAt().isBefore(startAt.minus(START_OPEN_BEFORE))
+                && !record.getStartedAt().isAfter(startAt.plus(RUNNING_TIME_LIMIT));
+        if (!sameCourse || !startedInWindow) {
+            throw new BadRequestException("이 모임에서 시작한 러닝 기록이 아닙니다.");
+        }
+    }
+
+    private OffsetDateTime finishDeadlineAt(OffsetDateTime crewStartAt) {
+        if (crewStartAt == null) {
+            throw new BadRequestException("약속 시간이 정해지지 않은 모임입니다.");
+        }
+        return crewStartAt.plus(RUNNING_TIME_LIMIT);
+    }
 }

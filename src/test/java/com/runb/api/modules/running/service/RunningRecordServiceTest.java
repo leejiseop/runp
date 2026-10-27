@@ -1,0 +1,535 @@
+package com.runb.api.modules.running.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.runb.api.exception.BadRequestException;
+import com.runb.api.exception.ConflictException;
+import com.runb.api.exception.ForbiddenException;
+import com.runb.api.exception.NotFoundException;
+import com.runb.api.modules.course.entity.Course;
+import com.runb.api.modules.crew.entity.Crew;
+import com.runb.api.modules.crew.repository.CrewParticipantRepository;
+import com.runb.api.modules.crew.repository.CrewRepository;
+import com.runb.api.modules.member.entity.Member;
+import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.running.dto.RunningFinishRequest;
+import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningStartRequest;
+import com.runb.api.modules.running.dto.RunningStartResponse;
+import com.runb.api.modules.running.entity.CompletionStatus;
+import com.runb.api.modules.running.entity.RunningRecord;
+import com.runb.api.modules.running.repository.CrewSchedule;
+import com.runb.api.modules.running.repository.RunningCrewScheduleRepository;
+import com.runb.api.modules.running.repository.RunningRecordRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class RunningRecordServiceTest {
+
+    private static final Long CREW_ID = 1L;
+    private static final Long COURSE_ID = 1L;
+    private static final Long MEMBER_ID = 1L;
+    private static final Long OTHER_MEMBER_ID = 2L;
+    private static final Long RECORD_ID = 10L;
+    private static final double EARTH_RADIUS_METERS = 6_371_008.8;
+
+    // 모임 출발지·도착지 (프론트가 요청에 담아 보내는 좌표)
+    private static final double START_LAT = 37.510;
+    private static final double START_LNG = 127.100;
+    private static final double END_LAT = 37.520;
+    private static final double END_LNG = 127.110;
+
+    private static final OffsetDateTime CREW_START_AT = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
+    private static final OffsetDateTime DEADLINE = CREW_START_AT.plusHours(4);
+    private static final OffsetDateTime STARTED_AT = OffsetDateTime.parse("2026-11-01T07:02:00+09:00");
+
+    @Mock
+    private RunningRecordRepository runningRecordRepository;
+    @Mock
+    private RunningCrewScheduleRepository runningCrewScheduleRepository;
+    @Mock
+    private CrewRepository crewRepository;
+    @Mock
+    private CrewParticipantRepository crewParticipantRepository;
+    @Mock
+    private MemberRepository memberRepository;
+
+    private Course course;
+    private Crew crew;
+    private Member member;
+
+    @BeforeEach
+    void setUp() {
+        course = Course.builder().id(COURSE_ID).build();
+        crew = Crew.builder().id(CREW_ID).course(course).startAt(CREW_START_AT).build();
+        member = Member.builder().id(MEMBER_ID).build();
+    }
+
+    private RunningRecordService serviceAt(OffsetDateTime now) {
+        Clock clock = Clock.fixed(now.toInstant(), now.getOffset());
+        return new RunningRecordService(runningRecordRepository, runningCrewScheduleRepository,
+                crewRepository, crewParticipantRepository, memberRepository, clock);
+    }
+
+    // 같은 경도에서 위도만 올리면 하버사인 거리 = 반지름 × 위도 차(라디안)
+    private static double latNorthOf(double lat, double meters) {
+        return lat + Math.toDegrees(meters / EARTH_RADIUS_METERS);
+    }
+
+    private static CrewSchedule schedule(Long courseId, OffsetDateTime startAt) {
+        return new CrewSchedule() {
+            @Override
+            public Long getCourseId() {
+                return courseId;
+            }
+
+            @Override
+            public Instant getStartAt() {
+                return startAt.toInstant();
+            }
+        };
+    }
+
+    @Nested
+    @DisplayName("러닝 시작")
+    class Start {
+
+        private final RunningStartRequest atStart = startRequest(START_LAT, START_LNG);
+
+        private RunningStartRequest startRequest(double latitude, double longitude) {
+            return new RunningStartRequest(latitude, longitude, START_LAT, START_LNG);
+        }
+
+        private void givenParticipant() {
+            given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
+            given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_ID))
+                    .willReturn(true);
+        }
+
+        private void givenStartable() {
+            givenParticipant();
+            given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.of(member));
+            given(runningRecordRepository.save(any(RunningRecord.class))).willAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        @Test
+        @DisplayName("약속 시간 정확히 5분 전에는 시작할 수 있고, 마감 시각은 약속 시간 + 4시간이다")
+        void exactlyFiveMinutesBefore_success() {
+            givenStartable();
+            OffsetDateTime now = CREW_START_AT.minusMinutes(5);
+
+            RunningStartResponse response = serviceAt(now).start(CREW_ID, MEMBER_ID, atStart);
+
+            assertThat(response.startedAt()).isEqualTo(now);
+            assertThat(response.crewId()).isEqualTo(CREW_ID);
+            assertThat(response.finishDeadlineAt()).isEqualTo(DEADLINE);
+            assertThat(response.distanceToStartMeters()).isZero();
+        }
+
+        @Test
+        @DisplayName("기록은 모임의 코스로 저장한다")
+        void savesCrewCourse() {
+            givenStartable();
+
+            serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart);
+
+            verify(runningRecordRepository).save(org.mockito.ArgumentMatchers.argThat(record ->
+                    record.getCourse() == course && record.getMember() == member && record.getElapsedSeconds() == 0));
+        }
+
+        @Test
+        @DisplayName("늦게 시작해도 마감 시각은 개인 시작 시각이 아니라 약속 시간 기준이다")
+        void lateStart_deadlineFromCrewStartAt() {
+            givenStartable();
+
+            RunningStartResponse response = serviceAt(CREW_START_AT.plusHours(3)).start(CREW_ID, MEMBER_ID, atStart);
+
+            assertThat(response.finishDeadlineAt()).isEqualTo(DEADLINE);
+        }
+
+        @Test
+        @DisplayName("약속 시간 5분 1초 전에는 시작할 수 없다")
+        void beforeFiveMinutes_badRequest() {
+            givenParticipant();
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT.minusMinutes(5).minusSeconds(1))
+                    .start(CREW_ID, MEMBER_ID, atStart))
+                    .isInstanceOf(BadRequestException.class);
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("마감 시각 정각에는 시작할 수 있다")
+        void exactlyDeadline_success() {
+            givenStartable();
+
+            RunningStartResponse response = serviceAt(DEADLINE).start(CREW_ID, MEMBER_ID, atStart);
+
+            assertThat(response.startedAt()).isEqualTo(DEADLINE);
+        }
+
+        @Test
+        @DisplayName("마감 시각이 1초라도 지나면 400")
+        void afterDeadline_badRequest() {
+            givenParticipant();
+
+            assertThatThrownBy(() -> serviceAt(DEADLINE.plusSeconds(1)).start(CREW_ID, MEMBER_ID, atStart))
+                    .isInstanceOf(BadRequestException.class);
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("약속 시간이 없는 모임은 시작할 수 없다")
+        void noStartAt_badRequest() {
+            crew = Crew.builder().id(CREW_ID).course(course).build();
+            givenParticipant();
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart))
+                    .isInstanceOf(BadRequestException.class);
+        }
+
+        @Test
+        @DisplayName("출발지 50m 경계 안(49.999m)이면 시작할 수 있다")
+        void justInsideRadius_success() {
+            givenStartable();
+
+            RunningStartResponse response = serviceAt(CREW_START_AT)
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 49.999), START_LNG));
+
+            assertThat(response.distanceToStartMeters()).isEqualTo(50);
+        }
+
+        @Test
+        @DisplayName("출발지 50m 경계 밖(50.001m)이면 시작할 수 없다")
+        void justOutsideRadius_badRequest() {
+            givenParticipant();
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT)
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 50.001), START_LNG)))
+                    .isInstanceOf(BadRequestException.class);
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("다른 모임을 포함해 안 끝난 기록이 있으면 409")
+        void unfinishedRecordExists_conflict() {
+            givenParticipant();
+            given(runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(MEMBER_ID))
+                    .willReturn(true);
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart))
+                    .isInstanceOf(ConflictException.class);
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("1km 미만으로 끝내 삭제된 기록만 있으면 마감 전에 다시 시작할 수 있다")
+        void restartAfterDiscarded_success() {
+            // 삭제된 기록은 existsBy...DeletedAtIsNull 에 잡히지 않는다 (DB 동작은 RunningRecordRepositoryTest 에서 확인)
+            givenStartable();
+            given(runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(MEMBER_ID))
+                    .willReturn(false);
+
+            RunningStartResponse response = serviceAt(CREW_START_AT.plusMinutes(20)).start(CREW_ID, MEMBER_ID, atStart);
+
+            assertThat(response.startedAt()).isEqualTo(CREW_START_AT.plusMinutes(20));
+        }
+
+        @Test
+        @DisplayName("모임 참가자가 아니면 403")
+        void notParticipant_forbidden() {
+            given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart))
+                    .isInstanceOf(ForbiddenException.class);
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("모임이 없으면 404")
+        void crewNotFound() {
+            given(crewRepository.findById(CREW_ID)).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart))
+                    .isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("러닝 종료")
+    class Finish {
+
+        private RunningRecord record;
+
+        @BeforeEach
+        void setUpRecord() {
+            record = RunningRecord.builder()
+                    .id(RECORD_ID)
+                    .member(member)
+                    .course(course)
+                    .startedAt(STARTED_AT)
+                    .elapsedSeconds(0)
+                    .build();
+        }
+
+        private void givenRecord() {
+            given(runningRecordRepository.findByIdAndDeletedAtIsNull(RECORD_ID)).willReturn(Optional.of(record));
+        }
+
+        private void givenStartedRecord() {
+            givenRecord();
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT)));
+        }
+
+        private RunningFinishResponse finishAt(OffsetDateTime now, RunningFinishRequest request) {
+            return serviceAt(now).finish(CREW_ID, RECORD_ID, MEMBER_ID, request);
+        }
+
+        private RunningFinishRequest finishRequest(double latitude, double longitude, int elapsedSeconds, int distanceMeters) {
+            return new RunningFinishRequest(latitude, longitude, END_LAT, END_LNG, elapsedSeconds, distanceMeters);
+        }
+
+        private RunningFinishRequest atEnd(int elapsedSeconds, int distanceMeters) {
+            return finishRequest(END_LAT, END_LNG, elapsedSeconds, distanceMeters);
+        }
+
+        @Test
+        @DisplayName("도착지에서 종료하면 완주로 저장하고 평균 페이스(초/km)를 계산한다")
+        void atEndPoint_completed() {
+            givenStartedRecord();
+            OffsetDateTime now = STARTED_AT.plusMinutes(31);
+
+            RunningFinishResponse response = finishAt(now, atEnd(1800, 5000));
+
+            assertThat(response.saved()).isTrue();
+            assertThat(response.runningRecordId()).isEqualTo(RECORD_ID);
+            assertThat(response.crewId()).isEqualTo(CREW_ID);
+            assertThat(response.completionStatus()).isEqualTo(CompletionStatus.COMPLETED);
+            assertThat(response.averagePaceSeconds()).isEqualTo(360);
+            assertThat(response.endedAt()).isEqualTo(now);
+            assertThat(record.getElapsedSeconds()).isEqualTo(1800);
+            assertThat(record.getDistanceMeters()).isEqualTo(5000);
+            assertThat(record.isFinished()).isTrue();
+            assertThat(record.getDeletedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("마감 시각 정각에 종료하면 그 시각으로 저장한다")
+        void exactlyDeadline_endedAtNow() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(DEADLINE, atEnd(3600, 5000));
+
+            assertThat(response.saved()).isTrue();
+            assertThat(response.endedAt()).isEqualTo(DEADLINE);
+        }
+
+        @Test
+        @DisplayName("마감 이후에 도착한 종료 요청은 거절하지 않고 종료 시각을 마감 시각으로 맞춰 저장한다")
+        void afterDeadline_savedWithDeadline() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(DEADLINE.plusMinutes(5), atEnd(3600, 5000));
+
+            assertThat(response.saved()).isTrue();
+            assertThat(response.endedAt()).isEqualTo(DEADLINE);
+            assertThat(record.getEndedAt()).isEqualTo(DEADLINE);
+        }
+
+        @Test
+        @DisplayName("모임이 soft delete 된 뒤에도 종료할 수 있다 (삭제 여부를 보지 않는 일정 조회 사용)")
+        void deletedCrew_stillFinishes() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(DEADLINE.plusMinutes(5), atEnd(3600, 5000));
+
+            assertThat(response.saved()).isTrue();
+            verify(runningCrewScheduleRepository).findSchedule(CREW_ID);
+            verify(crewRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("마감 이후 요청의 운동 시간 검증은 마감 시각까지의 경과 시간 기준이다")
+        void afterDeadline_elapsedCheckedAgainstDeadline() {
+            givenStartedRecord();
+            int untilDeadline = (int) Duration.between(STARTED_AT, DEADLINE).toSeconds();
+
+            assertThatThrownBy(() -> finishAt(DEADLINE.plusMinutes(5), atEnd(untilDeadline + 61, 5000)))
+                    .isInstanceOf(BadRequestException.class);
+            assertThat(record.isFinished()).isFalse();
+        }
+
+        @Test
+        @DisplayName("정확히 1km면 저장한다")
+        void exactlyOneKilometer_saved() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(10), atEnd(500, 1000));
+
+            assertThat(response.saved()).isTrue();
+            assertThat(response.distanceMeters()).isEqualTo(1000);
+            assertThat(response.averagePaceSeconds()).isEqualTo(500);
+        }
+
+        @Test
+        @DisplayName("1km 미만(999m)이면 기록을 soft delete 하고 saved=false 로 응답한다")
+        void underOneKilometer_discarded() {
+            givenStartedRecord();
+            OffsetDateTime now = STARTED_AT.plusMinutes(10);
+
+            RunningFinishResponse response = finishAt(now, atEnd(500, 999));
+
+            assertThat(response.saved()).isFalse();
+            assertThat(response.runningRecordId()).isNull();
+            assertThat(response.completionStatus()).isNull();
+            assertThat(response.averagePaceSeconds()).isNull();
+            assertThat(response.distanceMeters()).isEqualTo(999);
+            assertThat(response.endedAt()).isEqualTo(now);
+            assertThat(record.getDeletedAt()).isNotNull();
+            assertThat(record.getCompletionStatus()).isNull();
+        }
+
+        @Test
+        @DisplayName("0m로 끝내도 페이스 계산 오류 없이 저장하지 않는다")
+        void zeroDistance_discarded() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(1), atEnd(30, 0));
+
+            assertThat(response.saved()).isFalse();
+            assertThat(record.getDeletedAt()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("도착지 50m 경계 안(49.999m)이면 완주")
+        void justInsideRadius_completed() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
+                    finishRequest(latNorthOf(END_LAT, 49.999), END_LNG, 1800, 5000));
+
+            assertThat(response.completionStatus()).isEqualTo(CompletionStatus.COMPLETED);
+        }
+
+        @Test
+        @DisplayName("도착지 50m 경계 밖(50.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
+        void justOutsideRadius_incomplete() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
+                    finishRequest(latNorthOf(END_LAT, 50.001), END_LNG, 1800, 5000));
+
+            assertThat(response.saved()).isTrue();
+            assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
+            assertThat(record.getAveragePaceSeconds()).isEqualTo(360);
+        }
+
+        @Test
+        @DisplayName("운동 시간이 경과 시간 + 60초까지는 허용한다")
+        void elapsedWithinTolerance_success() {
+            givenStartedRecord();
+
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(30), atEnd(1800 + 60, 5000));
+
+            assertThat(response.elapsedSeconds()).isEqualTo(1860);
+        }
+
+        @Test
+        @DisplayName("운동 시간이 경과 시간 + 60초보다 길면 400")
+        void elapsedOverTolerance_badRequest() {
+            givenStartedRecord();
+
+            assertThatThrownBy(() -> finishAt(STARTED_AT.plusMinutes(30), atEnd(1800 + 61, 5000)))
+                    .isInstanceOf(BadRequestException.class);
+        }
+
+        @Test
+        @DisplayName("모임의 코스와 기록의 코스가 다르면 400")
+        void differentCourse_badRequest() {
+            givenRecord();
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(99L, CREW_START_AT)));
+
+            assertThatThrownBy(() -> finishAt(STARTED_AT.plusMinutes(31), atEnd(1800, 5000)))
+                    .isInstanceOf(BadRequestException.class);
+            assertThat(record.isFinished()).isFalse();
+        }
+
+        @Test
+        @DisplayName("기록 시작 시각이 그 모임의 시작 가능 시간 밖이면 400 (다른 모임 crewId 로 마감을 늘리는 경우)")
+        void startedOutsideCrewWindow_badRequest() {
+            givenRecord();
+            // 같은 코스지만 약속 시간이 1시간 늦은 모임 → 07:02 시작은 그 모임의 시작 가능 시간(07:55~) 밖
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT.plusHours(1))));
+
+            assertThatThrownBy(() -> finishAt(STARTED_AT.plusMinutes(31), atEnd(1800, 5000)))
+                    .isInstanceOf(BadRequestException.class);
+        }
+
+        @Test
+        @DisplayName("모임이 아예 없으면 404")
+        void crewNotFound() {
+            givenRecord();
+
+            assertThatThrownBy(() -> finishAt(STARTED_AT.plusMinutes(31), atEnd(1800, 5000)))
+                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("이미 종료한 기록이면 409")
+        void alreadyFinished_conflict() {
+            givenRecord();
+            record.finish(STARTED_AT.plusMinutes(30), 1800, 5000, 360, CompletionStatus.COMPLETED);
+
+            assertThatThrownBy(() -> finishAt(STARTED_AT.plusMinutes(40), atEnd(2400, 6000)))
+                    .isInstanceOf(ConflictException.class);
+            assertThat(record.getDistanceMeters()).isEqualTo(5000);
+        }
+
+        @Test
+        @DisplayName("기록이 없거나 정리(soft delete)된 기록이면 404")
+        void recordNotFound() {
+            assertThatThrownBy(() -> finishAt(STARTED_AT.plusMinutes(31), atEnd(1800, 5000)))
+                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("다른 회원의 기록이면 403")
+        void otherMembersRecord_forbidden() {
+            givenRecord();
+
+            assertThatThrownBy(() -> serviceAt(STARTED_AT.plusMinutes(31))
+                    .finish(CREW_ID, RECORD_ID, OTHER_MEMBER_ID, atEnd(1800, 5000)))
+                    .isInstanceOf(ForbiddenException.class);
+            assertThat(record.isFinished()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("미종료 기록 정리는 시작 + 4시간 5분 + 유예 10분이 지난 기록을 대상으로 한다")
+    void discardUnfinished_cutoff() {
+        OffsetDateTime now = OffsetDateTime.parse("2026-11-01T12:00:00+09:00");
+        given(runningRecordRepository.softDeleteUnfinishedStartedBefore(
+                OffsetDateTime.parse("2026-11-01T07:45:00+09:00"), now)).willReturn(2);
+
+        assertThat(serviceAt(now).discardUnfinishedAfterDeadline()).isEqualTo(2);
+    }
+}
