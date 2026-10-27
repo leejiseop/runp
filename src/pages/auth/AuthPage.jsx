@@ -5,6 +5,7 @@ import { Button, Input, PageTitle, Tabs } from '@/components/common'
 import TermsAgreement from '@/components/auth/TermsAgreement'
 import { PATHS } from '@/constants/navigation'
 import { REQUIRED_TERMS_KEYS, TERMS } from '@/constants/terms'
+import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, PASSWORD_RULE, PASSWORD_RULE_ERROR } from '@/constants/user'
 import useAuthStore from '@/stores/useAuthStore'
 import { formatPhone } from '@/utils/format'
 import styles from './AuthPage.module.css'
@@ -15,10 +16,8 @@ const AUTH_TABS = [
 ]
 
 // 회원가입 입력 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 바꿀 때는 양쪽을 같이 바꿔요.
+// 비밀번호 규칙은 비밀번호 변경 화면과 같이 쓰려고 constants/user.js 에 있어요.
 const LOGIN_ID_RULE = /^[a-z0-9]{4,20}$/ // 영문 소문자·숫자 4~20자
-// 영문·숫자·특수문자를 각각 1자 이상 포함한 8~64자 (공백·한글 불가)
-const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z\d])[\x21-\x7E]{8,64}$/
-const PASSWORD_MAX_LENGTH = 64
 const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RULE = /^01[016789]-\d{3,4}-\d{4}$/ // 010-1234-5678
 
@@ -117,7 +116,7 @@ function SignupForm() {
 
   const errors = {
     loginId: errorOf(loginId, LOGIN_ID_RULE, '영문 소문자와 숫자로 4~20자 입력해 주세요'),
-    password: errorOf(password, PASSWORD_RULE, '영문, 숫자, 특수문자를 모두 포함해 8~64자 입력해 주세요'),
+    password: errorOf(password, PASSWORD_RULE, PASSWORD_RULE_ERROR),
     passwordConfirm: passwordConfirm && passwordConfirm !== password ? '비밀번호가 일치하지 않아요' : '',
     email: errorOf(email, EMAIL_RULE, '이메일 형식이 올바르지 않아요'),
     phone: errorOf(phone, PHONE_RULE, '휴대폰 번호를 끝까지 입력해 주세요'),
@@ -185,7 +184,7 @@ function SignupForm() {
         autoComplete="new-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        hint="영문·숫자·특수문자 포함 8~64자"
+        hint={PASSWORD_HINT}
         error={errors.password}
       />
       <Input

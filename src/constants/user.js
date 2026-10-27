@@ -9,3 +9,10 @@ export const CURRENT_USER = {
   region: '서울 · 마포구',
   mannerScore: 61, // 매너점수 (0~100, 처음엔 INITIAL_MANNER_SCORE)
 }
+
+// 비밀번호 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 회원가입·비밀번호 변경에서 같이 써요.
+// 영문·숫자·특수문자를 각각 1자 이상 포함한 8~64자 (공백·한글 불가)
+export const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z\d])[\x21-\x7E]{8,64}$/
+export const PASSWORD_MAX_LENGTH = 64
+export const PASSWORD_HINT = '영문·숫자·특수문자 포함 8~64자'
+export const PASSWORD_RULE_ERROR = '영문, 숫자, 특수문자를 모두 포함해 8~64자 입력해 주세요'
