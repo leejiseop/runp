@@ -26,7 +26,7 @@ public class MannerscoreVoteController {
     private final MannerscoreVoteService mannerscoreVoteService;
 
     /**
-     * 함께 뛴 참가자 평가 (점수 반영은 1~3일 뒤)
+     * 함께 뛴 참가자 평가 (점수 반영은 1~3일 뒤 랜덤)
      * 요청: POST /api/crews/{crewId}/manner-evaluations (본문: MannerEvaluationRequest 모양의 JSON)
      * 응답: HTTP 201 + { "code": 201, "message": "Created", "data": MannerEvaluationResponse }
      * 2주 안에 이미 평가한 상대면 HTTP 409 + data.nextEvaluableAt 로 다시 평가할 수 있는 시각을 알려준다

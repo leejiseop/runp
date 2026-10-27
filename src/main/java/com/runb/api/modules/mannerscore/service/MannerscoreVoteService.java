@@ -21,13 +21,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 매너 점수 평가 (함께 뛴 러너에게 좋아요/싫어요)
- * 여기서는 평가만 저장하고, 점수 반영은 MannerscoreScheduler 가 하루 한 번 몰아서 한다 (명세: 1~3일 뒤 반영)
+ * 여기서는 평가와 랜덤 반영 시각(1~2일 뒤)만 저장하고, 점수 반영은 MannerscoreScheduler 가 한다
  */
 @Service
 @RequiredArgsConstructor
@@ -36,6 +37,9 @@ public class MannerscoreVoteService {
 
     // 같은 상대를 다시 평가할 수 있을 때까지의 기간 (명세: 2주)
     private static final Duration REEVALUATION_COOLDOWN = Duration.ofDays(14);
+    // 반영 시각(applies_at)을 정하는 랜덤 범위
+    private static final Duration MIN_APPLY_DELAY = Duration.ofDays(1);
+    private static final Duration MAX_APPLY_DELAY = Duration.ofDays(2);
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final MannerscoreVoteRepository mannerscoreVoteRepository;
@@ -97,6 +101,7 @@ public class MannerscoreVoteService {
                 .voter(voter)
                 .target(memberRepository.getReferenceById(targetId))
                 .isLike(request.evaluation().isLike())
+                .appliesAt(randomAppliesAt())
                 .build());
 
         return new MannerEvaluationResponse(crewId, targetId,
@@ -125,6 +130,16 @@ public class MannerscoreVoteService {
         }
         return runningRecordRepository.existsByMemberIdAndCourseIdAndEndedAtGreaterThanEqualAndDeletedAtIsNull(
                 memberId, crew.getCourse().getId(), crew.getStartAt());
+    }
+
+    /**
+     * 점수에 반영되는 시각: 지금 + 1~2일 사이 랜덤 (초 단위)
+     * 평가마다 반영 시각이 흩어져서, 점수가 바뀐 시점으로 누가 평가했는지 추측하기 어렵게 한다
+     */
+    private OffsetDateTime randomAppliesAt() {
+        long delaySeconds = ThreadLocalRandom.current()
+                .nextLong(MIN_APPLY_DELAY.toSeconds(), MAX_APPLY_DELAY.toSeconds() + 1);
+        return OffsetDateTime.now().plusSeconds(delaySeconds);
     }
 
     // 응답에는 +09:00 없이 한국 시간 그대로 내려준다 (예: 2026-11-04T18:30:00)
