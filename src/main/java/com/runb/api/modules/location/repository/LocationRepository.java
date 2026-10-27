@@ -1,5 +1,6 @@
 package com.runb.api.modules.location.repository;
 
+import com.runb.api.modules.location.dto.LocationResponse;
 import com.runb.api.modules.location.entity.Location;
 
 import java.util.List;
@@ -41,8 +42,15 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     /**
      * 자치구 목록 조회 (GET /api/locations)
      * - 삭제되지 않은 구(deleted_at IS NULL)만
-     * - 이름 가나다순 정렬(ORDER BY name ASC)
-     * SQL을 직접 안 써도 메서드 이름 규칙(findAllBy + 조건 + OrderBy + 필드 + Asc)만으로 스프링이 쿼리를 만들어 줌
+     * - 이름 가나다순 정렬(ORDER BY name)
+     * - SELECT new ...LocationResponse(code, name): 응답에 필요한 코드와 이름만 고름
+     *   Location 엔티티를 통째로 가져오면 자치구 경계(25개 구 합쳐 좌표 약 5만 개)까지 읽기 때문
      */
-    List<Location> findAllByDeletedAtIsNullOrderByNameAsc();
+    @Query("""
+            SELECT new com.runb.api.modules.location.dto.LocationResponse(l.code, l.name)
+            FROM Location l
+            WHERE l.deletedAt IS NULL
+            ORDER BY l.name
+            """)
+    List<LocationResponse> findAllLocationResponses();
 }
