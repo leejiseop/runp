@@ -18,11 +18,11 @@ public record RunningFinishResponse(
         CompletionStatus completionStatus,
         long distanceToEndMeters
 ) {
-    public static RunningFinishResponse saved(RunningRecord record, double distanceToEndMeters) {
+    public static RunningFinishResponse saved(RunningRecord record, Long crewId, double distanceToEndMeters) {
         return new RunningFinishResponse(
                 true,
                 record.getId(),
-                record.getCrew().getId(),
+                crewId,
                 record.getStartedAt(),
                 record.getEndedAt(),
                 record.getElapsedSeconds(),
@@ -33,11 +33,11 @@ public record RunningFinishResponse(
         );
     }
 
-    public static RunningFinishResponse notSaved(RunningRecord record, double distanceToEndMeters) {
+    public static RunningFinishResponse notSaved(RunningRecord record, Long crewId, double distanceToEndMeters) {
         return new RunningFinishResponse(
                 false,
                 null,
-                record.getCrew().getId(),
+                crewId,
                 record.getStartedAt(),
                 record.getEndedAt(),
                 record.getElapsedSeconds(),

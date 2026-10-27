@@ -1,7 +1,6 @@
 package com.runb.api.modules.running.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.util.GeometryUtils;
@@ -17,6 +16,7 @@ import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
+import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,12 +27,11 @@ import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * V4 의 부분 unique 인덱스(uk_running_record_crew_member)와 미종료 기록 정리 쿼리가 실제 DB에서 맞게 동작하는지 확인
+ * 러닝 기록 조회·정리 쿼리와 모임 일정 native 쿼리가 실제 DB에서 맞게 동작하는지 확인
  */
 @SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
 @ActiveProfiles("test") // 일회용 PostGIS 컨테이너 사용 (src/test/resources/application-test.yml)
@@ -46,6 +45,8 @@ class RunningRecordRepositoryTest {
     @Autowired
     private RunningRecordRepository runningRecordRepository;
     @Autowired
+    private RunningCrewScheduleRepository runningCrewScheduleRepository;
+    @Autowired
     private CrewRepository crewRepository;
     @Autowired
     private CourseRepository courseRepository;
@@ -53,16 +54,15 @@ class RunningRecordRepositoryTest {
     private LocationRepository locationRepository;
     @Autowired
     private MemberRepository memberRepository;
+    @Autowired
+    private EntityManager entityManager;
 
     private Member member;
     private Course course;
-    private Crew crew;
 
     @BeforeEach
     void setUp() throws ParseException {
-        member = memberRepository.save(Member.builder()
-                .loginId("running-test").password("test").email("running-test@test.com").phone("01000000000")
-                .build());
+        member = saveMember("running-test");
 
         Location location = locationRepository.save(Location.builder()
                 .name("테스트구").code("99005")
@@ -84,73 +84,89 @@ class RunningRecordRepositoryTest {
                 .endPoint(GeometryUtils.toPoint(path.getLast()))
                 .thumbnailUrl("https://cdn.test/course/thumb/test.png")
                 .build());
-
-        crew = saveCrew(NOW.minusHours(1));
     }
 
     @Test
-    @DisplayName("1km 미만으로 끝내 soft delete 된 뒤에는 같은 모임에서 다시 기록을 만들 수 있다")
-    void restartAfterSoftDelete() {
-        RunningRecord first = runningRecordRepository.saveAndFlush(newRecord(crew));
-        first.finish(NOW, 300, 800, null, null);
-        first.delete();
-        runningRecordRepository.flush();
+    @DisplayName("안 끝난 기록만 진행 중으로 본다 (GPS 기록처럼 ended_at 이 있으면 제외)")
+    void unfinishedExists_onlyWithoutEndedAt() {
+        runningRecordRepository.save(finishedRecord(member, NOW.minusHours(2)));
 
-        assertThat(runningRecordRepository.existsByCrew_IdAndMember_IdAndDeletedAtIsNull(crew.getId(), member.getId()))
+        assertThat(runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(member.getId()))
                 .isFalse();
 
-        runningRecordRepository.saveAndFlush(newRecord(crew));
+        runningRecordRepository.save(unfinishedRecord(member, NOW.minusMinutes(10)));
 
-        assertThat(runningRecordRepository.findByCrew_IdAndMember_IdAndDeletedAtIsNull(crew.getId(), member.getId()))
-                .isPresent();
+        assertThat(runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(member.getId()))
+                .isTrue();
     }
 
     @Test
-    @DisplayName("삭제되지 않은 기록이 있으면 같은 모임·회원으로 두 번 저장할 수 없다")
-    void duplicateWithoutDelete_violatesUniqueIndex() {
-        runningRecordRepository.saveAndFlush(newRecord(crew));
+    @DisplayName("1km 미만으로 끝내 soft delete 된 기록은 진행 중으로 보지 않아 다시 시작할 수 있다")
+    void softDeleted_notCountedAsUnfinished() {
+        RunningRecord discarded = runningRecordRepository.save(unfinishedRecord(member, NOW.minusMinutes(30)));
+        discarded.finish(NOW.minusMinutes(20), 600, 800, null, null);
+        discarded.delete();
+        runningRecordRepository.flush();
 
-        assertThatThrownBy(() -> runningRecordRepository.saveAndFlush(newRecord(crew)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(member.getId()))
+                .isFalse();
+        assertThat(runningRecordRepository.findByIdAndDeletedAtIsNull(discarded.getId())).isEmpty();
     }
 
     @Test
-    @DisplayName("정리 쿼리는 기준보다 이른 모임의 미종료 기록만 soft delete 한다")
+    @DisplayName("정리 쿼리는 기준보다 먼저 시작한 미종료 기록만 soft delete 한다 (GPS 기록은 건드리지 않음)")
     void softDeleteUnfinished_onlyTargets() {
-        Crew oldCrew = saveCrew(NOW.minusHours(5));
-        RunningRecord unfinishedOld = runningRecordRepository.save(newRecord(oldCrew));
+        RunningRecord unfinishedOld = runningRecordRepository.save(unfinishedRecord(member, NOW.minusHours(5)));
+        RunningRecord unfinishedRecent = runningRecordRepository.save(unfinishedRecord(member, NOW.minusHours(1)));
+        // GPS 코스 기록은 ended_at 이 항상 있다
+        RunningRecord gpsRecord = runningRecordRepository.save(finishedRecord(member, NOW.minusHours(6)));
 
-        Member other = memberRepository.save(Member.builder()
-                .loginId("running-other").password("test").email("running-other@test.com").phone("01000000001")
-                .build());
-        RunningRecord finishedOld = RunningRecord.builder()
-                .crew(oldCrew).member(other).course(course).startedAt(NOW.minusHours(5)).elapsedSeconds(0).build();
-        finishedOld.finish(NOW.minusHours(4), 1800, 5000, 360, CompletionStatus.COMPLETED);
-        runningRecordRepository.save(finishedOld);
-
-        RunningRecord unfinishedRecent = runningRecordRepository.save(newRecord(crew));
-
-        // 모임 없이 저장되는 GPS 코스 기록 (crew_id NULL) 은 건드리지 않는다
-        RunningRecord withoutCrew = runningRecordRepository.save(RunningRecord.builder()
-                .member(member).course(course).startedAt(NOW.minusHours(6)).elapsedSeconds(0).build());
-
-        int discarded = runningRecordRepository.softDeleteUnfinishedByCrewStartAtBefore(NOW.minusHours(4).minusMinutes(10), NOW);
+        int discarded = runningRecordRepository.softDeleteUnfinishedStartedBefore(
+                NOW.minusHours(4).minusMinutes(15), NOW);
 
         assertThat(discarded).isEqualTo(1);
         assertThat(reload(unfinishedOld).getDeletedAt()).isNotNull();
-        assertThat(reload(finishedOld).getDeletedAt()).isNull();
         assertThat(reload(unfinishedRecent).getDeletedAt()).isNull();
-        assertThat(reload(withoutCrew).getDeletedAt()).isNull();
+        assertThat(reload(gpsRecord).getDeletedAt()).isNull();
     }
 
-    private Crew saveCrew(OffsetDateTime startAt) {
-        return crewRepository.save(Crew.builder().course(course).name("러닝 테스트 모임").startAt(startAt).build());
+    @Test
+    @DisplayName("모임 일정은 모임이 soft delete 된 뒤에도 조회된다")
+    void schedule_includesDeletedCrew() {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
+        Crew crew = crewRepository.save(Crew.builder().course(course).name("러닝 테스트 모임").startAt(startAt).build());
+        crew.delete();
+        crewRepository.flush();
+        entityManager.clear();
+
+        CrewSchedule schedule = runningCrewScheduleRepository.findSchedule(crew.getId()).orElseThrow();
+
+        assertThat(schedule.getCourseId()).isEqualTo(course.getId());
+        assertThat(schedule.getStartAt()).isEqualTo(startAt.toInstant());
     }
 
-    private RunningRecord newRecord(Crew targetCrew) {
+    @Test
+    @DisplayName("없는 모임이면 일정이 비어 있다")
+    void schedule_notFound() {
+        assertThat(runningCrewScheduleRepository.findSchedule(-1L)).isEmpty();
+    }
+
+    private Member saveMember(String loginId) {
+        return memberRepository.save(Member.builder()
+                .loginId(loginId).password("test").email(loginId + "@test.com").phone("01000000000")
+                .build());
+    }
+
+    private RunningRecord unfinishedRecord(Member runner, OffsetDateTime startedAt) {
         return RunningRecord.builder()
-                .crew(targetCrew).member(member).course(course).startedAt(targetCrew.getStartAt()).elapsedSeconds(0)
+                .member(runner).course(course).startedAt(startedAt).elapsedSeconds(0)
                 .build();
+    }
+
+    private RunningRecord finishedRecord(Member runner, OffsetDateTime startedAt) {
+        RunningRecord record = unfinishedRecord(runner, startedAt);
+        record.finish(startedAt.plusMinutes(30), 1800, 5000, 360, CompletionStatus.COMPLETED);
+        return record;
     }
 
     private RunningRecord reload(RunningRecord record) {

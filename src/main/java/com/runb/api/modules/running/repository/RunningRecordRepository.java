@@ -16,13 +16,13 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface RunningRecordRepository extends JpaRepository<RunningRecord, Long> {
 
-    // 한 모임에서 회원 1명은 기록 1개 (uk_running_record_crew_member)
-    boolean existsByCrew_IdAndMember_IdAndDeletedAtIsNull(Long crewId, Long memberId);
+    // 회원의 안 끝난 기록이 있는지 (GPS 코스 기록은 ended_at 이 항상 있어서 걸리지 않는다)
+    boolean existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(Long memberId);
 
-    Optional<RunningRecord> findByCrew_IdAndMember_IdAndDeletedAtIsNull(Long crewId, Long memberId);
+    Optional<RunningRecord> findByIdAndDeletedAtIsNull(Long id);
 
     /**
-     * 약속 시간이 crewStartAtBefore 보다 이른 모임에서 아직 끝나지 않은 기록을 soft delete 한다
+     * startedBefore 보다 먼저 시작해서 아직 끝나지 않은 기록을 soft delete 한다
      * 한 번에 UPDATE 하므로 엔티티 리스너(updated_at 자동 기록)를 거치지 않아 updated_at 도 직접 넣는다
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -31,10 +31,10 @@ public interface RunningRecordRepository extends JpaRepository<RunningRecord, Lo
                SET r.deletedAt = :now, r.updatedAt = :now
              WHERE r.endedAt IS NULL
                AND r.deletedAt IS NULL
-               AND r.crew.id IN (SELECT c.id FROM Crew c WHERE c.startAt < :crewStartAtBefore)
+               AND r.startedAt < :startedBefore
             """)
-    int softDeleteUnfinishedByCrewStartAtBefore(
-            @Param("crewStartAtBefore") OffsetDateTime crewStartAtBefore,
+    int softDeleteUnfinishedStartedBefore(
+            @Param("startedBefore") OffsetDateTime startedBefore,
             @Param("now") OffsetDateTime now);
 
     /**

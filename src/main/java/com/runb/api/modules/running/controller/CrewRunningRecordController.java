@@ -31,12 +31,13 @@ public class CrewRunningRecordController {
         return DataResponse.of(StatusCode.CREATED, runningRecordService.start(crewId, memberId, request));
     }
 
-    @PostMapping("/finish")
+    @PostMapping("/{recordId}/finish")
     public DataResponse<RunningFinishResponse> finish(
             @PathVariable Long crewId,
+            @PathVariable Long recordId,
             @RequestHeader("X-Member-Id") Long memberId,
             @Valid @RequestBody RunningFinishRequest request
     ) {
-        return DataResponse.of(runningRecordService.finish(crewId, memberId, request));
+        return DataResponse.of(runningRecordService.finish(crewId, recordId, memberId, request));
     }
 }

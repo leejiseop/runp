@@ -2,7 +2,6 @@ package com.runb.api.modules.running.entity;
 
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.course.entity.Course;
-import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
@@ -29,12 +28,6 @@ public class RunningRecord extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
-
-    // 모임 러닝 기록은 항상 모임이 있다 (RunningRecordService 에서 보장)
-    // TODO: GpsCourseService(parksy551188)가 방 기반으로 바뀌면 NOT NULL 마이그레이션 추가
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "crew_id")
-    private Crew crew;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false)
