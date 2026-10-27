@@ -382,6 +382,64 @@ INSERT INTO guide (type, title, content, seq, created_at, updated_at) VALUES
     ('CAUTION',    '자전거 도로 주의',  '한강·하천 코스는 자전거 도로와 겹치니 보행로를 이용해 주세요.', 2, now() - interval '100 days', now() - interval '100 days');
 
 -- ============================================================
+-- 모임 댓글·러닝 테스트용 (hyunwookkkang)
+--   * id 는 101 번대를 써서 위의 데이터와 겹치지 않게 한다 (시퀀스는 맨 아래 setval 이 맞춘다)
+--   * 회원 A(dummy_a, 101) / C(dummy_c, 103) 는 모든 테스트 모임 참가자, B(dummy_b, 102) 는 비참가자
+--   * 모임 101: 댓글 테스트용 (약속 = 실행 시각 + 1일)
+--   * 모임 102 ~ 104: 러닝 시작·종료 테스트용. 약속 시간은 실행 시각 기준이라 테스트 전에 이 파일을 다시 실행한다
+--       102 시작 가능 (now() + 3분) / 103 이른 모임 (now() + 1시간) / 104 마감 지난 모임 (now() - 5시간)
+--   * 모임 좌표 컬럼이 아직 없어서 러닝 API 요청에 출발지·도착지를 담아 보낸다
+--       코스 102 기준 출발지 37.510, 127.100 / 도착지 37.520, 127.100
+-- ============================================================
+INSERT INTO member (member_id, login_id, password, email, phone, created_at, updated_at)
+SELECT v.id, v.login_id, 'password1234!', v.login_id || '@example.com', v.phone, now(), now()
+  FROM (VALUES
+    (101, 'dummy_a', '010-9000-0001'),
+    (102, 'dummy_b', '010-9000-0002'),
+    (103, 'dummy_c', '010-9000-0003')
+  ) v(id, login_id, phone);
+
+INSERT INTO course (course_id, member_id, location_id, location_id2, name, description, photo_url, thumbnail_url,
+                    source_type, course_type, distance_meters, path, start_point, end_point, created_at, updated_at)
+SELECT v.id, 101, d.location_id, NULL, v.name, v.description, NULL,
+       'https://picsum.photos/seed/runp-course-' || v.id || '/600/400',
+       'DRAW', v.course_type,
+       round(ST_Length(g.path::geography))::int,
+       g.path, ST_StartPoint(g.path), ST_EndPoint(g.path),
+       now(), now()
+  FROM (VALUES
+    (101, '더미 석촌호수 코스',   '모임 댓글 테스트용 코스.', 'LOOP',
+          'LINESTRING(127.100 37.510, 127.105 37.512, 127.100 37.510)'),
+    (102, '더미 러닝 직선 코스', '러닝 시작·종료 테스트용 남북 직선 코스 (약 1.1km).', 'ONE_WAY',
+          'LINESTRING(127.100 37.510, 127.100 37.520)')
+  ) v(id, name, description, course_type, wkt)
+ CROSS JOIN LATERAL (SELECT ST_GeomFromText(v.wkt, 4326) AS path) g
+  JOIN seed_district d ON d.gu = '송파구';
+
+INSERT INTO crew (crew_id, course_id, name, start_at, mannerscore_limit, goal_pace_seconds, max_participants, created_at, updated_at)
+SELECT v.id, v.course_id, v.name, now() + v.start_after, NULL, NULL, v.max_participants, now(), now()
+  FROM (VALUES
+    (101, 101, '더미 새벽 러닝 모임',       interval '1 day',     10),
+    (102, 102, '더미 러닝 시작 가능 모임',  interval '3 minutes', 4),
+    (103, 102, '더미 러닝 이른 모임',       interval '1 hour',    4),
+    (104, 102, '더미 러닝 마감 지난 모임',  interval '-5 hours',  4)
+  ) v(id, course_id, name, start_after, max_participants);
+
+INSERT INTO crew_participant (crew_id, member_id, is_host, random_nickname, joined_at, canceled_at)
+SELECT c.crew_id, v.member_id, v.is_host, v.nickname, now(), NULL
+  FROM crew c
+ CROSS JOIN (VALUES
+    (101, true,  '달리는 치타'),
+    (103, false, '날쌘 토끼')
+  ) v(member_id, is_host, nickname)
+ WHERE c.crew_id BETWEEN 101 AND 104;
+
+-- A·C 가 하나씩 써 둔 댓글 (본인 댓글 수정·삭제, 남의 댓글 수정 403 확인용)
+INSERT INTO crew_comment (crew_id, member_id, content, created_at, updated_at) VALUES
+    (101, 101, '6시 55분에 석촌호수 입구에서 모여요.', now(), now()),
+    (101, 103, '저는 5분 정도 늦을 수도 있어요!',      now(), now());
+
+-- ============================================================
 -- 집계 컬럼을 실제 데이터와 맞춘다
 -- ============================================================
 UPDATE course c
