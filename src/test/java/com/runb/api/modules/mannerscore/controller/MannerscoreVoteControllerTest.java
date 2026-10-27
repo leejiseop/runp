@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.runb.api.config.SecurityConfig;
 import com.runb.api.exception.ConflictException;
+import com.runb.api.global.security.JwtProvider;
 import com.runb.api.modules.mannerscore.dto.MannerEvaluationCooldownResponse;
 import com.runb.api.modules.mannerscore.dto.MannerEvaluationResponse;
 import com.runb.api.modules.mannerscore.service.MannerscoreVoteService;
@@ -42,6 +43,10 @@ class MannerscoreVoteControllerTest {
 
     @MockitoBean
     private MannerscoreVoteService mannerscoreVoteService;
+
+    // SecurityConfig 의 JWT 필터가 쓰는 빈. 인증은 @WithMockUser 로 대신하므로 실제로 쓰이지 않는다.
+    @MockitoBean
+    private JwtProvider jwtProvider;
 
     @Test
     void 평가에_성공하면_201과_재평가_가능시각을_한국_시간으로_준다() throws Exception {
