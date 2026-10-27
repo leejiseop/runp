@@ -1,7 +1,12 @@
 package com.runb.api.modules.member.repository;
 
 import com.runb.api.modules.member.entity.Member;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -11,4 +16,12 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     boolean existsByLoginIdAndDeletedAtIsNull(String loginId);
 
     boolean existsByEmailAndDeletedAtIsNull(String email);
+
+    /**
+     * 탈퇴하지 않은 회원을 잠그고(FOR UPDATE) 가져온다
+     * 같은 회원의 동시 요청을 한 줄로 세울 때 쓴다 (예: 매너 평가 2주 재평가 금지가 동시 요청으로 뚫리지 않게)
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM Member m WHERE m.id = :id AND m.deletedAt IS NULL")
+    Optional<Member> findByIdForUpdate(@Param("id") Long id);
 }
