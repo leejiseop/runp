@@ -9,8 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
-
 @Repository
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
@@ -32,4 +30,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     // 토큰 재발급: 그 사이 탈퇴했는지 확인한다.
     boolean existsByIdAndDeletedAtIsNull(Long id);
+
+    // 비밀번호 변경 등 로그인한 회원 본인 정보를 바꿀 때: 탈퇴하지 않은 회원만 찾는다.
+    Optional<Member> findByIdAndDeletedAtIsNull(Long id);
 }

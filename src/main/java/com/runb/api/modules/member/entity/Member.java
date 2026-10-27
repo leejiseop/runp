@@ -33,4 +33,9 @@ public class Member extends BaseEntity {
 
     @Column(name = "phone", length = 20, nullable = false)
     private String phone;
+
+    // 비밀번호 변경. 해시한 값을 받는다 (평문 저장 금지).
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
 }

@@ -1,10 +1,13 @@
 package com.runb.api.modules.member.service;
 
+import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
+import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
+import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.terms.entity.TermsType;
@@ -21,6 +24,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -120,5 +124,55 @@ class MemberServiceTest {
                 .isInstanceOf(ConflictException.class);
         verify(mannerscoreRepository, never()).save(any());
         verify(memberTermsService, never()).agreeOnSignup(any(), any());
+    }
+
+    private Member savedMember() {
+        return Member.builder()
+                .id(1L)
+                .loginId("runner01")
+                .password(passwordEncoder.encode("runP@1234"))
+                .email("runner@runp.kr")
+                .phone("01012345678")
+                .build();
+    }
+
+    @Test
+    void 비밀번호를_바꾸면_새_비밀번호의_해시로_바뀐다() {
+        Member member = savedMember();
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(member));
+
+        memberService.changePassword(1L, new PasswordChangeRequest("runP@1234", "newPass@123"));
+
+        assertThat(passwordEncoder.matches("newPass@123", member.getPassword())).isTrue();
+        assertThat(passwordEncoder.matches("runP@1234", member.getPassword())).isFalse();
+    }
+
+    @Test
+    void 현재_비밀번호가_틀리면_400_이고_바뀌지_않는다() {
+        Member member = savedMember();
+        String before = member.getPassword();
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(member));
+
+        assertThatThrownBy(() -> memberService.changePassword(1L, new PasswordChangeRequest("wrong@1234", "newPass@123")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("현재 비밀번호가 올바르지 않습니다.");
+        assertThat(member.getPassword()).isEqualTo(before);
+    }
+
+    @Test
+    void 새_비밀번호가_현재와_같으면_400() {
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(savedMember()));
+
+        assertThatThrownBy(() -> memberService.changePassword(1L, new PasswordChangeRequest("runP@1234", "runP@1234")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
+    }
+
+    @Test
+    void 탈퇴했거나_없는_회원이면_404() {
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> memberService.changePassword(1L, new PasswordChangeRequest("runP@1234", "newPass@123")))
+                .isInstanceOf(NotFoundException.class);
     }
 }

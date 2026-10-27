@@ -18,13 +18,9 @@ public record MemberSignupRequest(
         @Pattern(regexp = "^[a-z0-9]{4,20}$", message = "아이디는 영문 소문자와 숫자로 4~20자여야 합니다.")
         String loginId,
 
-        // 영문·숫자·특수문자를 각각 1자 이상 포함한 8~64자 (공백·한글 불가)
-        // BCrypt 는 72바이트까지만 해시하므로 ASCII 로 제한해 길이를 보장한다.
+        // 규칙은 PasswordRule 참고 (비밀번호 변경과 같은 규칙)
         @NotBlank(message = "비밀번호를 입력해 주세요.")
-        @Pattern(
-                regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d])[\\x21-\\x7E]{8,64}$",
-                message = "비밀번호는 영문, 숫자, 특수문자를 모두 포함해 8~64자여야 합니다."
-        )
+        @Pattern(regexp = PasswordRule.REGEXP, message = PasswordRule.MESSAGE)
         String password,
 
         @NotBlank(message = "이메일을 입력해 주세요.")

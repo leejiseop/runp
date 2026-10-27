@@ -1,14 +1,17 @@
 package com.runb.api.modules.member.controller;
 
 import com.runb.api.config.SecurityConfig;
+import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.global.security.JwtProvider;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
+import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.service.MemberService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -17,9 +20,12 @@ import java.time.OffsetDateTime;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,7 +40,7 @@ class MemberControllerTest {
     @MockitoBean
     private MemberService memberService;
 
-    // SecurityConfig 의 JWT 필터가 쓰는 빈. 회원가입은 토큰 없이 호출하므로 실제로 쓰이지 않는다.
+    // SecurityConfig 의 JWT 필터가 쓰는 빈. 비밀번호 변경 테스트에서는 토큰 → 회원 id 를 정해 준다.
     @MockitoBean
     private JwtProvider jwtProvider;
 
@@ -96,5 +102,57 @@ class MemberControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("이미 사용 중인 아이디입니다."));
+    }
+
+    private static final String PASSWORD_BODY = """
+            { "currentPassword": "runP@1234", "newPassword": "newPass@123" }
+            """;
+
+    @Test
+    void 로그인한_회원이_비밀번호를_바꾸면_204_이고_토큰의_회원_id_로_바꾼다() throws Exception {
+        when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+
+        mockMvc.perform(patch("/api/members/me/password")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PASSWORD_BODY))
+                .andExpect(status().isNoContent());
+        verify(memberService).changePassword(eq(7L), any(PasswordChangeRequest.class));
+    }
+
+    @Test
+    void 토큰_없이_비밀번호를_바꾸면_401() throws Exception {
+        mockMvc.perform(patch("/api/members/me/password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PASSWORD_BODY))
+                .andExpect(status().isUnauthorized());
+        verify(memberService, never()).changePassword(any(), any());
+    }
+
+    @Test
+    void 새_비밀번호가_규칙에_맞지_않으면_400() throws Exception {
+        when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+
+        mockMvc.perform(patch("/api/members/me/password")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PASSWORD_BODY.replace("newPass@123", "short")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("새 비밀번호는")));
+        verify(memberService, never()).changePassword(any(), any());
+    }
+
+    @Test
+    void 현재_비밀번호가_틀리면_401_이_아니라_400과_메시지를_돌려준다() throws Exception {
+        when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+        doThrow(new BadRequestException("현재 비밀번호가 올바르지 않습니다."))
+                .when(memberService).changePassword(eq(7L), any());
+
+        mockMvc.perform(patch("/api/members/me/password")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PASSWORD_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("현재 비밀번호가 올바르지 않습니다."));
     }
 }
