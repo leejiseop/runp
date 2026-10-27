@@ -20,19 +20,20 @@ public interface MannerscoreVoteRepository extends JpaRepository<MannerscoreVote
             Long voterId, Long targetId);
 
     /**
-     * [매너 점수 반영 배치용] from 이상 to 미만에 평가를 받은 회원 ID 목록 (점수를 다시 계산할 대상)
+     * [매너 점수 반영 배치용] 반영 시각(applies_at)이 from 이상 to 미만인 평가를 받은 회원 ID 목록 (점수를 다시 계산할 대상)
+     * idx_mannerscore_vote_applies_at 인덱스를 탄다
      */
     @Query("""
             SELECT DISTINCT v.target.id
             FROM MannerscoreVote v
             WHERE v.deletedAt IS NULL
-              AND v.createdAt >= :from
-              AND v.createdAt < :to
+              AND v.appliesAt >= :from
+              AND v.appliesAt < :to
             """)
-    List<Long> findTargetIdsVotedBetween(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+    List<Long> findTargetIdsAppliedBetween(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
     /**
-     * [매너 점수 반영 배치용] appliedBefore 이전에 받은 평가 중 최근 maxVotes 개의 좋아요/싫어요 수
+     * [매너 점수 반영 배치용] now 까지 반영 시각이 된 평가 중 최근(평가 시각 기준) maxVotes 개의 좋아요/싫어요 수
      * 최근 maxVotes 개만 세서, 넘친 오래된 평가는 점수에서 빠진다 (명세: 1000개 초과 시 오래된 투표 폐기)
      */
     @Query(value = """
@@ -43,14 +44,14 @@ public interface MannerscoreVoteRepository extends JpaRepository<MannerscoreVote
                 FROM mannerscore_vote
                 WHERE target_id = :targetId
                   AND deleted_at IS NULL
-                  AND created_at < :appliedBefore
+                  AND applies_at < :now
                 ORDER BY created_at DESC
                 LIMIT :maxVotes
             ) v
             """, nativeQuery = true)
-    MannerVoteCount countRecentVotes(
+    MannerVoteCount countAppliedVotes(
             @Param("targetId") Long targetId,
-            @Param("appliedBefore") OffsetDateTime appliedBefore,
+            @Param("now") OffsetDateTime now,
             @Param("maxVotes") int maxVotes
     );
 }
