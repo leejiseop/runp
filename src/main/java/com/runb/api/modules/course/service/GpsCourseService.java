@@ -10,6 +10,7 @@ import com.runb.api.modules.course.entity.CourseTag;
 import com.runb.api.modules.course.entity.SourceType;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.course.repository.CourseTagRepository;
+import com.runb.api.modules.image.service.ImageUrlResolver;
 import com.runb.api.modules.location.entity.Location;
 import com.runb.api.modules.location.repository.LocationRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -20,12 +21,24 @@ import com.runb.api.modules.tag.repository.TagRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.LineString;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.runb.api.modules.running.entity.CompletionStatus;
+import com.runb.api.modules.running.entity.RunningRecord;
+import com.runb.api.modules.running.repository.RunningRecordRepository;
+import com.runb.api.modules.course.dto.CourseSimilarRequest;
+import com.runb.api.modules.course.dto.CourseSimilarResponse;
+import com.runb.api.modules.course.repository.CourseOverlap;
+import java.util.Optional;
+import com.runb.api.modules.course.dto.CourseRecordCreateRequest;
+import com.runb.api.modules.course.dto.CourseRecordCreateResponse;
+import java.time.OffsetDateTime;
 
 /**
- * GPS로 뛴 경로를 새 코스로 등록하는 기능 (POST /api/gps/courses)
+ * GPS로 뛴 경로를 다루는 기능
+ * - 트랙 등록 (POST /api/gps/courses)
+ * - 유사 코스 조회 (POST /api/gps/courses/similar)
+ * - 기존 코스 완주 기록 (POST /api/gps/courses/{courseId}/records)
  * 코스 조회(CourseService)와 파일이 겹치지 않게 따로 둠
  */
 @Service
@@ -40,6 +53,9 @@ public class GpsCourseService {
     // PostGIS는 지구 모양을 더 정확히 반영해서 프론트(하버사인 공식)보다 0.1~0.3% 길게 나오므로 1%를 허용
     private static final double MAX_DISTANCE_RATIO = 1.01;
 
+    // 완주 기록으로 인정하는 최소 거리(m). 코스 최소 거리(1km)와 같은 기준
+    private static final int MIN_RUN_DISTANCE_M = 1000;
+
     // S3 키가 어떤 폴더로 시작해야 하는지 (노션: 사진 course/, 썸네일 course/thumb/)
     private static final String PHOTO_KEY_PREFIX = "course/";
     private static final String THUMBNAIL_KEY_PREFIX = "course/thumb/";
@@ -49,10 +65,10 @@ public class GpsCourseService {
     private final LocationRepository locationRepository;
     private final MemberRepository memberRepository;
     private final TagRepository tagRepository;
+    private final RunningRecordRepository runningRecordRepository;
+    private final CourseMatchService courseMatchService;    // 유사 코스 판정 담당
 
-    // S3에 올린 파일을 보여줄 CDN 주소 (application.yml의 aws.cloudfront.domain)
-    @Value("${aws.cloudfront.domain}")
-    private String cloudFrontDomain;
+    private final ImageUrlResolver imageUrlResolver;  // S3 키 -> 화면에서 쓸 CDN 주소
 
     /**
      * 코스 등록. 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
@@ -86,21 +102,113 @@ public class GpsCourseService {
                 .location2(locations.size() > 1 ? locations.get(1) : null)  // 두 번째 구, 없으면 비움
                 .name(request.courseName())
                 .description(request.description())
-                .photoUrl(toCdnUrl(request.photoKey())) // 키 -> 화면에서 쓸 주소
-                .thumbnailUrl(toCdnUrl(request.thumbnailKey()))
+                .photoUrl(imageUrlResolver.toUrl(request.photoKey())) // 키 -> 화면에서 쓸 주소 (없으면 null)
+                .thumbnailUrl(imageUrlResolver.toUrl(request.thumbnailKey()))
                 .sourceType(SourceType.GPS) // 이 API로 만든 코스는 항상 GPS
                 .courseType(request.courseType())
                 .distanceMeters(request.distanceM())   // 노션: 통과하면 프론트 거리를 그대로 저장
                 .path(path)
                 .startPoint(GeometryUtils.toPoint(request.path().getFirst()))   // 첫 좌표 = 출발점
                 .endPoint(GeometryUtils.toPoint(request.path().getLast()))
+                .completionCount(1) // GPS로 만든 코스 = 만든 사람이 직접 뛰었으므로 첫 완주자 1명으로 시작
                 .build();
         courseRepository.save(course);
 
-        // 7. 태그 연결 (코스가 저장돼서 ID가 생긴 뒤에 진행)
+        // 7. 첫 러닝 기록 저장 (코스가 저장돼서 ID가 생긴 뒤에 진행)
+        RunningRecord record = saveFirstRecord(member, course, request);
+
+        // 8. 태그 연결
         saveTags(course, request);
 
-        return CourseCreateResponse.from(course);
+        // 응답에 코스 정보 + 함께 저장된 러닝 기록 ID를 담음
+        return CourseCreateResponse.from(course, record.getId());
+    }
+
+    /**
+     * 유사 코스 조회: 새 코스를 등록하기 전에 같은 코스가 이미 있는지 확인
+     * 있으면 프론트가 이 코스와 같은 코스인가요? 하고 사용자에게 물어봄
+     * - 같은 코스 선택 → 완주 기록 API로 기록만 저장
+     * - 새 코스 선택 → 비슷해도 트랙 등록 허용
+     *
+     * 조회만 하므로 클래스의 읽기 전용(readOnly) 설정을 그대로 사용
+     *
+     * @param request 내가 뛴 경로 (이미 @Valid로 좌표 개수/범위 검사 통과)
+     * @return 가장 비슷한 코스 1개, 없으면 similarCourse가 null인 응답
+     */
+    public CourseSimilarResponse findSimilarCourse(CourseSimilarRequest request){
+        // 1. 판정은 CourseMatchService에게 맡김 -> 같은 코스가 있으면 번호(courseId)와 비율 2개를 받음
+        Optional<CourseOverlap> similar = courseMatchService.findSimilarCourse(request.path());
+
+        // 2. 같은 코스가 없으면 없다는 응답을 바로 돌려줌
+        if (similar.isEmpty()) {
+            return CourseSimilarResponse.empty();
+        }
+
+        // 3. 번호로 코스를 찾음 (이름·자치구·거리가 판정 결과에는 없기 때문)
+        //    판정 쿼리가 삭제된 코스는 이미 걸러서, 여기서 못 찾는 경우는 거의 없지만 안전하게 404 처리
+        CourseOverlap overlap = similar.get();
+        Course course = courseRepository.findById(overlap.getCourseId())
+                .orElseThrow(() -> new NotFoundException("COURSE_NOT_FOUND"));
+
+        // 4. 코스 정보 + 비율을 합쳐서 찾았다는 응답으로 돌려줌
+        return CourseSimilarResponse.of(course, overlap);
+    }
+
+    /**
+     * 기존 코스 완주 기록: 유사 코스 조회 후 사용자가 "같은 코스" 옵션을 선택했을 때
+     * 새 코스를 만들지 않고, 그 코스에 완주 기록 1개를 저장하고 완주 수를 +1
+     * 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
+     *
+     * @param memberId 뛴 회원 (JWT 전까지는 컨트롤러에서 임시로 1L)
+     * @param courseId 완주했다고 고른 코스 (주소의 {courseId})
+     * @param request 뛴 경로/시각/운동 시간 (이미 @Valid 검사 통과)
+     */
+    @Transactional
+    public CourseRecordCreateResponse createCourseRecord(Long memberId, Long courseId, CourseRecordCreateRequest request) {
+
+        // 1. 코스가 있는지 (없으면 404)
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new NotFoundException("COURSE_NOT_FOUND"));
+
+        // 2. 종료 시각이 시작 시각보다 뒤인지 (트랙 등록과 같은 검사)
+        validateRunTime(request.startedAt(), request.endedAt());
+
+        // 3. 거리는 프론트 값을 받지 않고 서버가 경로로 직접 잼
+        LineString path = GeometryUtils.toLineString(request.path());
+        double serverLength = courseRepository.calculateLengthMeters(path.toText());
+        if (serverLength < MIN_RUN_DISTANCE_M) {
+            throw new BadRequestException("RUN_TOO_SHORT");
+        }
+
+        // 4. 서버가 완주를 다시 판정 (코스 80% 이상 지남 + 거리 80% 이상)
+        // 프론트가 같은 코스라고 보내도 그대로 믿지 않음 -> 조작된 요청으로 아무 코스에나 기록을 넣는 것을 막음
+        if (!courseMatchService.isCompleted(courseId, request.path())) {
+            throw new BadRequestException("NOT_SAME_COURSE");
+        }
+
+        // 5. 뛴 회원
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND"));
+
+        // 6. 완주 기록 저장 (판정을 통과했으므로 COMPLETED)
+        int distanceM = (int) Math.round(serverLength); // 소수점 거리 -> 정수 m
+        RunningRecord record = runningRecordRepository.save(RunningRecord.builder()
+                .member(member)
+                .course(course)
+                .startedAt(request.startedAt())
+                .endedAt(request.endedAt())
+                .elapsedSeconds(request.elapsedSec())
+                .distanceMeters(distanceM)
+                .averagePaceSeconds(calculatePaceSeconds(request.elapsedSec(), distanceM))
+                .completionStatus(CompletionStatus.COMPLETED)
+                .build());
+
+        // 7. 완주 수 +1 (DB가 한 번에 더해서 동시에 완주해도 안전) -> +1 된 최신 값을 다시 읽음
+        courseRepository.increaseCompletionCount(courseId);
+        int completionCount = courseRepository.findCompletionCount(courseId);
+
+        // 8. 저장된 기록 + 최신 완주 수를 응답으로
+        return CourseRecordCreateResponse.of(record, completionCount);
     }
 
     /**
@@ -155,6 +263,46 @@ public class GpsCourseService {
     }
 
     /**
+     * 코스를 만들면서 뛴 기록을 "완주"로 저장
+     * 코스 경로 = 뛴 경로라서 완주 판정 없이 바로 COMPLETED로 둠
+     * 거리는 검증을 통과한 프론트 거리(distanceM)를 그대로 사용 (코스 거리와 같은 값)
+     */
+    private RunningRecord saveFirstRecord(Member member, Course course, CourseCreateRequest request) {
+        // 종료 시각이 시작 시각보다 앞이면 잘못된 요청
+        validateRunTime(request.startedAt(), request.endedAt());
+
+        RunningRecord record = RunningRecord.builder()
+                .member(member)
+                .course(course)
+                .startedAt(request.startedAt())
+                .endedAt(request.endedAt())
+                .elapsedSeconds(request.elapsedSec())
+                .distanceMeters(request.distanceM())
+                .averagePaceSeconds(calculatePaceSeconds(request.elapsedSec(), request.distanceM()))
+                .completionStatus(CompletionStatus.COMPLETED)
+                .build();
+        return runningRecordRepository.save(record);
+    }
+
+    /**
+     * 종료 시각이 시작 시각보다 앞이면 잘못된 요청
+     * 트랙 등록(첫 기록)과 기존 코스 완주 기록이 같이 사용
+     */
+    private void validateRunTime(OffsetDateTime startedAt, OffsetDateTime endedAt) {
+        if (endedAt.isBefore(startedAt)) {
+            throw new BadRequestException("INVALID_RUN_TIME");
+        }
+    }
+
+    /**
+     * 평균 페이스 (초/km) = 운동 시간 (초) / 거리(km)
+     * distanceM은 이미 1000 이상으로 검증돼서 0으로 나눌 일은 없음
+     */
+    private int calculatePaceSeconds(int elapsedSec, int distanceM) {
+        return (int) Math.round(elapsedSec * 1000.0 / distanceM);
+    }
+
+    /**
      * 태그 ID로 찾아서 연결
      * 지형 칸에 노면 태그 ID를 보내는 실수도 막음
      */
@@ -184,16 +332,5 @@ public class GpsCourseService {
                         Tag.builder().name(name).category(TagCategory.ETC).build()
                 ));
         courseTagRepository.save(CourseTag.builder().course(course).tag(tag).build());
-    }
-
-    /**
-     * S3 키 -> 화면에서 쓸 CDN 주소. 키가 없으면(사진 선택 안함) null 그대로
-     * 예: "course/thumb/abc.png" -> "https://cdn.도메인/course/thumb/abc.png"
-     */
-    private String toCdnUrl(String key) {
-        if (key == null) {
-            return null;
-        }
-        return "https://" + cloudFrontDomain + "/" + key;
     }
 }
