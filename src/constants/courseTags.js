@@ -1,8 +1,15 @@
-// 코스 생성 시 고를 수 있는 태그 (미리 정해진 목록에서만 선택)
-// multiple: false → 그룹에서 하나만 (다른 걸 누르면 바뀜), true → 여러 개 선택 가능
-export const COURSE_TAG_GROUPS = [
-  { name: '지형', multiple: false, tags: ['평지예요', '언덕이 있어요'] },
-  { name: '노면', multiple: true, tags: ['포장도로예요', '비포장 구간이 있어요', '공사 중인 구간이 있어요'] },
-  { name: '화장실', multiple: false, tags: ['화장실이 있어요', '화장실이 없어요'] },
-  { name: '기타', multiple: true, tags: ['경치가 좋아요', '밤에도 밝아요', '그늘이 많아요', '신호등이 적어요'] },
-]
+// 코스·리뷰 태그 규칙 (서버 태그 API 명세와 같은 값)
+// 태그 목록은 서버(GET /api/tags)에서 받아요 (hooks/useTagCategories). 카테고리마다 최대 1개, 고르지 않아도 돼요
+// 기타(ETC)는 목록에 없고 사용자가 직접 입력해요
+export const MAX_ETC_TAG = 10 // 기타 태그 10자 이내
+
+// 카테고리 → 코스 등록·리뷰 작성 요청에서 tagId 를 넣는 칸
+export const TAG_ID_FIELDS = {
+  TERRAIN: 'terrainTagId',
+  SURFACE: 'surfaceTagId',
+  RESTROOM: 'restroomTagId',
+}
+
+// CourseTagPicker 의 value 모양
+// tags: 카테고리별로 고른 태그 { TERRAIN: { tagId, name }, ... } (안 고른 카테고리는 없음), etcTag: 기타 입력 글자
+export const EMPTY_TAG_SELECTION = { tags: {}, etcTag: '' }
