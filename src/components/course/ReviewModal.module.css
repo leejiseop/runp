@@ -80,3 +80,11 @@
   font-size: var(--font-size-sm);
   line-height: 1.6;
 }
+
+/* 리뷰 태그 (내용 아래) */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

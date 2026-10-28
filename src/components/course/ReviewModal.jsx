@@ -231,6 +231,18 @@ function ReviewItem({ review, onEdit, onDeleted }) {
         </div>
       )}
       <p className={styles.content}>{review.content}</p>
+      {/* 작성자가 고른 태그 (지형·노면·화장실·기타). 서버 응답에 tags 가 없으면 안 보여요 */}
+      {review.tags?.length > 0 && (
+        <ul className={styles.tags}>
+          {review.tags.map((tag) => (
+            <li key={tag.tagId}>
+              <Badge variant="soft" tone="gray">
+                {tag.name}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   )
 }
