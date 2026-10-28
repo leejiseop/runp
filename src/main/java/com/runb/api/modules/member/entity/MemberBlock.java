@@ -1,6 +1,7 @@
 package com.runb.api.modules.member.entity;
 
 import com.runb.api.global.entity.BaseEntity;
+import com.runb.api.modules.crew.entity.Crew;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -31,4 +32,9 @@ public class MemberBlock extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "blocked_id", nullable = false)
     private Member blocked;
+
+    // 차단한 모임 (함께 뛴 코스·날짜·당시 닉네임을 찾는 데 쓴다). 모임 밖에서 한 차단이면 null
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "crew_id")
+    private Crew crew;
 }

@@ -2,6 +2,7 @@ package com.runb.api.modules.review.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -257,6 +258,27 @@ class ReviewServiceTest {
         ReviewListResponse response = reviewService.getReviews(null, course.getId(), null, 10);
 
         assertThat(response.reviews()).extracting(ReviewListResponse.ReviewItem::mine).containsOnly(false);
+    }
+
+    @Test
+    void 목록에는_후기마다_고른_태그가_카테고리_순으로_담기고_삭제된_태그는_빠진다() {
+        Long restroomTagId = saveTag("있음", TagCategory.RESTROOM);
+        ReviewCreateResponse tagged = reviewService.createReview(member.getId(), new ReviewCreateRequest(
+                course.getId(), "태그 있는 후기", terrainTagId, surfaceTagId, restroomTagId, "야경 좋음", null));
+        Review untagged = saveReview(otherMember, "태그 없는 후기");
+        tagRepository.findById(restroomTagId).orElseThrow().delete();
+
+        ReviewListResponse response = reviewService.getReviews(null, course.getId(), null, 10);
+
+        assertThat(response.reviews()).extracting(ReviewListResponse.ReviewItem::reviewId)
+                .containsExactly(untagged.getId(), tagged.reviewId());
+        assertThat(response.reviews().get(0).tags()).isEmpty();
+        assertThat(response.reviews().get(1).tags())
+                .extracting(ReviewListResponse.ReviewTagItem::category, ReviewListResponse.ReviewTagItem::name)
+                .containsExactly(
+                        tuple(TagCategory.TERRAIN, "평지"),
+                        tuple(TagCategory.SURFACE, "아스팔트"),
+                        tuple(TagCategory.ETC, "야경 좋음"));
     }
 
     @Test
