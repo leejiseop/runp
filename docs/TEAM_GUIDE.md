@@ -55,7 +55,7 @@ src/
 │  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 더보기 메뉴, 하위 화면 헤더)
 │  ├─ icons/Icon.jsx        ← 모든 아이콘
 │  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, CourseTagPicker, KakaoRouteMap)
-│  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap)
+│  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap, MeetingPointPicker)
 │  └─ mypage/               ← 마이페이지 전용 (MannerGauge — 매너점수 반원 게이지)
 │
 ├─ constants/               ← 바뀌지 않는 값
@@ -117,7 +117,14 @@ src/
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **코스 생성 흐름**: 방법 선택 → (직접 그리기 또는 GPS 기록) → **코스 확인** → 코스 목록. 코스 확인 화면은 `useCourseDraftStore`의 경로만 읽으니 **GPS 방식도 경로만 store에 넣으면 그대로 재사용**돼요. 그리던 경로는 선택 화면에서 새로 시작할 때 비워요(확인 화면에서 비우면 '경로 없음' 규칙 때문에 그리기 화면으로 튕겨요).
 - 코스 목록은 **기본 최신순**이라 방금 만든 코스가 맨 위에 보여요. 코스 태그는 그룹별로 지형·화장실은 하나만, 노면·기타는 여러 개 고를 수 있어요.
-- 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
+- **모임 개설은 API(`POST /api/crews`, `api/crews.js`)로 연동돼 있어요** (로그인 필요). 모임명은 받지 않고 `코스명 10/30 06:30`으로 만들어 보내요. 서버가 다시 검사하고, 실패 이유(400·409)는 버튼 위에 그대로 보여줘요.
+  - 입력 규칙 (`constants/meeting.js`): 날짜·시간(5분 단위, 지금 이후) · 목표 페이스(3'00"~9'00", 10초 단위) · **매너점수 제한**(기본 100, ±5, 0~200) · **참가확정시간**(기본 30분, ±5분, 5~30분) · 모집 인원(2~4명)
+  - 참가확정시간 옆 (i)를 누르면 화면 이동 없이 안내 말풍선이 떠요(바깥 클릭·ESC로 닫힘).
+  - **출발지·도착지**: 코스 이미지를 탭하면 크게 열리는 `MeetingPointPicker`에서 골라요. 기본값은 코스의 출발지·도착지예요.
+    - 편도: 출발지·도착지는 그대로, [출발지·도착지 바꾸기]로 서로 위치만 바꿔요
+    - 순환: 코스 선 위를 탭하면 가장 가까운 선 위 지점이 출발지이자 도착지가 돼요
+    - 코스 API 전이라 경로·코스 종류는 `mocks/courseRoutes.js`가 임시로 만들어요(올림픽공원·남산·석촌호수 = 순환). 코스 상세 API가 생기면 `getCourseRoute` 자리를 서버 값으로 바꾸고 이 파일을 지워요(TODO). 지도는 지금 경로만 그리고, 카카오맵 연동은 TODO예요.
+  - 모임방 API 전이라 개설 후에는 코스 상세로 `replace` 이동해요. 모임방 API가 생기면 응답의 `crewId`로 모임방에 가도록 바꿔요(TODO).
 
 ---
 
@@ -169,7 +176,7 @@ src/
 | `Input` / `TextArea` | 입력칸 (라벨, 글자 수, 에러, 왼쪽 아이콘) | `<Input label="제목" leftIcon="search" />` |
 | `SelectSheet` | 누르면 아래에서 선택 창이 뜨는 셀렉트 | 지역 선택, 정렬 |
 | `Modal` | 아래에서 올라오는 모달 (ESC·바깥 클릭 시 닫힘) | 리뷰, 러닝 종료 확인 |
-| `Stepper` | − 숫자 + | 모집 인원 |
+| `Stepper` | − 숫자 + (`step` 간격, `size="sm"` 작은 크기, `format` 표시 글자) | 모집 인원, 매너점수 제한(±5), 참가확정시간(`30분`) |
 | `Checkbox` | 체크박스 + 라벨 | 마감된 모임 제외 |
 | `ListItem` | 한 줄 목록 + `>` 또는 오른쪽 요소 | 더보기 메뉴, 공지 목록 |
 | `Accordion` | 접고 펼치는 카드 | 더보기 메뉴 그룹, FAQ |
@@ -224,7 +231,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - **현재 사용자**는 `constants/user.js`의 `CURRENT_USER`(임시: 이름, 이메일, 지역, 매너점수)예요. 로그인을 붙이면 여기만 바꾸면 돼요.
 - **로그인 상태**는 `useAuthStore`에 있어요. 하단 탭은 로그인 전이면 `BOTTOM_TABS`의 `guest` 값([로그인])으로 바뀌고, 로그인 없이 `/mypage`에 들어오면 `/login`으로 보내요. 로그인·회원가입은 API(`/api/auth/login`, `/api/members`)로 연동돼 있지만, 다른 화면(모임·코스)은 아직 `CURRENT_USER.name`으로 '나'를 구분해요.
 - **회원가입 입력값**은 서버 `member` 테이블 기준이에요: `login_id`(로그인 아이디, PK는 `member_id`) · `password` · `email` · `phone`. 닉네임은 받지 않아요. 약관 동의는 `member_terms`에 저장될 값으로, 약관별 필수 여부는 `constants/terms.js`의 `required`에 있어요(서버 `is_mandatory`로 교체 예정). 입력 규칙(정규식)은 `pages/auth/AuthPage.jsx` 맨 위에 있어요.
-- **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 0~100점, 처음 50점. 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
+- **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 서버와 같이 0~200점, 처음 100점이에요(`constants/user.js`의 `MIN/MAX/INITIAL_MANNER_SCORE`). 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
 - **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
 
 ### API 연동

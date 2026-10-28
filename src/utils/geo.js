@@ -19,6 +19,28 @@ export const getTotalDistanceKm = (points) => {
 }
 
 /**
+ * 선(boxPoints: [{ x, y }]) 위에서 target({ x, y })과 가장 가까운 지점을 찾아요
+ * @returns { index, t, distance } — index 번째 점에서 다음 점 쪽으로 t(0~1)만큼 간 위치, 그 위치까지 거리
+ */
+export const findNearestOnLine = (target, boxPoints) => {
+  let best = { index: 0, t: 0, distance: Infinity }
+  for (let i = 0; i < boxPoints.length - 1; i++) {
+    const a = boxPoints[i]
+    const b = boxPoints[i + 1]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const lengthSq = dx * dx + dy * dy
+    const t = lengthSq === 0 ? 0 : Math.min(Math.max(((target.x - a.x) * dx + (target.y - a.y) * dy) / lengthSq, 0), 1)
+    const distance = Math.hypot(target.x - (a.x + dx * t), target.y - (a.y + dy * t))
+    if (distance < best.distance) best = { index: i, t, distance }
+  }
+  return best
+}
+
+/** 두 좌표 사이를 t(0~1)만큼 간 좌표 */
+export const interpolatePoint = (a, b, t) => ({ lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t })
+
+/**
  * 위도·경도 좌표들을 width×height 그림 안의 { x, y }로 바꿔요 (경로 미리보기용, 간단한 근사)
  * 경로가 그림 가운데에 오도록 맞추고, 위도는 위로 갈수록 커지므로 y는 뒤집어요.
  */

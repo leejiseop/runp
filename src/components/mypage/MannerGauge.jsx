@@ -1,8 +1,6 @@
 import Icon from '@/components/icons/Icon'
+import { MAX_MANNER_SCORE as MAX_SCORE, MIN_MANNER_SCORE as MIN_SCORE } from '@/constants/user'
 import styles from './MannerGauge.module.css'
-
-const MIN_SCORE = 0
-const MAX_SCORE = 100
 
 // 반원 위의 점 위치 계산: ratio 0 = 왼쪽 끝, 1 = 오른쪽 끝
 const CENTER_X = 100
