@@ -60,7 +60,7 @@
 
   /* Layout */
   --app-max-width: 480px;
-  --header-height: 56px;
+  --header-height: 76px;
   --bottom-nav-height: 64px;
   --page-padding-x: var(--space-5);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

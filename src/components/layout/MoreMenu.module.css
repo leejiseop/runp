@@ -21,7 +21,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 76px;
+  height: var(--header-height);
   padding-top: var(--space-3); /* 헤더(Header.module.css)와 같은 위치에 로고가 오도록 */
 }
 

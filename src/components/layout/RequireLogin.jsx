@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom'
-import { Button, EmptyState } from '@/components/common'
+import { Button } from '@/components/common'
 import { PATHS } from '@/constants/navigation'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './RequireLogin.module.css'
@@ -14,16 +14,11 @@ export default function RequireLogin() {
 
   return (
     <div className={styles.wrap}>
-      <EmptyState
-        icon="user"
-        title="로그인이 필요해요"
-        description="코스를 만들려면 먼저 로그인해 주세요."
-        action={
-          <Button to={PATHS.LOGIN} size="lg">
-            로그인하러 가기
-          </Button>
-        }
-      />
+      <p className={styles.title}>로그인이 필요해요</p>
+      <p className={styles.description}>코스를 만들려면 먼저 로그인해 주세요.</p>
+      <Button to={PATHS.LOGIN} size="lg" className={styles.button}>
+        로그인하러 가기
+      </Button>
     </div>
   )
 }

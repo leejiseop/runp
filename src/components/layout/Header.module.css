@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 76px;
+  height: var(--header-height);
   padding: var(--space-3) var(--page-padding-x) 0; /* 위쪽 여백: 로고가 화면 위에 붙어 보이지 않게 */
   background: var(--color-bg);
 }
