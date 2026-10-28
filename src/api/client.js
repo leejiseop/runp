@@ -8,8 +8,8 @@ import axios from 'axios'
  * - 로그인 토큰(Authorization 헤더, 401 이면 재발급)은 api/authInterceptor.js 가 붙여요
  */
 const client = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
-  timeout: 10000,
+  baseURL: import.meta.env.VITE_API_BASE_URL, //예를 들면 'http://localhost:8080', // 앞으로 모든 요청 앞에 이 주소가 자동으로 붙음
+  timeout: 10000,// 10초 동안 서버 응답 없으면 자동 취소
 })
 
 export class ApiError extends Error {

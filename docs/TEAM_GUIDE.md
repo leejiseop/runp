@@ -40,7 +40,7 @@ src/
 ├─ index.css                ← 전체 기본 스타일 (스크롤바 숨김 포함)
 ├─ styles/tokens.css        ← 색상·글자 크기·간격 등 디자인 값 ★
 │
-├─ api/                     ← 백엔드 API 호출 (client.js 공통 설정 + 기능별 파일: reviews.js, images.js)
+├─ api/                     ← 백엔드 API 호출 (client.js 공통 설정 + 기능별 파일: reviews.js, images.js, tags.js)
 │
 ├─ pages/                   ← 화면 1개 = 폴더 안의 [Page.jsx + Page.module.css] 한 쌍
 │  ├─ home/                 홈
@@ -64,7 +64,7 @@ src/
 │  ├─ meeting.js            모임 인원 규칙 (최소 2명 ~ 최대 4명)
 │  ├─ review.js             리뷰 글자 수·사진 장수 규칙 · 서버 에러 문구
 │  ├─ image.js              이미지 업로드 규칙 (용도 · JPG/PNG · 5MB)
-│  ├─ courseTags.js         코스 태그 그룹 (지형·노면·화장실·기타)
+│  ├─ courseTags.js         코스·리뷰 태그 규칙 (기타 10자 · 요청 칸 이름). 태그 목록은 GET /api/tags
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
 │  └─ guide.js, terms.js    이용안내 · 약관 본문
 │
@@ -95,6 +95,7 @@ src/
 | `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
 | `/mypage` | 마이페이지 (계정정보 · 매너점수 · 러닝 기록 · 계정 관리) | `pages/mypage/MyPage` | 로고 + 햄버거 |
 | `/mypage/records?tab=runs` | 내 러닝 기록 (runs / courses / reviews) | `pages/mypage/MyRecordsPage` | 뒤로가기 |
+| `/mypage/blocks` | 차단 목록 (당시 닉네임 · 함께 뛴 코스 · 함께 뛴 날 · 차단한 날 · 차단 해제). 마이페이지 [차단 목록 관리]에서 들어와요. `api/blocks.js` (GET·DELETE `/api/members/me/blocks`) | `pages/mypage/BlockListPage` | 뒤로가기 |
 | `/mypage/password` | 비밀번호 변경 (현재 비밀번호 · 새 비밀번호 · 확인). 마이페이지 [사용자 정보 수정]에서 들어와요 | `pages/mypage/PasswordChangePage` | 뒤로가기 |
 | `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
@@ -112,11 +113,11 @@ src/
 - **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
-- **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르는데, 태그 목록 API가 생기기 전까지는 **서버에 보내지 않아요**(TODO). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
+- **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
 - **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **20초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **코스 생성 흐름**: 방법 선택 → (직접 그리기 또는 GPS 기록) → **코스 확인** → 코스 목록. 코스 확인 화면은 `useCourseDraftStore`의 경로만 읽으니 **GPS 방식도 경로만 store에 넣으면 그대로 재사용**돼요. 그리던 경로는 선택 화면에서 새로 시작할 때 비워요(확인 화면에서 비우면 '경로 없음' 규칙 때문에 그리기 화면으로 튕겨요).
-- 코스 목록은 **기본 최신순**이라 방금 만든 코스가 맨 위에 보여요. 코스 태그는 그룹별로 지형·화장실은 하나만, 노면·기타는 여러 개 고를 수 있어요.
+- 코스 목록은 **기본 최신순**이라 방금 만든 코스가 맨 위에 보여요. 코스·리뷰 태그 목록은 서버(`GET /api/tags`)에서 받아요(`hooks/useTagCategories`, 한 번 받으면 화면끼리 같이 써요). 지형·노면·화장실은 카테고리마다 하나만 고를 수 있고(필수 아님), 기타는 목록 없이 10자 이내로 직접 입력해요.
 - 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
 
 ---
@@ -197,7 +198,7 @@ src/
   | 데이터 | 주요 필드 |
   |---|---|
   | 코스 | `id, title, district, dong, startLat, startLng, distanceKm, paceSec, likes, completions, tags[{label, highlight}], recommended, limitNotice?, createdAt` |
-  | 리뷰 (API) | `reviewId, content, imageUrl, createdAt("2026-10-21T19:20:00+09:00"), mine` — 작성자 이름·별점·태그는 응답에 없어요 |
+  | 리뷰 (API) | `reviewId, content, imageUrl, createdAt("2026-10-21T19:20:00+09:00"), mine, tags?[{tagId, category, name}]` — 작성자 이름·별점은 응답에 없어요. `tags`는 백엔드 추가 예정이라 오기 전까지 리뷰 내용 아래 태그가 안 보여요 |
   | 모임 | `id, courseId, date("2026-10-24"), time("06:30"), paceSec, max(2~4), status(OPEN/RUNNING/FINISHED), host, participants[], comments[]` |
 
 - **단위:** 페이스는 **초/km 숫자**(`330`)로 저장하고, 화면 표시는 `formatPace(330)` → `5'30"`로 해요. 거리는 km 숫자예요.
@@ -288,6 +289,6 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
 - [ ] 러닝 중 다른 화면 이동 시 처리 정책
 - [x] 리뷰 API 연동 (목록·작성·수정·삭제, 사진 업로드)
-- [ ] 리뷰 지형·노면·화장실 태그 (태그 목록 API 필요)
+- [x] 리뷰 지형·노면·화장실·기타 태그 (태그 목록 API 연동)
 - [ ] 마이페이지 "내가 쓴 후기" API 연동
 - [ ] 코스 이미지 업로드 — `uploadImage(file, IMAGE_PURPOSE.COURSE)`로 연결 가능
