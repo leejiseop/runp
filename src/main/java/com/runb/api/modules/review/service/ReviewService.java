@@ -16,6 +16,7 @@ import com.runb.api.modules.review.dto.ReviewCreateRequest;
 import com.runb.api.modules.review.dto.ReviewCreateResponse;
 import com.runb.api.modules.review.dto.ReviewListResponse;
 import com.runb.api.modules.review.dto.ReviewListResponse.ReviewItem;
+import com.runb.api.modules.review.dto.ReviewListResponse.ReviewTagItem;
 import com.runb.api.modules.review.dto.ReviewUpdateRequest;
 import com.runb.api.modules.review.dto.ReviewUpdateResponse;
 import com.runb.api.modules.review.entity.Review;
@@ -24,6 +25,7 @@ import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
 import com.runb.api.modules.running.repository.RunningRecordRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
@@ -75,6 +77,9 @@ public class ReviewService {
         List<Review> page = hasNext ? reviews.subList(0, size) : reviews;
         Long nextCursor = hasNext ? page.getLast().getId() : null;
 
+        Map<Long, List<ReviewTagItem>> tagsByReviewId =
+                reviewTagService.findTagsByReviewId(page.stream().map(Review::getId).toList());
+
         List<ReviewItem> items = page.stream()
                 .map(review -> new ReviewItem(
                         review.getId(),
@@ -82,7 +87,8 @@ public class ReviewService {
                         review.getImageUrl(),
                         review.getCreatedAt(),
                         // getMember().getId() 는 지연 로딩 프록시에서도 회원을 조회하지 않고 ID만 꺼낸다
-                        review.getMember().getId().equals(memberId)
+                        review.getMember().getId().equals(memberId),
+                        tagsByReviewId.getOrDefault(review.getId(), List.of())
                 ))
                 .toList();
         return new ReviewListResponse(items, hasNext, nextCursor);
