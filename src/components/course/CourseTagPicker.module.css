@@ -14,3 +14,15 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* 태그 목록 불러오는 중 · 실패 안내 */
+.status {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.errorRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -4,12 +4,14 @@ import { Button, ImagePicker, Input, TextArea } from '@/components/common'
 import CourseTagPicker from '@/components/course/CourseTagPicker'
 import SubHeader from '@/components/layout/SubHeader'
 import LiveRouteMap from '@/components/meeting/LiveRouteMap'
+import { EMPTY_TAG_SELECTION } from '@/constants/courseTags'
 import { PATHS } from '@/constants/navigation'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
 import useCourseStore from '@/stores/useCourseStore'
 import useRunRecordStore from '@/stores/useRunRecordStore'
 import { getTotalDistanceKm } from '@/utils/geo'
 import { getDistrictName } from '@/utils/loadKakaoMap'
+import { getTagNames } from '@/utils/tag'
 import styles from './CourseConfirmPage.module.css'
 
 /**
@@ -30,7 +32,7 @@ export default function CourseConfirmPage() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [images, setImages] = useState([]) // 최대 1장
-  const [tags, setTags] = useState([])
+  const [tags, setTags] = useState(EMPTY_TAG_SELECTION)
   const [district, setDistrict] = useState(null) // 출발점의 구 이름 (예: 영등포구)
 
   // 출발점 좌표로 구 이름 찾기 (카카오 주소 변환)
@@ -60,7 +62,8 @@ export default function CourseConfirmPage() {
       district: district ?? '위치 미확인',
       points,
       distanceKm,
-      tags,
+      // 코스 등록 API 연동 전이라 태그 이름만 저장해요. 연동하면 utils/tag.js 의 toTagRequest(tags) 를 요청에 넣어요
+      tags: getTagNames(tags),
       imageUrl: images[0] ?? null,
     })
     // GPS로 만든 코스 = 내가 첫 완주자: 방금 저장한 러닝 기록을 이 코스에 연결하고 완주 수 +1
