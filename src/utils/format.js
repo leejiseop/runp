@@ -8,6 +8,13 @@ export const formatPace = (secondsPerKm) => {
   return `${min}'${sec}"`
 }
 
+/** 330(초/km) → "05:30" (API 에 보내는 mm:ss 형식) */
+export const toPaceText = (secondsPerKm) => {
+  const min = String(Math.floor(secondsPerKm / 60)).padStart(2, '0')
+  const sec = String(secondsPerKm % 60).padStart(2, '0')
+  return `${min}:${sec}`
+}
+
 /** 거리 × 페이스 → "약 32분" */
 export const formatDuration = (km, secondsPerKm) => `약 ${Math.round((km * secondsPerKm) / 60)}분`
 
@@ -29,4 +36,19 @@ export const formatElapsed = (totalSec) => {
   const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0')
   const s = String(totalSec % 60).padStart(2, '0')
   return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`
+}
+
+const DAYS = ['일', '월', '화', '수', '목', '금', '토']
+const pad = (n) => String(n).padStart(2, '0')
+
+/** 서버 일시(ISO) → "10/12(일) 07:00" (보는 사람 기기의 시간대 기준) */
+export const formatDayTime = (iso) => {
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 서버 일시(ISO) → "2026.10.12" */
+export const formatDotDate = (iso) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`
 }

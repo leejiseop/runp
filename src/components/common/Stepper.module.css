@@ -20,3 +20,19 @@
   text-align: center;
   color: var(--color-navy);
 }
+
+/* 좁은 칸용 작은 크기 (모임 개설의 매너점수 제한 · 참가확정시간) */
+.sm {
+  gap: var(--space-1);
+}
+
+.sm .button {
+  width: 26px;
+  height: 26px;
+}
+
+.sm .value {
+  min-width: 36px;
+  font-size: var(--font-size-md);
+  white-space: nowrap;
+}

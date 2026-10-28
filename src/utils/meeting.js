@@ -14,9 +14,10 @@ export const formatMeetingDate = (date, time) => `${formatMeetingDay(date)} ${ti
 /** "19:00" → "오후", "06:30" → "오전" */
 export const getAmPm = (time) => (Number(time.slice(0, 2)) < 12 ? '오전' : '오후')
 
-/** 오늘 날짜 "YYYY-MM-DD" (date input의 기본값·최솟값용) */
-export const getTodayString = () => {
+/** 오늘 날짜 "YYYY-MM-DD" (date input의 기본값·최솟값용). daysLater 를 주면 그만큼 뒤의 날짜 */
+export const getTodayString = (daysLater = 0) => {
   const d = new Date()
+  d.setDate(d.getDate() + daysLater)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 

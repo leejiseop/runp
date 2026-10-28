@@ -1,5 +1,7 @@
-// 가입하면 처음 받는 매너점수 (0~100)
-export const INITIAL_MANNER_SCORE = 50
+// 매너점수 범위와 가입하면 처음 받는 점수 — 서버(runp-api Mannerscore)와 같은 값
+export const MIN_MANNER_SCORE = 0
+export const MAX_MANNER_SCORE = 200
+export const INITIAL_MANNER_SCORE = 100
 
 // TODO: 로그인 기능이 생기면 로그인한 사용자 정보로 교체
 export const CURRENT_USER = {
@@ -7,7 +9,7 @@ export const CURRENT_USER = {
   name: '런팟러너',
   email: 'runner@runp.kr',
   region: '서울 · 마포구',
-  mannerScore: 61, // 매너점수 (0~100, 처음엔 INITIAL_MANNER_SCORE)
+  mannerScore: 122, // 매너점수 (0~200, 처음엔 INITIAL_MANNER_SCORE)
 }
 
 // 비밀번호 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 회원가입·비밀번호 변경에서 같이 써요.

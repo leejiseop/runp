@@ -1,0 +1,52 @@
+/* 회원 탈퇴 화면 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 탈퇴 전 안내 목록 */
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.noticeItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.noticeIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-text-sub);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-top: var(--space-2);
+}
+
+/* 서버에서 거절했을 때 문구 (비밀번호가 틀린 경우 등) */
+.formError {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
