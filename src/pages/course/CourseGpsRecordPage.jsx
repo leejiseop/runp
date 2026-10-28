@@ -10,8 +10,11 @@ import useCourseDraftStore from '@/stores/useCourseDraftStore'
 import { formatElapsed } from '@/utils/format'
 import styles from './CourseGpsRecordPage.module.css'
 
+// GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
+const NO_MARKERS = []
+
 /**
- * GPS 코스 생성 2단계: 코스 기록 (20초마다 지점 기록 · 일시정지/재시작)
+ * GPS 코스 생성 2단계: 코스 기록 (3초마다 지점 기록 · 일시정지/재시작)
  * - [기록 완료]: 500m 이상 기록하면 눌려요 → 러닝 기록 화면으로
  * - [기록 그만두기]: 기록을 버리고 나가요 (확인창)
  */
@@ -42,7 +45,7 @@ export default function CourseGpsRecordPage() {
       <SubHeader title="코스 기록" />
 
       <div className={styles.map}>
-        <KakaoRouteMap points={recorder.points} currentPosition={recorder.position} />
+        <KakaoRouteMap points={recorder.points} markers={NO_MARKERS} currentPosition={recorder.position} />
         <span className={`${styles.status} ${recorder.isPaused ? styles.paused : ''}`}>
           {recorder.isPaused ? '일시정지' : '기록 중'}
         </span>

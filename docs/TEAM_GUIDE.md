@@ -85,7 +85,7 @@ src/
 | `/courses/new` | 코스 만들기 — 방법 선택 (GPS / 직접 그리기) | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
 | `/courses/new/draw` | 코스 직접 그리기 (카카오맵 터치 → 보행자 경로로 구간 이어붙이기 · 순환 코스 · 구간 되돌리기 · 1km 이상 그리기 완료) | `pages/course/CourseDrawPage` | 뒤로가기 |
 | `/courses/new/gps` | GPS 코스 생성 — 러닝 시작 안내 (현재 위치 지도 · 안내사항 · 코스 생성 시작) | `pages/course/CourseGpsReadyPage` | 뒤로가기 |
-| `/courses/new/gps/record` | GPS 코스 생성 — 코스 기록 (20초마다 지점 · 거리/시간 · 일시정지/재시작 · 기록 완료/그만두기) | `pages/course/CourseGpsRecordPage` | 뒤로가기 |
+| `/courses/new/gps/record` | GPS 코스 생성 — 코스 기록 (3초마다 지점 · 거리/시간 · 일시정지/재시작 · 기록 완료/그만두기) | `pages/course/CourseGpsRecordPage` | 뒤로가기 |
 | `/courses/new/gps/result` | GPS 코스 생성 — 러닝 기록 (날짜·코스·페이스·이동시간 · 기존 코스 비교 · 저장하기) | `pages/course/CourseGpsResultPage` | 뒤로가기 |
 | `/courses/new/confirm?method=draw` | 코스 확인 (경로 썸네일·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
@@ -116,7 +116,7 @@ src/
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
-- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **20초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
+- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **코스 직접 그리기 규칙** (`hooks/useCourseDrawer.js`, 숫자는 `constants/courseDraw.js`):
   - 첫 터치는 지점 하나만 찍어요. 다음 터치부터는 **마지막 지점 → 터치한 곳의 보행자 경로**를 서버(`POST /api/courses/ors`)에서 받아 구간으로 이어붙여요.

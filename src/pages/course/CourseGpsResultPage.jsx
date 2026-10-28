@@ -34,6 +34,9 @@ import { getTotalDistanceKm } from '@/utils/geo'
 import { getTodayDotString } from '@/utils/review'
 import styles from './CourseGpsResultPage.module.css'
 
+// GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
+const NO_MARKERS = []
+
 /**
  * GPS 코스 생성 3단계: 러닝 기록
  * GPS로 코스를 만드는 것 = 그 코스의 첫 러닝 기록이라서, 기록을 보여주고 저장 방법을 골라요.
@@ -125,7 +128,7 @@ export default function CourseGpsResultPage() {
 
       {/* 뛴 경로 지도 (points를 카카오 지도에 선으로 그림) */}
       <div className={styles.map}>
-        <KakaoRouteMap points={points} />
+        <KakaoRouteMap points={points} markers={NO_MARKERS} />
       </div>
 
       <div className={styles.row}>
