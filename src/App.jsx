@@ -18,6 +18,7 @@ import MeetingCreatePage from '@/pages/meeting/MeetingCreatePage'
 import MeetingRoomPage from '@/pages/meeting/MeetingRoomPage'
 import RunningPage from '@/pages/meeting/RunningPage'
 import MeetingListPage from '@/pages/meeting/MeetingListPage'
+import BlockListPage from '@/pages/mypage/BlockListPage'
 import MyPage from '@/pages/mypage/MyPage'
 import MyRecordsPage from '@/pages/mypage/MyRecordsPage'
 import PasswordChangePage from '@/pages/mypage/PasswordChangePage'
@@ -55,6 +56,7 @@ export default function App() {
           <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
           <Route path={PATHS.MY_RECORDS} element={<MyRecordsPage />} />
           <Route path={PATHS.PASSWORD_CHANGE} element={<PasswordChangePage />} />
+          <Route path={PATHS.BLOCK_LIST} element={<BlockListPage />} />
           <Route path={PATHS.GUIDE} element={<GuidePage />} />
           <Route path={PATHS.TERMS} element={<TermsPage />} />
           <Route path={PATHS.NOTICES} element={<NoticeListPage />} />
