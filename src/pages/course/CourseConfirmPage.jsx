@@ -32,7 +32,8 @@ import { getTagNames, toTagRequest } from '@/utils/tag'
 // getTagNames: 고른 태그 → 이름 목록 (가짜 저장소에 넣을 때)
 import {IMAGE_ACCEPT, IMAGE_PURPOSE} from "@/constants/image" // 업로드 용도(course, course-thumbnail)와 허용 형식
 import {PATHS} from '@/constants/navigation'
-import useCourseDraftStore from '@/stores/useCourseDraftStore'
+import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
+// getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
 import useCourseStore from '@/stores/useCourseStore'
 import useRunRecordStore from '@/stores/useRunRecordStore'
 import {getTotalDistanceKm} from '@/utils/geo'
@@ -47,6 +48,7 @@ export default function CourseConfirmPage() {
 
     // ==== 이전 화면에서 넘어온 값 (useCourseDraftStore) ====
     const points = useCourseDraftStore((state) => state.points) // 경로 [{lat, lng}, ...]
+    const segments = useCourseDraftStore((state) => state.segments) // 그리기: 구간별 보행자 경로 (leejiseop 님)
     const elapsedSec = useCourseDraftStore((state) => state.elapsedSec) // 운동 시간(초), GPS만 있음
 
     // ==== 가짜 저장소 (목업) - 코스 목록/마이페이지가 이걸 읽어서 같이 넣어둠 ====
@@ -89,7 +91,8 @@ export default function CourseConfirmPage() {
     const retryPath = method === 'draw' ? PATHS.COURSE_DRAW : PATHS.COURSE_GPS_READY
     if (points.length < 2) return <Navigate to={retryPath} replace/>
 
-    const distanceKm = getTotalDistanceKm(points) // 프론트 계산 거리(서버가 다시 재서 90~101%인지 검증)
+    // 그리기는 구간별 보행자 경로 거리(서버 응답)의 합, GPS는 좌표 사이 거리의 합 (서버가 다시 재서 90~101% 검증)
+    const distanceKm = method === 'draw' ? getDrawDistanceKm(segments) : getTotalDistanceKm(points)
 
     // ==== 사진 고르기: 화면용 주소와 업로드용 파일을 같이 기억 ====
     // ImagePicker는 (새 주소 목록, 이번에 추가한 [{url, file}])을 넘겨줌
