@@ -63,6 +63,7 @@ export default function MyPage() {
           <ListItem icon="close" title="차단 목록 관리" to={PATHS.BLOCK_LIST} />
           <ListItem icon="edit" title="사용자 정보 수정" description="비밀번호 변경" to={PATHS.PASSWORD_CHANGE} />
           <ListItem icon="logout" title="로그아웃" onClick={logout} />
+          <ListItem icon="user" title="회원 탈퇴" to={PATHS.WITHDRAW} />
         </Card>
       </section>
     </div>
