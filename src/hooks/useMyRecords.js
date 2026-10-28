@@ -17,12 +17,18 @@ export default function useMyRecords() {
   const soloRecords = useRunRecordStore((state) => state.records)
 
   // 1) 혼자 달린 기록 (GPS 코스 생성 → 러닝 기록에서 저장)
-  const soloRuns = soloRecords.map((record) => ({
-    key: `solo-${record.id}`,
-    title: record.courseId ? getCourse(record.courseId).title : '새 코스 기록',
-    description: `${record.date} · ${record.distanceKm.toFixed(2)}km · ${formatElapsed(record.elapsedSec)}`,
-    to: record.courseId ? courseDetailPath(record.courseId) : undefined,
-  }))
+  // 같은 코스로 완주 기록하면 courseId에 서버 코스 번호가 들어오는데, 가짜 코스 목록에는 그 코스가 없을 수 있음
+  // → 못 찾으면 기본 문구로 보여주고 링크는 만들지 않음 (마이페이지가 깨지지 않게)
+  // TODO: 내 기록 API(GET /api/me/records) 연결하면 서버가 코스 이름을 같이 주므로 삭제
+  const soloRuns = soloRecords.map((record) => {
+    const course = record.courseId? getCourse(record.courseId) : undefined
+    return {
+      key: `solo-${record.id}`,
+      title: course?.title ?? (record.courseId? '기존 코스 완주 기록' : '새 코스 기록'),
+      description: `${record.date} · ${record.distanceKm.toFixed(2)}km · ${formatElapsed(record.elapsedSec)}`,
+      to: course? courseDetailPath(record.courseId) : undefined,
+    }
+  })
 
   // 2) 모임에서 끝까지 달린 기록 (종료된 모임 중 내가 참가한 것)
   const meetingRuns = meetings
