@@ -37,3 +37,18 @@ export const formatElapsed = (totalSec) => {
   const s = String(totalSec % 60).padStart(2, '0')
   return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`
 }
+
+const DAYS = ['일', '월', '화', '수', '목', '금', '토']
+const pad = (n) => String(n).padStart(2, '0')
+
+/** 서버 일시(ISO) → "10/12(일) 07:00" (보는 사람 기기의 시간대 기준) */
+export const formatDayTime = (iso) => {
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 서버 일시(ISO) → "2026.10.12" */
+export const formatDotDate = (iso) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`
+}

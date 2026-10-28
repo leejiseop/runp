@@ -1,0 +1,89 @@
+import { useEffect, useRef, useState } from 'react'
+import { getWalkingRoute } from '@/api/courses'
+import { LOOP_RADIUS_M, MAX_DRAW_COURSE_KM, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM } from '@/constants/courseDraw'
+import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
+import { getDistanceKm } from '@/utils/geo'
+
+/** 경로 요청 에러 → constants/courseDraw.js 의 ROUTE_ERROR_MESSAGES key */
+const toRouteError = (error) => {
+  if (error?.status === 429) return 'rateLimit'
+  if (error?.serverMessage === 'ROUTE_POINT_NOT_FOUND') return 'noRoad'
+  return 'failed'
+}
+
+/**
+ * 코스 직접 그리기: 지도를 터치할 때마다 보행자 경로를 이어붙여요
+ * - 첫 터치: 지점 하나만 찍어요
+ * - 다음 터치부터: 마지막 지점 → 터치한 곳의 보행자 경로를 서버(ORS)에서 받아 구간으로 이어붙여요
+ * - 출발 지점 30m 안을 터치하면 출발 지점으로 이어서 순환 코스 완성 (그 뒤로는 되돌리기 전까지 못 찍어요)
+ * - 총거리는 30km까지: 이미 30km면 경로를 요청하지 않고, 받은 구간을 더해 30km를 넘으면 그 구간은 버려요 (둘 다 안내창)
+ * - 경로를 받는 동안은 터치·되돌리기·완료를 막아요
+ * 경로는 useCourseDraftStore에 쌓여서 코스 확인 화면에서 그대로 써요.
+ */
+export default function useCourseDrawer() {
+  const anchors = useCourseDraftStore((state) => state.anchors)
+  const segments = useCourseDraftStore((state) => state.segments)
+  const points = useCourseDraftStore((state) => state.points)
+  const isLoop = useCourseDraftStore((state) => state.isLoop)
+  const startDraw = useCourseDraftStore((state) => state.startDraw)
+  const addSegment = useCourseDraftStore((state) => state.addSegment)
+  const undoSegment = useCourseDraftStore((state) => state.undoSegment)
+
+  const [isRouting, setIsRouting] = useState(false)
+  const [routeError, setRouteError] = useState(null) // null | 'noRoad' | 'rateLimit' | 'tooLong' | 'failed'
+  // 진행 중인 경로 요청 — 더블탭처럼 화면이 다시 그려지기 전에 들어온 터치도 막고, 화면을 벗어나면 취소해요
+  const requestRef = useRef(null)
+
+  useEffect(() => () => requestRef.current?.abort(), [])
+
+  const addPoint = async (point) => {
+    if (requestRef.current) return
+    const draft = useCourseDraftStore.getState()
+    if (draft.isLoop) return
+    if (draft.anchors.length === 0) {
+      startDraw(point)
+      return
+    }
+    const drawnKm = getDrawDistanceKm(draft.segments)
+    if (drawnKm >= MAX_DRAW_COURSE_KM) {
+      setRouteError('maxDistance')
+      return
+    }
+
+    const start = draft.anchors[0]
+    const closesLoop = draft.anchors.length >= 2 && getDistanceKm(start, point) * 1000 <= LOOP_RADIUS_M
+    const request = new AbortController()
+    requestRef.current = request
+    setIsRouting(true)
+
+    try {
+      const route = await getWalkingRoute({ from: draft.anchors[draft.anchors.length - 1], to: closesLoop ? start : point }, request.signal)
+      if (route.distanceKm > MAX_SEGMENT_KM) setRouteError('tooLong')
+      else if (drawnKm + route.distanceKm > MAX_DRAW_COURSE_KM) setRouteError('maxDistance')
+      else if (route.distanceKm > 0) addSegment(route, closesLoop) // 길이 0(같은 곳 다시 터치)은 더하지 않아요
+    } catch (error) {
+      if (!request.signal.aborted) setRouteError(toRouteError(error))
+    } finally {
+      if (!request.signal.aborted) {
+        requestRef.current = null
+        setIsRouting(false)
+      }
+    }
+  }
+
+  const distanceKm = getDrawDistanceKm(segments)
+
+  return {
+    points,
+    markers: isLoop ? anchors.slice(0, -1) : anchors, // 순환이면 마지막 지점은 출발 지점과 겹쳐서 번호를 빼요
+    anchorCount: anchors.length,
+    distanceKm,
+    isLoop,
+    isRouting,
+    isLongEnough: distanceKm >= MIN_DRAW_COURSE_KM, // 코스로 만들 만큼 그렸는지
+    routeError,
+    clearRouteError: () => setRouteError(null),
+    addPoint,
+    undo: undoSegment,
+  }
+}

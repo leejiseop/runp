@@ -56,13 +56,14 @@ export default function MyPage() {
         </Card>
       </section>
 
-      {/* 계정 관리 — TODO: 차단 목록 화면 구현 */}
+      {/* 계정 관리 */}
       <section>
         <SectionHeader title="계정 관리" />
         <Card padding="none">
-          <ListItem icon="close" title="차단 목록 관리" onClick={() => {}} />
+          <ListItem icon="close" title="차단 목록 관리" to={PATHS.BLOCK_LIST} />
           <ListItem icon="edit" title="사용자 정보 수정" description="비밀번호 변경" to={PATHS.PASSWORD_CHANGE} />
           <ListItem icon="logout" title="로그아웃" onClick={logout} />
+          <ListItem icon="user" title="회원 탈퇴" to={PATHS.WITHDRAW} />
         </Card>
       </section>
     </div>

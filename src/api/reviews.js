@@ -4,7 +4,8 @@ import client from './client'
 /**
  * 리뷰 목록 (최신순, cursor 방식)
  * @param cursor  이전 응답의 nextCursor. 첫 페이지는 생략
- * @returns { reviews: [{ reviewId, content, imageUrl, createdAt, mine }], hasNext, nextCursor }
+ * @returns { reviews: [{ reviewId, content, imageUrl, createdAt, mine, tags? }], hasNext, nextCursor }
+ * TODO: tags: [{ tagId, category, name }] 는 아직 서버 응답에 없어요 (백엔드 추가 예정, 없으면 화면에 태그가 안 보여요)
  */
 export const getReviews = ({ courseId, cursor, size = REVIEW_PAGE_SIZE }) =>
   client.get('/api/reviews', { params: { courseId, cursor, size } }) // cursor 가 없으면 axios 가 빼고 보내요

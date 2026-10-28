@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, ImagePicker, Input } from '@/components/common'
 import { getErrorMessage } from '@/api/client'
+import { EMPTY_TAG_SELECTION } from '@/constants/courseTags'
 import { IMAGE_ACCEPT, IMAGE_CONTENT_TYPES, MAX_IMAGE_FILE_SIZE } from '@/constants/image'
 import { MAX_REVIEW_CONTENT, MAX_REVIEW_PHOTOS, REVIEW_ERROR_MESSAGES } from '@/constants/review'
 import CourseTagPicker from './CourseTagPicker'
@@ -10,14 +11,14 @@ import styles from './ReviewForm.module.css'
  * 리뷰 작성·수정 폼
  * @param initialReview  수정할 때 기존 리뷰 (작성할 때는 없음)
  * @param onSave         저장 시 { content, tags, image } 를 넘겨줘요. 실패하면 에러를 던지면 폼에 문구가 떠요
- *                       tags: 고른 태그 이름 목록 (코스 확인 화면과 같은 태그)
+ *                       tags: 고른 태그 { tags, etcTag } (CourseTagPicker 의 value, 코스 확인 화면과 같은 태그)
  *                       image: 기존 사진이면 { url }, 새로 고른 사진이면 { url, file }, 사진 없음이면 null
  * 태그는 작성할 때만 고를 수 있어요 (서버 수정 API는 내용·사진만 바꿔요)
  */
 export default function ReviewForm({ initialReview, onCancel, onSave }) {
   const isEdit = Boolean(initialReview)
   const [content, setContent] = useState(initialReview?.content ?? '')
-  const [tags, setTags] = useState([])
+  const [tags, setTags] = useState(EMPTY_TAG_SELECTION)
   const [image, setImage] = useState(initialReview?.imageUrl ? { url: initialReview.imageUrl } : null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')

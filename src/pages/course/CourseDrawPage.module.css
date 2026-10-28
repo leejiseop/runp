@@ -40,9 +40,24 @@
   color: var(--color-primary);
 }
 
-/* TODO(임시): [(임시)그리기 완료] 버튼 — 나중에 삭제 */
-.tempButton {
-  margin-top: var(--space-1);
+/* 경로를 찾는 중 */
+.routing {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* [그리기 완료] 아래: 최소 거리까지 남은 거리 */
+.remaining {
+  margin-top: var(--space-2);
   font-size: var(--font-size-xs);
-  text-decoration: underline;
+  text-align: center;
+  color: var(--color-text-sub);
+}
+
+/* 경로 요청 실패 안내창 */
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
 }

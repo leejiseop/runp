@@ -16,6 +16,8 @@ export const PATHS = {
   MYPAGE: '/mypage',
   MY_RECORDS: '/mypage/records', // ?tab=runs | courses | reviews
   PASSWORD_CHANGE: '/mypage/password', // 마이페이지 [사용자 정보 수정]
+  BLOCK_LIST: '/mypage/blocks', // 마이페이지 [차단 목록 관리]
+  WITHDRAW: '/mypage/withdraw', // 마이페이지 [회원 탈퇴]
   LOGIN: '/login', // 로그인 · 회원가입 ?tab=login | signup
   GUIDE: '/guide',
   TERMS: '/terms/:type',

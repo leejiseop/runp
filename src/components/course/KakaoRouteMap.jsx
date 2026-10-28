@@ -13,15 +13,23 @@ const STATUS_MESSAGES = {
 /**
  * 카카오맵 위에 경로를 그리는 지도 (코스 직접 그리기, GPS 코스 기록에서 사용)
  * - points가 바뀌면 지점(번호)과 선을 다시 그려요
- * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요. 처음 한 번만 연결되니 store 함수처럼 바뀌지 않는 함수를 넘겨주세요.
+ * - 더블탭 확대는 꺼 뒀어요 (지점을 찍다가 지도가 확대되지 않도록)
+ * @param markers          (선택) 번호 지점으로 표시할 좌표. 없으면 points의 모든 좌표에 번호를 붙여요
+ *                         (직접 그리기: 선은 보행자 경로 전체, 번호는 사용자가 찍은 지점만)
+ * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요
  * @param currentPosition  (선택) 내 현재 위치 { lat, lng } — 파란 점으로 표시하고 지도 가운데로 따라가요
  */
-export default function KakaoRouteMap({ points, onMapClick, currentPosition }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
   const myDotRef = useRef(null) // 현재 위치 점
+  const onMapClickRef = useRef(onMapClick) // 지도 클릭 연결은 한 번만 하고, 부를 함수는 항상 최신으로
   const [status, setStatus] = useState('loading') // loading | ready | noKey | error
+
+  useEffect(() => {
+    onMapClickRef.current = onMapClick
+  })
 
   // 1) 처음 한 번: SDK 불러오기 → 지도 만들기 → 클릭 연결 → 현재 위치로 이동
   useEffect(() => {
@@ -33,14 +41,13 @@ export default function KakaoRouteMap({ points, onMapClick, currentPosition }) {
         const map = new kakao.maps.Map(containerRef.current, {
           center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
           level: 4, // 숫자가 작을수록 확대
+          disableDoubleClickZoom: true,
         })
         mapRef.current = map
 
-        if (onMapClick) {
-          kakao.maps.event.addListener(map, 'click', (event) => {
-            onMapClick({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
-          })
-        }
+        kakao.maps.event.addListener(map, 'click', (event) => {
+          onMapClickRef.current?.({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
+        })
 
         navigator.geolocation?.getCurrentPosition(({ coords }) => {
           map.setCenter(new kakao.maps.LatLng(coords.latitude, coords.longitude))
@@ -55,7 +62,7 @@ export default function KakaoRouteMap({ points, onMapClick, currentPosition }) {
     return () => {
       isLeaving = true
     }
-  }, [onMapClick])
+  }, [])
 
   // 2) points가 바뀔 때마다: 이전에 그린 것 지우고 → 선과 번호 지점 다시 그리기
   useEffect(() => {
@@ -73,16 +80,16 @@ export default function KakaoRouteMap({ points, onMapClick, currentPosition }) {
       strokeColor: '#2563eb',
       strokeOpacity: 0.9,
     })
-    const dots = path.map(
-      (position, index) =>
+    const dots = markers.map(
+      (marker, index) =>
         new kakao.maps.CustomOverlay({
           map,
-          position,
+          position: new kakao.maps.LatLng(marker.lat, marker.lng),
           content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index + 1}</div>`,
         }),
     )
     drawnRef.current = [line, ...dots]
-  }, [points, status])
+  }, [points, markers, status])
 
   // 3) 현재 위치가 바뀔 때마다: 파란 점 옮기고 지도 가운데로
   useEffect(() => {
