@@ -40,7 +40,7 @@ src/
 ├─ index.css                ← 전체 기본 스타일 (스크롤바 숨김 포함)
 ├─ styles/tokens.css        ← 색상·글자 크기·간격 등 디자인 값 ★
 │
-├─ api/                     ← 백엔드 API 호출 (client.js 공통 설정 + 기능별 파일: reviews.js, images.js, tags.js)
+├─ api/                     ← 백엔드 API 호출 (client.js 공통 설정 + 기능별 파일: reviews.js, images.js, tags.js, courses.js)
 │
 ├─ pages/                   ← 화면 1개 = 폴더 안의 [Page.jsx + Page.module.css] 한 쌍
 │  ├─ home/                 홈
@@ -65,12 +65,13 @@ src/
 │  ├─ review.js             리뷰 글자 수·사진 장수 규칙 · 서버 에러 문구
 │  ├─ image.js              이미지 업로드 규칙 (용도 · JPG/PNG · 5MB)
 │  ├─ courseTags.js         코스·리뷰 태그 규칙 (기타 10자 · 요청 칸 이름). 태그 목록은 GET /api/tags
+│  ├─ courseDraw.js         코스 직접 그리기 규칙 (순환 30m · 구간 최대 1km · 총 1km~30km) · 경로 에러 문구
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
 │  └─ guide.js, terms.js    이용안내 · 약관 본문
 │
 ├─ mocks/                   ← 임시 데이터 (API 연동하면 삭제)
 ├─ stores/                  ← zustand 전역 상태 (모임, 찜)
-├─ hooks/                   ← 재사용 로직 (GPS 추적, 화면 꺼짐 방지, 모달 공통 동작)
+├─ hooks/                   ← 재사용 로직 (GPS 추적, 코스 그리기, 화면 꺼짐 방지, 모달 공통 동작)
 └─ utils/                   ← 계산·표시용 함수 (거리·페이스 표시, 날짜, 좌표 거리)
 ```
 
@@ -82,7 +83,7 @@ src/
 |---|---|---|---|
 | `/` | 홈 | `pages/home/HomePage` | 로고 + 햄버거 |
 | `/courses/new` | 코스 만들기 — 방법 선택 (GPS / 직접 그리기) | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
-| `/courses/new/draw` | 코스 직접 그리기 (카카오맵 터치로 지점 찍기 · 되돌리기 · 그리기 완료) | `pages/course/CourseDrawPage` | 뒤로가기 |
+| `/courses/new/draw` | 코스 직접 그리기 (카카오맵 터치 → 보행자 경로로 구간 이어붙이기 · 순환 코스 · 구간 되돌리기 · 1km 이상 그리기 완료) | `pages/course/CourseDrawPage` | 뒤로가기 |
 | `/courses/new/gps` | GPS 코스 생성 — 러닝 시작 안내 (현재 위치 지도 · 안내사항 · 코스 생성 시작) | `pages/course/CourseGpsReadyPage` | 뒤로가기 |
 | `/courses/new/gps/record` | GPS 코스 생성 — 코스 기록 (20초마다 지점 · 거리/시간 · 일시정지/재시작 · 기록 완료/그만두기) | `pages/course/CourseGpsRecordPage` | 뒤로가기 |
 | `/courses/new/gps/result` | GPS 코스 생성 — 러닝 기록 (날짜·코스·페이스·이동시간 · 기존 코스 비교 · 저장하기) | `pages/course/CourseGpsResultPage` | 뒤로가기 |
@@ -96,6 +97,7 @@ src/
 | `/mypage` | 마이페이지 (계정정보 · 매너점수 · 러닝 기록 · 계정 관리) | `pages/mypage/MyPage` | 로고 + 햄버거 |
 | `/mypage/records?tab=runs` | 내 러닝 기록 (runs / courses / reviews) | `pages/mypage/MyRecordsPage` | 뒤로가기 |
 | `/mypage/blocks` | 차단 목록 (당시 닉네임 · 함께 뛴 코스 · 함께 뛴 날 · 차단한 날 · 차단 해제). 마이페이지 [차단 목록 관리]에서 들어와요. `api/blocks.js` (GET·DELETE `/api/members/me/blocks`) | `pages/mypage/BlockListPage` | 뒤로가기 |
+| `/mypage/withdraw` | 회원 탈퇴 (안내 · 확인 체크 · 비밀번호 → 확인 창 → 완료 후 로그아웃·홈). 마이페이지 [회원 탈퇴]에서 들어와요. `api/members.js` (DELETE `/api/members/me`) | `pages/mypage/WithdrawPage` | 뒤로가기 |
 | `/mypage/password` | 비밀번호 변경 (현재 비밀번호 · 새 비밀번호 · 확인). 마이페이지 [사용자 정보 수정]에서 들어와요 | `pages/mypage/PasswordChangePage` | 뒤로가기 |
 | `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
@@ -116,6 +118,15 @@ src/
 - **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
 - **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **20초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
+- **코스 직접 그리기 규칙** (`hooks/useCourseDrawer.js`, 숫자는 `constants/courseDraw.js`):
+  - 첫 터치는 지점 하나만 찍어요. 다음 터치부터는 **마지막 지점 → 터치한 곳의 보행자 경로**를 서버(`POST /api/courses/ors`)에서 받아 구간으로 이어붙여요.
+  - 찍은 지점은 경로의 **실제 도착 지점(도로 위)으로 바뀌어** 표시돼요. 첫 구간을 받으면 첫 지점도 경로의 출발 지점으로 바뀌어요. 그래서 지점과 선이 끊기지 않고 이어져 보여요.
+  - 경로를 받는 동안은 **터치·되돌리기·[그리기 완료]를 막아요**. 응답 전에 화면을 나가면 요청을 취소해요.
+  - 근처에 보행자 도로가 없음(`ROUTE_POINT_NOT_FOUND`), 호출 한도 초과(429), 그 밖의 실패, **구간 경로가 1km 초과**면 안내창을 띄우고 그 터치를 취소해요. 길이 0인 구간(같은 곳 다시 터치)은 조용히 무시해요.
+  - 출발 지점 **30m 안**을 터치하면 출발 지점으로 이어서 **순환 코스**가 돼요. 순환이 되면 더 찍을 수 없고, 되돌리기로 마지막 구간을 지우면 다시 찍을 수 있어요.
+  - 되돌리기는 **구간 하나씩**(구간 + 그 끝 지점). 총거리는 구간별 경로 거리(서버 응답 `distanceKm`)의 합이고, **1km 이상**이어야 [그리기 완료]가 눌려요.
+  - 총거리는 **최대 30km**예요(`MAX_DRAW_COURSE_KM`, 코스 생성 때 보내는 경로 좌표가 너무 많아지지 않도록). 이미 30km면 터치해도 경로를 요청하지 않고, 받은 구간을 더해 30km를 넘으면 그 구간은 버려요. 둘 다 안내창이 떠요.
+  - 지도의 번호 지점은 찍은 지점(`anchors`)만, 선은 합친 경로(`points`) 전체를 그려요(`KakaoRouteMap`의 `markers`). 지도 더블탭 확대는 꺼 뒀어요.
 - **코스 생성 흐름**: 방법 선택 → (직접 그리기 또는 GPS 기록) → **코스 확인** → 코스 목록. 코스 확인 화면은 `useCourseDraftStore`의 경로만 읽으니 **GPS 방식도 경로만 store에 넣으면 그대로 재사용**돼요. 그리던 경로는 선택 화면에서 새로 시작할 때 비워요(확인 화면에서 비우면 '경로 없음' 규칙 때문에 그리기 화면으로 튕겨요).
 - 코스 목록은 **기본 최신순**이라 방금 만든 코스가 맨 위에 보여요. 코스·리뷰 태그 목록은 서버(`GET /api/tags`)에서 받아요(`hooks/useTagCategories`, 한 번 받으면 화면끼리 같이 써요). 지형·노면·화장실은 카테고리마다 하나만 고를 수 있고(필수 아님), 기타는 목록 없이 10자 이내로 직접 입력해요.
 - 모임 개설 후 `replace` 이동을 써서, 모임방에서 뒤로 가면 개설 폼이 아니라 코스 상세로 돌아가요.
@@ -211,7 +222,7 @@ src/
 | `useMeetingStore.js` | 모임 목록 + 개설·참가·취소·댓글·시작·종료 | **sessionStorage** (새로고침해도 유지, 탭을 닫으면 초기화) |
 | `useCourseStore.js` | 코스 목록 + 코스 생성 (`getCourse(id)`도 여기) | **sessionStorage** |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
-| `useCourseDraftStore.js` | 만들고 있는 코스의 경로(지점 목록)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유 | 메모리 (새로 만들기 시작할 때 초기화) |
+| `useCourseDraftStore.js` | 만들고 있는 코스의 경로(`points`)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유. 직접 그리기는 찍은 지점(`anchors`)·구간(`segments`)·순환 여부(`isLoop`)도 갖고, `points`는 구간들을 합쳐 자동으로 채워요 | 메모리 (새로 만들기 시작할 때 초기화) |
 | `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
 | `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
 
@@ -239,6 +250,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - 실패하면 `ApiError`(`status`, `serverMessage`)를 던져요. 화면 문구는 `getErrorMessage(error, 문구표, 기본문구)`로 바꿔요 (예: `constants/review.js`의 `REVIEW_ERROR_MESSAGES`). 서버 message가 이미 화면 문구인 로그인·회원가입은 문구표 자리에 `null`을 넣어 그대로 보여줘요.
 - **로그인 토큰**: 로그인하면 `api/authInterceptor.js`가 요청마다 `Authorization: Bearer {accessToken}`을 붙이고, 401이 오면 refresh token으로 재발급해서 한 번 다시 보내요. 각 API 파일에서 따로 할 일은 없어요.
 - **이미지**는 `api/images.js`의 `uploadImage(file, IMAGE_PURPOSE.REVIEW)`로 S3에 바로 올리고, 받은 `imageKey`만 각 API에 넘겨요. (S3 버킷 CORS에 프론트 주소의 PUT 허용이 필요해요)
+- **보행자 경로(ORS)** 는 `api/courses.js`의 `getWalkingRoute({ from, to }, signal)`로 우리 서버(`POST /api/courses/ors`)를 거쳐 받아요. ORS 키는 브라우저에 노출되면 누구나 호출 한도를 써버릴 수 있어서 **서버에만 두고, 프론트 `.env`에 넣지 않아요.** (카카오맵 JS 키는 등록한 도메인에서만 동작해서 프론트에 둬도 돼요)
 - 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
 
 ---
@@ -267,6 +279,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 | 화면이 좌우로 살짝씩 밀림 | 페이지마다 스크롤바가 생겼다 사라짐 | `index.css`에서 **모든 스크롤바 숨김** (스크롤은 됨) |
 | 날짜·시간 칸에 아이콘이 2개 | 브라우저 기본 달력 아이콘 + 우리 아이콘 | 기본 아이콘을 투명하게 칸 전체에 덮음 (`Field.module.css`) |
 | `npm run lint` 에러: *Compilation Skipped / preserve-manual-memoization* | React Compiler 규칙: `useCallback` 의존성 배열 불일치 | **`useCallback`/`useMemo`를 직접 쓰지 않아도 돼요** (컴파일러가 최적화) |
+| 지도 클릭 함수를 바꾸면 카카오맵이 통째로 다시 만들어짐 | 지도를 만드는 effect가 `onMapClick`에 의존 | `KakaoRouteMap`은 클릭 연결을 한 번만 하고 최신 함수를 ref로 불러요. 화면에서는 아무 함수나 넘겨도 돼요 |
 | 개발 모드에서 화면 꺼짐 방지가 해제되지 않고 남음 | `main.jsx`의 `StrictMode`가 개발 때 effect를 일부러 두 번 실행 | 정상 동작이에요. effect에는 꼭 정리(cleanup) 함수를 쓰고, 비동기 요청은 "이미 화면을 벗어났는지" 확인 (`useWakeLock.js` 참고) |
 
 > 💡 lint 규칙 참고: `useEffect` 안에서 바로 `setState`를 호출하면 lint 에러가 나요.
@@ -292,3 +305,6 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [x] 리뷰 지형·노면·화장실·기타 태그 (태그 목록 API 연동)
 - [ ] 마이페이지 "내가 쓴 후기" API 연동
 - [ ] 코스 이미지 업로드 — `uploadImage(file, IMAGE_PURPOSE.COURSE)`로 연결 가능
+- [x] 코스 직접 그리기 — 보행자 경로 구간 이어붙이기 · 순환 코스 · 구간 되돌리기 (프론트)
+- [ ] 보행자 경로 프록시 API `POST /api/courses/ors` (백엔드) — 없으면 그리기 화면에서 두 번째 지점부터 '경로를 불러오지 못했어요'가 떠요
+- [ ] 코스 생성 API `POST /api/courses` — 직접 그린 코스는 합친 경로(`points`)를 보내요. 좌표가 많을 수 있어 페이로드 크기·경로 단순화 협의 필요

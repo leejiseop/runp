@@ -22,6 +22,7 @@ import BlockListPage from '@/pages/mypage/BlockListPage'
 import MyPage from '@/pages/mypage/MyPage'
 import MyRecordsPage from '@/pages/mypage/MyRecordsPage'
 import PasswordChangePage from '@/pages/mypage/PasswordChangePage'
+import WithdrawPage from '@/pages/mypage/WithdrawPage'
 import FaqPage from '@/pages/support/FaqPage'
 import InquiryCreatePage from '@/pages/support/InquiryCreatePage'
 import InquiryListPage from '@/pages/support/InquiryListPage'
@@ -57,6 +58,7 @@ export default function App() {
           <Route path={PATHS.MY_RECORDS} element={<MyRecordsPage />} />
           <Route path={PATHS.PASSWORD_CHANGE} element={<PasswordChangePage />} />
           <Route path={PATHS.BLOCK_LIST} element={<BlockListPage />} />
+          <Route path={PATHS.WITHDRAW} element={<WithdrawPage />} />
           <Route path={PATHS.GUIDE} element={<GuidePage />} />
           <Route path={PATHS.TERMS} element={<TermsPage />} />
           <Route path={PATHS.NOTICES} element={<NoticeListPage />} />

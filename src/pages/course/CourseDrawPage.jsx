@@ -1,65 +1,78 @@
 import { useNavigate } from 'react-router-dom'
-import { BottomCTA, Button } from '@/components/common'
+import { BottomCTA, Button, Modal } from '@/components/common'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import SubHeader from '@/components/layout/SubHeader'
+import { MIN_DRAW_COURSE_KM, ROUTE_ERROR_MESSAGES } from '@/constants/courseDraw'
 import { courseConfirmPath } from '@/constants/navigation'
-import useCourseDraftStore from '@/stores/useCourseDraftStore'
-import { getTotalDistanceKm } from '@/utils/geo'
+import useCourseDrawer from '@/hooks/useCourseDrawer'
 import styles from './CourseDrawPage.module.css'
 
-// TODO(임시): 카카오맵 키 없이 코스 확인 화면을 보기 위한 예시 경로 — [(임시)그리기 완료] 버튼과 함께 삭제
-const SAMPLE_POINTS = [
-  { lat: 37.5284, lng: 126.9326 },
-  { lat: 37.53, lng: 126.929 },
-  { lat: 37.5265, lng: 126.9235 },
-  { lat: 37.524, lng: 126.928 },
-]
+/** 지도 위 안내 문구: 경로 요청 중 > 순환 완성 > 기본 */
+function getHint(drawer) {
+  if (drawer.isRouting) return '보행자 경로를 찾는 중이에요…'
+  if (drawer.isLoop) return '순환 코스가 완성됐어요. 이어서 그리려면 되돌리기를 눌러주세요.'
+  return '지도를 터치해서 달릴 지점을 순서대로 찍어주세요. 출발 지점을 다시 누르면 순환 코스가 돼요.'
+}
 
-/** 코스 직접 그리기: 지도를 터치할 때마다 지점이 찍히고 순서대로 선이 이어져요 */
+/**
+ * 코스 직접 그리기: 지점을 찍을 때마다 보행자 도로를 따라 경로가 이어져요 (hooks/useCourseDrawer.js)
+ * - [그리기 완료]: 1km 이상 그리면 눌려요 → 코스 확인 화면으로
+ */
 export default function CourseDrawPage() {
   const navigate = useNavigate()
-  const points = useCourseDraftStore((state) => state.points)
-  const addPoint = useCourseDraftStore((state) => state.addPoint)
-  const undoPoint = useCourseDraftStore((state) => state.undoPoint)
-  const resetDraft = useCourseDraftStore((state) => state.reset)
+  const drawer = useCourseDrawer()
+  const errorMessage = ROUTE_ERROR_MESSAGES[drawer.routeError]
 
-  // TODO(임시): 예시 경로로 채우고 코스 확인 화면으로 — 나중에 삭제
-  const finishWithSample = () => {
-    resetDraft()
-    SAMPLE_POINTS.forEach(addPoint)
-    navigate(courseConfirmPath('draw'))
-  }
-
-  const distanceKm = getTotalDistanceKm(points)
+  const remainingM = Math.max(0, Math.round((MIN_DRAW_COURSE_KM - drawer.distanceKm) * 1000)) // 1km까지 남은 거리
 
   return (
     <>
       <SubHeader title="코스 직접 그리기" />
-      <p className={styles.hint}>지도를 터치해서 달릴 지점을 순서대로 찍어주세요.</p>
+      <p className={`${styles.hint} ${drawer.isRouting ? styles.routing : ''}`}>{getHint(drawer)}</p>
 
       <div className={styles.mapArea}>
-        <KakaoRouteMap points={points} onMapClick={addPoint} />
+        <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} />
 
         {/* 지도 위: 현재 거리 + 되돌리기 */}
         <div className={styles.toolbar}>
           <span className={styles.summary}>
-            지점 {points.length}개 · <strong>{distanceKm.toFixed(2)}km</strong>
+            지점 {drawer.anchorCount}개 · <strong>{drawer.distanceKm.toFixed(2)}km</strong>
           </span>
-          <Button variant="white" size="sm" leftIcon="undo" onClick={undoPoint} disabled={points.length === 0}>
+          <Button variant="white" size="sm" leftIcon="undo" onClick={drawer.undo} disabled={drawer.anchorCount === 0 || drawer.isRouting}>
             되돌리기
           </Button>
         </div>
       </div>
 
       <BottomCTA>
-        <Button size="lg" fullWidth disabled={points.length < 2} onClick={() => navigate(courseConfirmPath('draw'))}>
+        <Button
+          size="lg"
+          fullWidth
+          disabled={!drawer.isLongEnough || drawer.isRouting}
+          onClick={() => navigate(courseConfirmPath('draw'))}
+        >
           그리기 완료
         </Button>
-        {/* TODO(임시): 나중에 삭제 */}
-        <Button variant="ghost" size="sm" fullWidth onClick={finishWithSample} className={styles.tempButton}>
-          (임시)그리기 완료
-        </Button>
+        {!drawer.isLongEnough && (
+          <p className={styles.remaining}>
+            {MIN_DRAW_COURSE_KM}km 이상 그리면 완료할 수 있어요 ({remainingM}m 남음)
+          </p>
+        )}
       </BottomCTA>
+
+      {/* 경로를 못 받았을 때: 방금 찍은 지점은 이미 취소된 상태예요 */}
+      <Modal
+        open={Boolean(errorMessage)}
+        onClose={drawer.clearRouteError}
+        title={errorMessage?.title}
+        footer={
+          <Button fullWidth onClick={drawer.clearRouteError}>
+            확인
+          </Button>
+        }
+      >
+        <p className={styles.modalText}>{errorMessage?.description}</p>
+      </Modal>
     </>
   )
 }

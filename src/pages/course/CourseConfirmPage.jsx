@@ -6,7 +6,7 @@ import SubHeader from '@/components/layout/SubHeader'
 import LiveRouteMap from '@/components/meeting/LiveRouteMap'
 import { EMPTY_TAG_SELECTION } from '@/constants/courseTags'
 import { PATHS } from '@/constants/navigation'
-import useCourseDraftStore from '@/stores/useCourseDraftStore'
+import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
 import useCourseStore from '@/stores/useCourseStore'
 import useRunRecordStore from '@/stores/useRunRecordStore'
 import { getTotalDistanceKm } from '@/utils/geo'
@@ -23,7 +23,8 @@ export default function CourseConfirmPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const method = searchParams.get('method') === 'gps' ? 'gps' : 'draw'
-  const points = useCourseDraftStore((state) => state.points)
+  const points = useCourseDraftStore((state) => state.points) // 직접 그리기는 구간들을 합친 경로
+  const segments = useCourseDraftStore((state) => state.segments)
   const addCourse = useCourseStore((state) => state.addCourse)
   const addCompletion = useCourseStore((state) => state.addCompletion)
   const linkLatestRecord = useRunRecordStore((state) => state.linkLatestRecord)
@@ -50,7 +51,8 @@ export default function CourseConfirmPage() {
   const retryPath = method === 'draw' ? PATHS.COURSE_DRAW : PATHS.COURSE_GPS_READY
   if (points.length < 2) return <Navigate to={retryPath} replace />
 
-  const distanceKm = getTotalDistanceKm(points)
+  // 직접 그린 코스는 구간별 보행자 경로 거리(서버 응답)의 합, GPS 코스는 지점 사이 직선거리의 합
+  const distanceKm = method === 'draw' ? getDrawDistanceKm(segments) : getTotalDistanceKm(points)
 
   const handleSubmit = (e) => {
     e.preventDefault()
