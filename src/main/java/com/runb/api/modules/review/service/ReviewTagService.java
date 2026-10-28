@@ -2,18 +2,23 @@ package com.runb.api.modules.review.service;
 
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.modules.review.dto.ReviewCreateRequest;
+import com.runb.api.modules.review.dto.ReviewListResponse.ReviewTagItem;
 import com.runb.api.modules.review.entity.Review;
 import com.runb.api.modules.review.entity.ReviewTag;
 import com.runb.api.modules.review.repository.ReviewTagRepository;
 import com.runb.api.modules.tag.entity.Tag;
 import com.runb.api.modules.tag.entity.TagCategory;
 import com.runb.api.modules.tag.repository.TagRepository;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 후기에 태그를 연결한다. 연결한 태그는 코스 상세의 카테고리별 태그 집계에 쓰인다
+ * 후기에 태그를 연결하고, 후기 목록에 보여줄 태그를 조회한다. 연결한 태그는 코스 상세의 카테고리별 태그 집계에도 쓰인다
  */
 @Service
 @RequiredArgsConstructor
@@ -49,6 +54,21 @@ public class ReviewTagService {
             throw new BadRequestException("INVALID_TAG_CATEGORY");
         }
         reviewTagRepository.save(ReviewTag.builder().review(review).tag(tag).build());
+    }
+
+    /**
+     * 후기 목록에 보여줄 태그를 후기 ID별로 묶어서 돌려준다
+     * 한 페이지 후기들의 태그를 쿼리 한 번으로 조회하고, 카테고리 순서(지형 → 노면 → 화장실 → 기타)로 정렬
+     * 태그가 없는 후기는 Map 에 없다
+     */
+    public Map<Long, List<ReviewTagItem>> findTagsByReviewId(List<Long> reviewIds) {
+        if (reviewIds.isEmpty()) {
+            return Map.of();
+        }
+        return reviewTagRepository.findAllWithTagByReviewIdIn(reviewIds).stream()
+                .sorted(Comparator.comparing(reviewTag -> reviewTag.getTag().getCategory()))
+                .collect(Collectors.groupingBy(reviewTag -> reviewTag.getId().getReviewId(),
+                        Collectors.mapping(reviewTag -> ReviewTagItem.from(reviewTag.getTag()), Collectors.toList())));
     }
 
     /**

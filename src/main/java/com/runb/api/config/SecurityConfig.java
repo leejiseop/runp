@@ -48,6 +48,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/courses", "/api/courses/*").permitAll()
                         // 자치구 목록(GET /api/locations)은 로그인 없이 조회 가능 (코스·모임 목록의 자치구 드롭다운용)
                         .requestMatchers(HttpMethod.GET, "/api/locations").permitAll()
+                        // 태그 목록(GET /api/tags)은 로그인 없이 조회 가능 (코스 상세·코스 등록·후기 작성의 태그 선택용)
+                        // 태그 생성(POST /api/tags)은 계속 로그인 필요
+                        .requestMatchers(HttpMethod.GET, "/api/tags").permitAll()
 
                         .anyRequest().authenticated()
                 )

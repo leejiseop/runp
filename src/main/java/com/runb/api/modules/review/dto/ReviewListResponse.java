@@ -1,5 +1,7 @@
 package com.runb.api.modules.review.dto;
 
+import com.runb.api.modules.tag.entity.Tag;
+import com.runb.api.modules.tag.entity.TagCategory;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -18,8 +20,19 @@ public record ReviewListResponse(
             String content,             // 후기 내용 (전문)
             String imageUrl,            // 사진 URL, 없으면 null
             OffsetDateTime createdAt,   // 작성일시
-            boolean mine                // 내가 쓴 후기인지 (수정·삭제 버튼 노출용). 비로그인이면 항상 false
+            boolean mine,               // 내가 쓴 후기인지 (수정·삭제 버튼 노출용). 비로그인이면 항상 false
+            List<ReviewTagItem> tags    // 작성할 때 고른 태그 (지형 → 노면 → 화장실 → 기타 순). 없으면 빈 목록
     ) {
+    }
+
+    public record ReviewTagItem(
+            Long tagId,                 // 태그 ID
+            TagCategory category,       // TERRAIN / SURFACE / RESTROOM / ETC
+            String name                 // 태그 이름 (기타는 사용자가 입력한 글자)
+    ) {
+        public static ReviewTagItem from(Tag tag) {
+            return new ReviewTagItem(tag.getId(), tag.getCategory(), tag.getName());
+        }
     }
 
 }
