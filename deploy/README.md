@@ -370,6 +370,8 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | `AWS_SECRET_ACCESS_KEY` | 업로드용 IAM 시크릿 키 | 기능 필수 (비밀) | — | — |
 | `S3_BUCKET` | 이미지 버킷 | 기능 필수 | `runp-dev-images` 형식 | `runp-prod-images` 형식 |
 | `CLOUDFRONT_DOMAIN` | 이미지 공개 URL 도메인 | 기능 필수 | `dxxxx.cloudfront.net` | 동일 형식 |
+| `ORS_API_KEY` | OpenRouteService 키 (코스 직접 그리기 보행자 경로) | 기능 필수 (비밀) | dev 용 키 | prod 용 키 |
+| `ORS_RATE_LIMIT_PER_MINUTE` | 회원 1명의 분당 경로 요청 상한 | 선택 (20) | `20` | `20` |
 | `BACKUP_S3_BUCKET` | 백업 버킷 | 백업 필수 | `<backup-bucket>` | `<backup-bucket>` |
 | `BACKUP_S3_PREFIX` | 백업 경로 | 선택 (`postgres/<APP_ENV>`) | `postgres/dev` | `postgres/prod` |
 | `BACKUP_RETENTION_DAYS` | S3 보관 일수 | 선택 (14) | `7` | `14` |
@@ -412,7 +414,7 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | 자동 | `GITHUB_TOKEN` | GHCR 푸시와 서버 로그인에 사용. 따로 만들 필요 없음 | — |
 
 - `prod` Environment 는 **Deployment branches and tags** 를 `main` 으로 제한한다. 사람 승인을 거치려면 **Required reviewers** 를 켠다.
-- 앱 비밀값(DB/Redis/JWT/AWS)은 GitHub 에 넣지 않는다. 서버 `.env` 에만 둔다.
+- 앱 비밀값(DB/Redis/JWT/AWS/ORS)은 GitHub 에 넣지 않는다. 서버 `.env` 에만 둔다.
 - 조직 정책으로 `GITHUB_TOKEN` 권한이 막혀 있지 않으면 **Settings → Actions → General** 은 기본값 그대로 둔다 (workflow 가 job 별 권한을 명시한다).
 
 ### 9-2. 배포용 SSH 키와 호스트 키 (내 PC에서)

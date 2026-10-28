@@ -15,7 +15,9 @@ public enum StatusCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "Forbidden"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "Not Found"),
     CONFLICT(HttpStatus.CONFLICT, "Conflict"),
-    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error");
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests"),
+    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error"),
+    BAD_GATEWAY(HttpStatus.BAD_GATEWAY, "Bad Gateway");
 
     private final HttpStatus status;
     private final String message;
