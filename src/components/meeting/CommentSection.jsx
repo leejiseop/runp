@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Avatar, Button, Card, IconButton, Input, SectionHeader } from '@/components/common'
+import { Avatar, Button, Card, Input, SectionHeader } from '@/components/common'
 import { getErrorMessage } from '@/api/client'
 import { createCrewComment, deleteCrewComment, getCrewComments, updateCrewComment } from '@/api/crewComments'
-import { COMMENT_ERROR_MESSAGES, COMMENT_MAX_LENGTH, getCommentAuthorName } from '@/constants/comment'
+import { COMMENT_ERROR_MESSAGES, COMMENT_MAX_LENGTH, UNKNOWN_AUTHOR_NAME } from '@/constants/comment'
 import { PATHS } from '@/constants/navigation'
 import useAuthStore from '@/stores/useAuthStore'
+import { formatCommentTime, getAvatarInitial } from '@/utils/comment'
 import styles from './CommentSection.module.css'
 
 /** 400·401 은 고정 문구, 403·404 는 서버 문구, 500 은 기본 문구 */
@@ -18,7 +19,7 @@ const toCommentError = (error, fallback) => {
 /**
  * 모임방 댓글 목록 + 작성 (GET·POST·PATCH·DELETE /api/crews/:crewId/comments)
  * - 로그인해야 볼 수 있어요. 토큰이 만료돼 재발급까지 실패하면 로그아웃되면서 로그인 안내로 바뀌어요
- * - 내가 쓴 댓글(응답 memberId = 로그인한 내 id)에만 [수정]·[삭제] 버튼이 생겨요
+ * - 작성자는 모임별 랜덤 닉네임(authorNickname)으로 보여주고, 내 댓글(서버가 준 mine)에만 "· 나" 표시와 [수정]·[삭제] 버튼이 생겨요
  */
 export default function CommentSection({ crewId }) {
   const myId = useAuthStore((state) => state.user?.id ?? null)
@@ -41,18 +42,19 @@ export default function CommentSection({ crewId }) {
   }
 
   // 모임이나 로그인한 사람이 바뀌면 목록을 처음부터 다시 불러와요
-  return <CommentList key={`${crewId}-${myId}`} crewId={crewId} myId={myId} />
+  return <CommentList key={`${crewId}-${myId}`} crewId={crewId} />
 }
 
-function CommentList({ crewId, myId }) {
+function CommentList({ crewId }) {
   const [comments, setComments] = useState([])
   const [hasNext, setHasNext] = useState(false)
   const [nextCursor, setNextCursor] = useState(null)
-  const [status, setStatus] = useState('loading') // loading | idle | error | loadingMore | moreError
+  const [status, setStatus] = useState('loading') // loading | idle | error | loadingMore | moreError | refreshing
   const [loadError, setLoadError] = useState('')
   const [text, setText] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
+  const [openCommentIds, setOpenCommentIds] = useState(() => new Set()) // 수정·삭제 확인을 열어 둔 댓글
 
   // 더 불러올 때, 그사이 내가 작성해서 이미 목록에 넣은 댓글은 빼요
   const applyPage = (page, { append }) => {
@@ -89,6 +91,21 @@ function CommentList({ crewId, myId }) {
       .catch((error) => failLoading(error, 'error'))
   }
 
+  // [↻] 처음 페이지부터 다시 불러와요 (커서·더보기로 늘어난 목록도 처음 상태로). 불러오는 동안 지금 목록은 그대로 보여줘요
+  // 버튼이 비활성으로 다시 그려지기 전에 연달아 눌려도 요청은 한 번만 보내요
+  const refreshingRef = useRef(false)
+  const refresh = () => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    setStatus('refreshing')
+    getCrewComments({ crewId })
+      .then((page) => applyPage(page, { append: false }))
+      .catch((error) => failLoading(error, 'error'))
+      .finally(() => {
+        refreshingRef.current = false
+      })
+  }
+
   const loadMore = () => {
     setStatus('loadingMore')
     getCrewComments({ crewId, cursor: nextCursor })
@@ -115,14 +132,44 @@ function CommentList({ crewId, myId }) {
 
   const replaceComment = (updated) =>
     setComments((prev) => prev.map((comment) => (comment.commentId === updated.commentId ? updated : comment)))
-  const removeComment = (commentId) => setComments((prev) => prev.filter((comment) => comment.commentId !== commentId))
+  const removeComment = (commentId) => {
+    setComments((prev) => prev.filter((comment) => comment.commentId !== commentId))
+    changeOpen(commentId, false)
+  }
+  const changeOpen = (commentId, open) =>
+    setOpenCommentIds((prev) => {
+      if (prev.has(commentId) === open) return prev
+      const next = new Set(prev)
+      if (open) next.add(commentId)
+      else next.delete(commentId)
+      return next
+    })
+
+  // 수정 중인 글이 날아가지 않게, 수정·삭제 확인을 열어 둔 동안에는 새로고침을 막아요
+  const editing = openCommentIds.size > 0
+  const busy = status === 'loading' || status === 'loadingMore' || status === 'refreshing' || submitting
+
+  // TODO: 서버가 "이 모임에서 내 닉네임"을 따로 주지 않아서, 불러온 댓글 중 내 댓글의 닉네임을 써요 (없으면 "나")
+  const myNickname = comments.find((comment) => comment.mine)?.authorNickname
 
   // 다 불러오지 않았으면 개수 뒤에 + 를 붙여요
   const title = status === 'loading' || status === 'error' ? '댓글' : `댓글 ${comments.length}${hasNext ? '+' : ''}`
 
   return (
-    <section>
-      <SectionHeader title={title} />
+    <section aria-busy={status === 'refreshing'}>
+      <div className={styles.titleRow}>
+        <SectionHeader title={title} />
+        <Button
+          variant="ghost"
+          className={`${styles.refresh} ${status === 'refreshing' ? styles.spinning : ''}`}
+          aria-label="댓글 새로고침"
+          title={editing ? '수정 중인 댓글을 저장하거나 취소하면 새로고침할 수 있어요' : undefined}
+          disabled={busy || editing}
+          onClick={refresh}
+        >
+          <RefreshIcon />
+        </Button>
+      </div>
       <Card padding="none">
         {status === 'loading' && <p className={styles.empty}>댓글을 불러오는 중이에요…</p>}
 
@@ -141,16 +188,17 @@ function CommentList({ crewId, myId }) {
           <p className={styles.empty}>첫 댓글을 남겨보세요.</p>
         )}
 
-        {comments.length > 0 && (
+        {/* 불러오기 실패(새로고침 실패 포함)·다시 시도 중에는 처음 실패 화면처럼 오류 문구만 보여줘요 */}
+        {status !== 'loading' && status !== 'error' && comments.length > 0 && (
           <ul>
             {comments.map((comment) => (
               <CommentItem
                 key={comment.commentId}
                 crewId={crewId}
                 comment={comment}
-                mine={comment.memberId === myId}
                 onUpdated={replaceComment}
                 onDeleted={removeComment}
+                onOpenChange={changeOpen}
               />
             ))}
           </ul>
@@ -170,26 +218,27 @@ function CommentList({ crewId, myId }) {
 
         {status !== 'loading' && status !== 'error' && (
           <form className={styles.form} onSubmit={handleSubmit}>
-            <div className={styles.input}>
-              <Input
-                placeholder="댓글을 입력하세요"
-                aria-label="댓글 입력"
-                maxLength={COMMENT_MAX_LENGTH}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                disabled={submitting}
-              />
+            <div className={styles.formRow}>
+              <Avatar name={myNickname ? getAvatarInitial(myNickname) : '나'} size="sm" />
+              <div className={styles.input}>
+                <Input
+                  placeholder="댓글을 입력하세요"
+                  aria-label="댓글 입력"
+                  maxLength={COMMENT_MAX_LENGTH}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  disabled={submitting}
+                  className={styles.roundInput}
+                />
+              </div>
+              {/* 새로고침 응답이 방금 쓴 댓글을 덮어쓰지 않게, 새로고침 중에는 게시를 잠시 막아요 */}
+              <Button type="submit" size="sm" disabled={!text.trim() || submitting || status === 'refreshing'}>
+                게시
+              </Button>
             </div>
             <span className={styles.count}>
               {text.length}/{COMMENT_MAX_LENGTH}
             </span>
-            <IconButton
-              type="submit"
-              icon="send"
-              label="댓글 등록"
-              disabled={!text.trim() || submitting}
-              className={styles.send}
-            />
           </form>
         )}
         {formError && (
@@ -203,16 +252,24 @@ function CommentList({ crewId, myId }) {
 }
 
 /** 댓글 한 개. 내 댓글이면 [수정]·[삭제] 버튼. 수정은 그 자리에서, 삭제는 한 번 더 물어봐요 */
-function CommentItem({ crewId, comment, mine, onUpdated, onDeleted }) {
+function CommentItem({ crewId, comment, onUpdated, onDeleted, onOpenChange }) {
   const [mode, setMode] = useState('view') // view | edit | confirmDelete
   const [editText, setEditText] = useState(comment.content)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const authorName = getCommentAuthorName(comment.memberId, mine)
+  const { mine } = comment
+  const authorName = comment.authorNickname || UNKNOWN_AUTHOR_NAME
+  const time = formatCommentTime(comment.createdAt)
+
+  // 목록에도 알려서, 수정·삭제 확인이 열려 있는 동안 새로고침을 막게 해요
+  const switchMode = (nextMode) => {
+    setMode(nextMode)
+    onOpenChange(comment.commentId, nextMode !== 'view')
+  }
 
   const changeMode = (nextMode) => {
-    setMode(nextMode)
+    switchMode(nextMode)
     setEditText(comment.content)
     setError('')
   }
@@ -228,7 +285,7 @@ function CommentItem({ crewId, comment, mine, onUpdated, onDeleted }) {
     setError('')
     try {
       onUpdated(await updateCrewComment(crewId, comment.commentId, content))
-      setMode('view')
+      switchMode('view')
     } catch (err) {
       setError(toCommentError(err, '댓글을 수정하지 못했어요. 잠시 후 다시 시도해 주세요.'))
     } finally {
@@ -251,21 +308,13 @@ function CommentItem({ crewId, comment, mine, onUpdated, onDeleted }) {
 
   return (
     <li className={styles.comment}>
-      <Avatar name={authorName} size="sm" />
+      <Avatar name={getAvatarInitial(authorName)} size="sm" />
       <div className={styles.body}>
-        <div className={styles.head}>
-          <strong className={styles.meta}>{authorName}</strong>
-          {mine && mode === 'view' && (
-            <div className={styles.actions}>
-              <Button variant="outline" size="sm" onClick={() => changeMode('edit')}>
-                수정
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => changeMode('confirmDelete')}>
-                삭제
-              </Button>
-            </div>
-          )}
-        </div>
+        <p className={styles.meta}>
+          <strong className={styles.author}>{authorName}</strong>
+          {mine && <span className={styles.me}>· 나</span>}
+          {time && <time dateTime={comment.createdAt}>{time}</time>}
+        </p>
 
         {mode === 'edit' ? (
           <div className={styles.edit}>
@@ -292,6 +341,17 @@ function CommentItem({ crewId, comment, mine, onUpdated, onDeleted }) {
           <p className={styles.content}>{comment.content}</p>
         )}
 
+        {mine && mode === 'view' && (
+          <div className={styles.textActions}>
+            <Button variant="ghost" size="sm" className={styles.textButton} onClick={() => changeMode('edit')}>
+              수정
+            </Button>
+            <Button variant="ghost" size="sm" className={styles.textButton} onClick={() => changeMode('confirmDelete')}>
+              삭제
+            </Button>
+          </div>
+        )}
+
         {mode === 'confirmDelete' && (
           <div className={styles.confirm}>
             <span>이 댓글을 삭제할까요?</span>
@@ -313,5 +373,25 @@ function CommentItem({ crewId, comment, mine, onUpdated, onDeleted }) {
         )}
       </div>
     </li>
+  )
+}
+
+/** 새로고침 아이콘 (공통 Icon 에 없어서 여기에 둬요). 색은 버튼 글자색(currentColor)을 따라가요 */
+function RefreshIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+      <path d="M20 4v5h-5" />
+    </svg>
   )
 }

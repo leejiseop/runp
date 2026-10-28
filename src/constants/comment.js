@@ -9,5 +9,5 @@ export const COMMENT_ERROR_MESSAGES = {
   401: '로그인이 필요해요. 다시 로그인해 주세요.',
 }
 
-// TODO: 서버 댓글 응답에 작성자 닉네임·작성 시각이 생기면 화면에 보여주기 (지금은 memberId 만 와요)
-export const getCommentAuthorName = (memberId, mine) => (mine ? '나' : `참가자 #${memberId}`)
+// 작성자 닉네임이 비어 있을 때 (서버도 참가자 정보가 없으면 같은 문구를 보내요)
+export const UNKNOWN_AUTHOR_NAME = '알 수 없는 러너'
