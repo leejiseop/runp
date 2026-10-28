@@ -12,6 +12,7 @@ import com.runb.api.response.StatusCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,13 +46,12 @@ public class GpsCourseController {
     @ResponseStatus(HttpStatus.CREATED)
     // HTTP 상태를 201로 정함. 본문의 code(StatusCode.CREATED)만으로는 HTTP 상태가 200 그대로라 둘 다 맞춰야 함
     public DataResponse<CourseCreateResponse> createGpsCourse(
+            @AuthenticationPrincipal Long memberId,
+            // @AuthenticationPrincipal: JWT 필터가 SecurityContext 에 넣어 둔 로그인 회원 ID를 꺼내줌
             @Valid @RequestBody CourseCreateRequest request
             // @RequestBody: 요청 본문의 JSON을 CourseCreateRequest 상자로 옮겨담음
             // @Valid: 그 상자에 붙어 있는 검사 표시를 실행, 하나라도 안맞으면 이 메서드에 들어오기 전에 400 응답으로 거절
     ) {
-        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
-        Long memberId = 1L;
-
         // Service에 일을 시키고 결과를 받음
         CourseCreateResponse response = gpsCourseService.createGpsCourse(memberId, request);
 
@@ -86,13 +86,11 @@ public class GpsCourseController {
     @PostMapping("/courses/{courseId}/records")
     @ResponseStatus(HttpStatus.CREATED) // 새 기록이 만들어지므로 201, 트랙 등록과 같은 방식
     public DataResponse<CourseRecordCreateResponse> createCourseRecord(
+            @AuthenticationPrincipal Long memberId,
             @PathVariable Long courseId,
             // @PathVariable: 주소의 {courseId} 자리의 값을 이 변수에 담아줌
             @Valid @RequestBody CourseRecordCreateRequest request
     ) {
-        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
-        Long memberId = 1L;
-
         CourseRecordCreateResponse response = gpsCourseService.createCourseRecord(memberId, courseId, request);
 
         return DataResponse.of(StatusCode.CREATED, response);

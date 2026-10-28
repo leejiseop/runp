@@ -11,6 +11,7 @@ import com.runb.api.response.StatusCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -41,13 +42,12 @@ public class ReviewController {
      */
     @GetMapping
     public DataResponse<ReviewListResponse> getReviews(
+            // 비로그인 요청이면 null (SecurityContext 의 principal 이 Long 이 아니므로)
+            @AuthenticationPrincipal Long memberId,
             @RequestParam Long courseId,
             @RequestParam(required = false) Long cursor,
             @RequestParam(defaultValue = "10") int size
     ) {
-        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정 (비로그인이면 null)
-        Long memberId = 1L;
-
         ReviewListResponse response = reviewService.getReviews(memberId, courseId, cursor, size);
         return DataResponse.of(response);
     }
@@ -60,11 +60,9 @@ public class ReviewController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public DataResponse<ReviewCreateResponse> createReview(
+            @AuthenticationPrincipal Long memberId,
             @Valid @RequestBody ReviewCreateRequest request
     ) {
-        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
-        Long memberId = 1L;
-
         ReviewCreateResponse response = reviewService.createReview(memberId, request);
         return DataResponse.of(StatusCode.CREATED, response);
     }
@@ -76,12 +74,10 @@ public class ReviewController {
      */
     @PatchMapping("/{reviewId}")
     public DataResponse<ReviewUpdateResponse> updateReview(
+            @AuthenticationPrincipal Long memberId,
             @PathVariable Long reviewId,
             @Valid @RequestBody ReviewUpdateRequest request
     ) {
-        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
-        Long memberId = 1L;
-
         ReviewUpdateResponse response = reviewService.updateReview(memberId, reviewId, request);
         return DataResponse.of(response);
     }
@@ -93,10 +89,7 @@ public class ReviewController {
      */
     @DeleteMapping("/{reviewId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteReview(@PathVariable Long reviewId) {
-        // TODO: JWT 머지 후 로그인한 회원 ID로 교체 예정
-        Long memberId = 1L;
-
+    public void deleteReview(@AuthenticationPrincipal Long memberId, @PathVariable Long reviewId) {
         reviewService.deleteReview(memberId, reviewId);
     }
 }

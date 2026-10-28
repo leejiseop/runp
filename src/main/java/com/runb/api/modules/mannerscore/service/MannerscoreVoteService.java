@@ -57,7 +57,7 @@ public class MannerscoreVoteService {
      * - 요청자가 이 모임 참가자여야 하고, 요청자와 대상 모두 이 모임 러닝을 종료했어야 한다 (403)
      * - 같은 상대는 2주 안에 다시 평가할 수 없다 (409, data.nextEvaluableAt 로 가능 시각 안내)
      *
-     * @param voterId 평가하는 회원 (JWT 전까지는 컨트롤러에서 임시로 1L)
+     * @param voterId 평가하는 회원 (로그인한 회원, 컨트롤러에서 @AuthenticationPrincipal 로 받는다)
      */
     @Transactional
     public MannerEvaluationResponse evaluate(Long voterId, Long crewId, MannerEvaluationRequest request) {
