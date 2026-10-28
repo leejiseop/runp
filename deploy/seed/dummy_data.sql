@@ -239,10 +239,13 @@ SELECT r.member_id, r.course_id,
 -- ============================================================
 -- 러너 모집 (크루) : 1~4 는 예정, 5~6 은 지난 모임
 -- ============================================================
-INSERT INTO crew (crew_id, course_id, name, start_at, mannerscore_limit, goal_pace_seconds, max_participants, created_at, updated_at)
+-- 출발지·도착지(NOT NULL)는 코스의 출발지·도착지를 그대로 쓴다
+INSERT INTO crew (crew_id, course_id, name, start_at, mannerscore_limit, goal_pace_seconds, max_participants,
+                  start_point, end_point, created_at, updated_at)
 SELECT v.id, v.course_id, v.name,
        ((current_date + v.day_offset) + v.start_time) AT TIME ZONE 'Asia/Seoul',
        v.score_limit, v.pace, v.max_participants,
+       co.start_point, co.end_point,
        now() - make_interval(days => v.created_days_ago),
        now() - make_interval(days => v.created_days_ago)
   FROM (VALUES
@@ -252,7 +255,8 @@ SELECT v.id, v.course_id, v.name,
     (4, 9, '양재천 10K 페이스메이커',     7,  time '07:30', 50,   300, 5, 1),
     (5, 2, '망원 한강 선셋런',           -3,  time '18:30', NULL, 360, 6, 8),
     (6, 7, '남산 업힐 훈련',            -10, time '07:00', 45,   390, 5, 15)
-  ) v(id, course_id, name, day_offset, start_time, score_limit, pace, max_participants, created_days_ago);
+  ) v(id, course_id, name, day_offset, start_time, score_limit, pace, max_participants, created_days_ago)
+  JOIN course co ON co.course_id = v.course_id;
 
 INSERT INTO crew_participant (crew_id, member_id, is_host, random_nickname, joined_at, canceled_at)
 SELECT v.crew_id, v.member_id, v.is_host, v.nickname,
@@ -417,14 +421,17 @@ SELECT v.id, 101, d.location_id, NULL, v.name, v.description, NULL,
  CROSS JOIN LATERAL (SELECT ST_GeomFromText(v.wkt, 4326) AS path) g
   JOIN seed_district d ON d.gu = '송파구';
 
-INSERT INTO crew (crew_id, course_id, name, start_at, mannerscore_limit, goal_pace_seconds, max_participants, created_at, updated_at)
-SELECT v.id, v.course_id, v.name, now() + v.start_after, NULL, NULL, v.max_participants, now(), now()
+INSERT INTO crew (crew_id, course_id, name, start_at, mannerscore_limit, goal_pace_seconds, max_participants,
+                  start_point, end_point, created_at, updated_at)
+SELECT v.id, v.course_id, v.name, now() + v.start_after, NULL, NULL, v.max_participants,
+       co.start_point, co.end_point, now(), now()
   FROM (VALUES
     (101, 101, '더미 새벽 러닝 모임',       interval '1 day',     10),
     (102, 102, '더미 러닝 시작 가능 모임',  interval '3 minutes', 4),
     (103, 102, '더미 러닝 이른 모임',       interval '1 hour',    4),
     (104, 102, '더미 러닝 마감 지난 모임',  interval '-5 hours',  4)
-  ) v(id, course_id, name, start_after, max_participants);
+  ) v(id, course_id, name, start_after, max_participants)
+  JOIN course co ON co.course_id = v.course_id;
 
 INSERT INTO crew_participant (crew_id, member_id, is_host, random_nickname, joined_at, canceled_at)
 SELECT c.crew_id, v.member_id, v.is_host, v.nickname, now(), NULL
