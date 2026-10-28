@@ -42,3 +42,22 @@ export const findSimilarCourse = (points) => client
  * @returns {Promise<Object>} CourseCreateResponse (client가 data만 꺼내 줌)
  */
 export const createGpsCourse = (body) => client.post('/api/gps/courses', body)
+
+/**
+ * ======== 기존 코스 완주 기록 ========
+ * 유사 코스 조회에서 "같은 코스"를 골랐을 때, 그 코스에 내 완주 기록을 저장
+ * 서버가 완주 기록을 저장하려면 이 값들이 필요하니까, 이 값들을 담아서 서버에게 전달해줘 라는 함수
+ *
+ * [부르는 곳] CourseGpsResultPage.jsx (러닝 기록 화면)의 submitCourseRecord - [저장하기] 버튼
+ *    (비교 카드에서 "같은 코스로 완주 기록"을 골랐을 때만)
+ * [가는 곳] 서버 POST /api/gps/courses/{courseId}/records -> GpsCourseController.createCourseRecord -> GpsCourseService.createCourseRecord
+ *    -> 서버가 완주를 다시 판정(코스 80% 이상 + 거리 80% 이상) -> 기록 저장 -> 코스 완주 수 +1
+ * [돌아오는 것] CourseRecordCreateResponse -> { recordId, courseId, distanceM, elapsedSec, avgPaceSec, completionStatus, completionCount }
+ * [쓰이는 곳] 러닝 기록 화면의 "완주했어요" 결과 창 (몇 번째 완주인지), 후기 쓰기 버튼(courseId)
+ *
+ * @param {number} courseId 같은 코스 번호 (유사 코스 조회 응답의 similarCourse.courseId)
+ * @param {Object} body CourseRecordCreateRequest와 같은 모양 { path, startedAt, endedAt, elapsedSec }
+ * @returns {Promise<Object>} CourseRecordCreateResponse (client가 data만 꺼내 줌)
+ */
+export const createCourseRecord = (courseId, body) =>
+  client.post(`/api/gps/courses/${courseId}/records`, body) // 주소 안에 courseId를 넣으려고 백틱 사용

@@ -4,7 +4,7 @@ export const MAX_COURSE_DESCRIPTION = 100   // 설명 100자 (기능 문서 1.6)
 
 /**
  * 서버 에러 message -> 화면 문구
- * [쓰는 곳] CourseConfirmPage.jsx의 submitGpsCourse - catch에서 getErrorMessage(error, 해당 표, 기본 문구)
+ * [쓰는 곳] CourseConfirmPage.jsx의 submitGpsCourse, CourseGpsResultPage.jsx의 submitCourseRecord
  * [오는 곳] 서버 GpsCourseService / CourseCreateRequest 검사가 던지는 message
  *      (client.js가 ApiError.serverMessage에 담아 줌)
  */
@@ -18,4 +18,9 @@ export const GPS_COURSE_ERROR_MESSAGES = {
     IMAGE_UPLOAD_FAILED: '사진을 올리지 못했어요. 다시 선택해 주세요.', // api/images.js가 S3 업로드 실패 시 붙이는 값
     INVALID_IMAGE_CONTENT_TYPE: 'JPG, PNG 사진만 올릴 수 있어요.',
     IMAGE_FILE_SIZE_EXCEEDED: '사진은 5MB 이하만 올릴 수 있어요.',
+
+    // ==== 기존 코스 완주 기록 API 에러 (러닝 기록 화면 submitCourseRecord에서 사용) ====
+    NOT_SAME_COURSE: '기존 코스와 경로가 달라서 완주로 인정되지 않았어요. 새 코스로 공개해 주세요.', // 서버 재판정 탈락 (코스 80% 또는 거리 80% 미달)
+    RUN_TOO_SHORT: '1km 이상 달려야 완주 기록을 저장할 수 있어요.',
+    COURSE_NOT_FOUND: '삭제되었거나 없는 코스예요. 새 코스로 공개해 주세요.',
 }
