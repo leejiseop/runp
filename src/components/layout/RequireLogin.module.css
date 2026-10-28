@@ -1,0 +1,6 @@
+/* 화면 가운데에 안내 표시 */
+.wrap {
+  display: grid;
+  place-items: center;
+  min-height: 60dvh;
+}

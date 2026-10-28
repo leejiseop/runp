@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from '@/components/layout/AppLayout'
+import RequireLogin from '@/components/layout/RequireLogin'
 import ScrollToTop from '@/components/layout/ScrollToTop'
 import { PATHS } from '@/constants/navigation'
 import AuthPage from '@/pages/auth/AuthPage'
@@ -36,7 +37,10 @@ export default function App() {
         {/* 하단 탭 화면: 로고 + 햄버거 헤더 */}
         <Route element={<AppLayout />}>
           <Route path={PATHS.HOME} element={<HomePage />} />
-          <Route path={PATHS.COURSE_CREATE} element={<CourseCreatePage />} />
+          {/* 코스 생성은 로그인 필요 */}
+          <Route element={<RequireLogin />}>
+            <Route path={PATHS.COURSE_CREATE} element={<CourseCreatePage />} />
+          </Route>
           <Route path={PATHS.COURSE_LIST} element={<CourseListPage />} />
           <Route path={PATHS.MEETING_LIST} element={<MeetingListPage />} />
           <Route path={PATHS.MYPAGE} element={<MyPage />} />
@@ -47,11 +51,14 @@ export default function App() {
         {/* 하위 화면: 페이지에서 <SubHeader /> 사용 */}
         <Route element={<AppLayout showHeader={false} />}>
           <Route path={PATHS.COURSE_DETAIL} element={<CourseDetailPage />} />
-          <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
-          <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
-          <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
-          <Route path={PATHS.COURSE_GPS_RESULT} element={<CourseGpsResultPage />} />
-          <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
+          {/* 코스 생성 하위 화면도 로그인 필요 (주소로 바로 들어오는 경우 대비) */}
+          <Route element={<RequireLogin />}>
+            <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
+            <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
+            <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+            <Route path={PATHS.COURSE_GPS_RESULT} element={<CourseGpsResultPage />} />
+            <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
+          </Route>
           <Route path={PATHS.MEETING_CREATE} element={<MeetingCreatePage />} />
           <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />
           <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
