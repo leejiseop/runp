@@ -6,6 +6,7 @@ import { createReview, deleteReview, getReviews, updateReview } from '@/api/revi
 import { IMAGE_PURPOSE } from '@/constants/image'
 import { REVIEW_ERROR_MESSAGES } from '@/constants/review'
 import { formatReviewDate } from '@/utils/review'
+import { toTagRequest } from '@/utils/tag'
 import ReviewForm from './ReviewForm'
 import styles from './ReviewModal.module.css'
 
@@ -57,12 +58,10 @@ export default function ReviewModal({ open, onClose, courseId }) {
 /** 새로 고른 사진만 업로드해요. 기존 사진이거나 사진이 없으면 undefined */
 const uploadIfNew = (image) => (image?.file ? uploadImage(image.file, IMAGE_PURPOSE.REVIEW) : undefined)
 
-// POST /api/reviews
-// TODO: 태그 목록 API(GET /api/tags)가 생기면 고른 태그(tags)를 서버 형식으로 바꿔서 함께 보내기
-//       (서버는 지형·노면·화장실 tagId 각 1개 + 기타 태그 글자 1개를 받아요. 지금은 태그를 보내지 않아요)
-const saveNewReview = async ({ courseId, content, image }) => {
+// POST /api/reviews — 태그는 지형·노면·화장실 tagId 각 1개 + 기타 태그 글자로 바꿔서 보내요 (고르지 않은 칸은 빼요)
+const saveNewReview = async ({ courseId, content, tags, image }) => {
   const imageKey = await uploadIfNew(image)
-  await createReview({ courseId, content, imageKey })
+  await createReview({ courseId, content, imageKey, ...toTagRequest(tags) })
 }
 
 // PATCH /api/reviews/:id — 바뀐 항목만 보내요. 아무것도 안 바뀌었으면 요청하지 않아요 (서버는 400 NO_CHANGES)
