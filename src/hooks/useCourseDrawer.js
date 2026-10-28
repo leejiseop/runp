@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { getWalkingRoute } from '@/api/courses'
-import { LOOP_RADIUS_M, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM } from '@/constants/courseDraw'
+import { LOOP_RADIUS_M, MAX_DRAW_COURSE_KM, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM } from '@/constants/courseDraw'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
 import { getDistanceKm } from '@/utils/geo'
 
@@ -16,6 +16,7 @@ const toRouteError = (error) => {
  * - 첫 터치: 지점 하나만 찍어요
  * - 다음 터치부터: 마지막 지점 → 터치한 곳의 보행자 경로를 서버(ORS)에서 받아 구간으로 이어붙여요
  * - 출발 지점 30m 안을 터치하면 출발 지점으로 이어서 순환 코스 완성 (그 뒤로는 되돌리기 전까지 못 찍어요)
+ * - 총거리는 30km까지: 이미 30km면 경로를 요청하지 않고, 받은 구간을 더해 30km를 넘으면 그 구간은 버려요 (둘 다 안내창)
  * - 경로를 받는 동안은 터치·되돌리기·완료를 막아요
  * 경로는 useCourseDraftStore에 쌓여서 코스 확인 화면에서 그대로 써요.
  */
@@ -43,6 +44,11 @@ export default function useCourseDrawer() {
       startDraw(point)
       return
     }
+    const drawnKm = getDrawDistanceKm(draft.segments)
+    if (drawnKm >= MAX_DRAW_COURSE_KM) {
+      setRouteError('maxDistance')
+      return
+    }
 
     const start = draft.anchors[0]
     const closesLoop = draft.anchors.length >= 2 && getDistanceKm(start, point) * 1000 <= LOOP_RADIUS_M
@@ -53,6 +59,7 @@ export default function useCourseDrawer() {
     try {
       const route = await getWalkingRoute({ from: draft.anchors[draft.anchors.length - 1], to: closesLoop ? start : point }, request.signal)
       if (route.distanceKm > MAX_SEGMENT_KM) setRouteError('tooLong')
+      else if (drawnKm + route.distanceKm > MAX_DRAW_COURSE_KM) setRouteError('maxDistance')
       else if (route.distanceKm > 0) addSegment(route, closesLoop) // 길이 0(같은 곳 다시 터치)은 더하지 않아요
     } catch (error) {
       if (!request.signal.aborted) setRouteError(toRouteError(error))

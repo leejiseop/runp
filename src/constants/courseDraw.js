@@ -2,6 +2,7 @@
 export const LOOP_RADIUS_M = 30 // 출발 지점에서 이 거리 안을 터치하면 출발 지점으로 이어서 순환 코스 완성
 export const MAX_SEGMENT_KM = 1 // 구간 하나(지점 → 지점)의 경로가 이보다 길면 터치 취소
 export const MIN_DRAW_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리
+export const MAX_DRAW_COURSE_KM = 30 // 코스 총거리 상한 — 넘으면 경로를 더 요청하지 않아요 (서버로 보낼 경로 좌표가 너무 많아지지 않도록)
 
 // 경로 요청 실패 안내 (key: useCourseDrawer 의 routeError)
 export const ROUTE_ERROR_MESSAGES = {
@@ -16,6 +17,10 @@ export const ROUTE_ERROR_MESSAGES = {
   tooLong: {
     title: '구간이 너무 길어요',
     description: `지점 사이의 경로는 ${MAX_SEGMENT_KM}km 이하여야 해요. 더 가까운 곳에 지점을 찍어 주세요.`,
+  },
+  maxDistance: {
+    title: `코스는 최대 ${MAX_DRAW_COURSE_KM}km까지 그릴 수 있어요`,
+    description: '더 이어서 그릴 수 없어요. 지금 코스로 완료하거나, 되돌리기로 구간을 지운 뒤 다시 그려 주세요.',
   },
   failed: {
     title: '경로를 불러오지 못했어요',
