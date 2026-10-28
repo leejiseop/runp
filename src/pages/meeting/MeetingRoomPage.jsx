@@ -111,7 +111,7 @@ export default function MeetingRoomPage() {
       </section>
 
       <div className={styles.section}>
-        <CommentSection meetingId={meeting.id} comments={meeting.comments} />
+        <CommentSection crewId={meeting.id} />
       </div>
 
       <BottomCTA>
