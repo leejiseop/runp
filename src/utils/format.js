@@ -8,6 +8,13 @@ export const formatPace = (secondsPerKm) => {
   return `${min}'${sec}"`
 }
 
+/** 330(초/km) → "05:30" (API 에 보내는 mm:ss 형식) */
+export const toPaceText = (secondsPerKm) => {
+  const min = String(Math.floor(secondsPerKm / 60)).padStart(2, '0')
+  const sec = String(secondsPerKm % 60).padStart(2, '0')
+  return `${min}:${sec}`
+}
+
 /** 거리 × 페이스 → "약 32분" */
 export const formatDuration = (km, secondsPerKm) => `약 ${Math.round((km * secondsPerKm) / 60)}분`
 

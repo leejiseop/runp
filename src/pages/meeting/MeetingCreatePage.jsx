@@ -1,37 +1,99 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Card, EmptyState, Input, MapThumbnail, Notice, Stepper, Tabs } from '@/components/common'
+import { getErrorMessage } from '@/api/client'
+import { createCrew } from '@/api/crews'
+import { Button, Card, EmptyState, Input, MapThumbnail, Modal, Notice, SelectSheet, Stepper } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
-import { MAX_MEETING_MEMBERS, MIN_MEETING_MEMBERS } from '@/constants/meeting'
-import { meetingRoomPath, PATHS } from '@/constants/navigation'
-import { CURRENT_USER } from '@/constants/user'
+import MeetingPointPicker from '@/components/meeting/MeetingPointPicker'
+import {
+  CONFIRM_MINUTES_STEP,
+  DEFAULT_CONFIRM_MINUTES,
+  DEFAULT_MANNER_LIMIT,
+  MANNER_LIMIT_STEP,
+  MAX_CONFIRM_MINUTES,
+  MAX_MEETING_MEMBERS,
+  MIN_CONFIRM_MINUTES,
+  MIN_MEETING_MEMBERS,
+  START_TIME_STEP_MINUTES,
+} from '@/constants/meeting'
+import { courseDetailPath, meetingRoomPath, PATHS } from '@/constants/navigation'
+import { CURRENT_USER, MAX_MANNER_SCORE, MIN_MANNER_SCORE } from '@/constants/user'
+import { getCourseRoute } from '@/mocks/courseRoutes'
 import { getCourse } from '@/stores/useCourseStore'
+import useAuthStore from '@/stores/useAuthStore'
 import useMeetingStore from '@/stores/useMeetingStore'
-import { formatDistance, formatDuration, formatPace } from '@/utils/format'
+import { formatDistance, formatDuration, formatPace, toPaceText } from '@/utils/format'
 import { findMyActiveMeeting, getTodayString } from '@/utils/meeting'
 import styles from './MeetingCreatePage.module.css'
 
-const PACE_PRESETS = [
-  { value: 300, label: '빠름' },
-  { value: 330, label: '보통' },
-  { value: 390, label: '느긋' },
-]
+// 목표 페이스: 3'00" ~ 9'00" 를 10초 단위로 골라요
+const MIN_PACE_SEC = 180
+const MAX_PACE_SEC = 540
+const PACE_STEP_SEC = 10
+const DEFAULT_PACE_SEC = 330
+const PACE_OPTIONS = Array.from({ length: (MAX_PACE_SEC - MIN_PACE_SEC) / PACE_STEP_SEC + 1 }, (_, i) => {
+  const sec = MIN_PACE_SEC + i * PACE_STEP_SEC
+  return { value: sec, label: formatPace(sec) }
+})
+
+// 기본 출발 시간. 오늘 이 시간이 이미 지났으면 내일 날짜로 시작해요
+const DEFAULT_TIME = '06:30'
+const getDefaultDate = () => {
+  const today = getTodayString()
+  return new Date(`${today}T${DEFAULT_TIME}`) > new Date() ? today : getTodayString(1)
+}
+
+// 모임명은 화면에서 받지 않고 "코스명 10/30 06:30" 으로 만들어요 (서버 최대 30자)
+const CREW_NAME_MAX_LENGTH = 30
+const makeCrewName = (courseTitle, date, time) => {
+  const [, month, day] = date.split('-')
+  return `${courseTitle} ${Number(month)}/${Number(day)} ${time}`.slice(0, CREW_NAME_MAX_LENGTH)
+}
+
+// 출발 시간 검사 — 서버도 같은 규칙으로 다시 검사해요. 문제 없으면 빈 문자열
+const validateTime = (date, time) => {
+  if (!date || !time) return ''
+  if (Number(time.split(':')[1]) % START_TIME_STEP_MINUTES !== 0) return `${START_TIME_STEP_MINUTES}분 단위로 선택해 주세요`
+  if (new Date(`${date}T${time}`) <= new Date()) return '지금 이후 시간으로 선택해 주세요'
+  return ''
+}
+
+// 서버 형식 오류(@Valid)는 "Bad Request - 이유" 로 와서 앞부분을 떼고 보여줘요
+const toCreateErrorMessage = (error) => {
+  if (error?.status === 401) return '로그인이 필요해요. 다시 로그인해 주세요.'
+  return getErrorMessage(error, null, '모임을 만들지 못했어요. 잠시 후 다시 시도해 주세요.').replace(/^Bad Request - /, '')
+}
+
+// { lat, lng } → API 의 { latitude, longitude }
+const toCoordinate = ({ lat, lng }) => ({ latitude: lat, longitude: lng })
 
 /** 모임 개설: 코스 상세 [함께 뛸 사람 모집하기] → /meetings/new?courseId=1 */
 export default function MeetingCreatePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const course = getCourse(Number(searchParams.get('courseId')))
-  const createMeeting = useMeetingStore((state) => state.createMeeting)
+  // TODO: 코스 상세 API 연동 후 서버의 path · courseType · startPoint · endPoint 로 교체
+  const route = course ? getCourseRoute(course) : null
+  const isLoggedIn = useAuthStore((state) => state.user !== null)
+  // TODO: 모임 목록·모임방 API 연동 후 서버 기준으로 교체 (지금은 임시 데이터로 참가 중인 모임을 확인해요)
   // 모임은 한 번에 하나만: 이미 참가 중이면 개설할 수 없어요 (개설하면 방장으로 자동 참가되니까)
   const myMeeting = useMeetingStore((state) => findMyActiveMeeting(state.meetings, CURRENT_USER.name))
 
-  const today = getTodayString() // 날짜 입력의 기본값·최솟값
-  const [date, setDate] = useState(today)
-  const [time, setTime] = useState('06:30')
-  const [paceSec, setPaceSec] = useState(330)
+  const today = getTodayString() // 날짜 입력의 최솟값
+  const [date, setDate] = useState(getDefaultDate)
+  const [time, setTime] = useState(DEFAULT_TIME)
+  const [paceSec, setPaceSec] = useState(DEFAULT_PACE_SEC)
+  const [mannerLimit, setMannerLimit] = useState(DEFAULT_MANNER_LIMIT)
+  const [confirmMinutes, setConfirmMinutes] = useState(DEFAULT_CONFIRM_MINUTES)
   const [max, setMax] = useState(MAX_MEETING_MEMBERS)
+  // 출발지·도착지: 기본값은 코스의 출발지·도착지
+  const [meetingPoints, setMeetingPoints] = useState(() =>
+    route ? { start: route.path[0], end: route.path[route.path.length - 1] } : null,
+  )
+  const [pointDraft, setPointDraft] = useState(null) // 지도 창에서 고르는 중인 값 (창이 열려 있으면 null 이 아님)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   if (!course) {
     return (
@@ -46,30 +108,75 @@ export default function MeetingCreatePage() {
     )
   }
 
-  const handleSubmit = (e) => {
+  const timeError = validateTime(date, time)
+  const canSubmit = isLoggedIn && !myMeeting && date && time && !timeError && !submitting
+
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    const meetingId = createMeeting({ courseId: course.id, date, time, paceSec, max })
-    // replace: 모임방에서 뒤로 가기를 누르면 개설 폼이 아니라 코스 상세로 돌아가도록
-    navigate(meetingRoomPath(meetingId), { replace: true })
+    if (!canSubmit) return
+
+    setSubmitting(true)
+    setSubmitError('')
+    try {
+      await createCrew({
+        courseId: course.id,
+        crewName: makeCrewName(course.title, date, time),
+        crewDate: `${date}T${time}:00`,
+        mannerLimit,
+        maxParticipants: max,
+        goalPace: toPaceText(paceSec),
+        confirmMinutes,
+        startPoint: toCoordinate(meetingPoints.start),
+        endPoint: toCoordinate(meetingPoints.end),
+      })
+      // TODO: 모임방 API 연동 후 응답의 crewId 로 모임방(meetingRoomPath)으로 이동
+      // replace: 뒤로 가기를 누르면 개설 폼이 아니라 코스 상세 이전 화면으로 돌아가도록
+      navigate(courseDetailPath(course.id), { replace: true })
+    } catch (error) {
+      setSubmitError(toCreateErrorMessage(error))
+      setSubmitting(false)
+    }
+  }
+
+  const applyPoints = () => {
+    setMeetingPoints(pointDraft)
+    setPointDraft(null)
   }
 
   return (
     <>
       <SubHeader title="모임 개설" />
       <form className={styles.form} onSubmit={handleSubmit}>
-        {/* 선택한 코스 */}
-        <Card className={styles.course}>
-          <div className={styles.thumb}>
-            <MapThumbnail seed={course.mapSeed} points={course.points} height="100%" />
-          </div>
-          <div>
-            <p className={styles.caption}>선택한 코스</p>
-            <p className={styles.courseTitle}>{course.title}</p>
-            <p className={styles.courseMeta}>
-              {formatDistance(course.distanceKm)} · {formatDuration(course.distanceKm, course.paceSec)}
-            </p>
-          </div>
-        </Card>
+        {/* 선택한 코스 — 이미지를 탭하면 크게 보며 출발지·도착지를 골라요
+            TODO: 코스 API 연동 후 MapThumbnail 대신 코스 이미지(thumbnailUrl)로 교체 */}
+        <div className={styles.courseBlock}>
+          <Card className={styles.course}>
+            <button
+              type="button"
+              className={styles.thumb}
+              onClick={() => setPointDraft(meetingPoints)}
+              aria-label="코스 이미지 크게 보기 · 출발지와 도착지 설정"
+            >
+              <MapThumbnail seed={course.mapSeed} points={route.path} height="100%" />
+            </button>
+            <div>
+              <p className={styles.caption}>선택한 코스</p>
+              <p className={styles.courseTitle}>{course.title}</p>
+              <p className={styles.courseMeta}>
+                {formatDistance(course.distanceKm)} · {formatDuration(course.distanceKm, course.paceSec)}
+              </p>
+            </div>
+          </Card>
+          <p className={styles.pointHint}>코스의 출발지와 도착지를 수정하고 싶으시면 코스 이미지를 탭하세요.</p>
+        </div>
+
+        {!isLoggedIn && (
+          <Notice title="로그인 후 모임을 만들 수 있어요">
+            <Link to={PATHS.LOGIN} className={styles.noticeLink}>
+              로그인하러 가기
+            </Link>
+          </Notice>
+        )}
 
         {myMeeting && (
           <Notice title="이미 참가 중인 모임이 있어요">
@@ -82,18 +189,61 @@ export default function MeetingCreatePage() {
 
         <Notice title={`최대 ${MAX_MEETING_MEMBERS}명까지 모집할 수 있어요`}>{course.limitNotice}</Notice>
 
-        <Input label="날짜" type="date" leftIcon="calendar" min={today} required value={date} onChange={(e) => setDate(e.target.value)} />
-        <Input label="시간" type="time" leftIcon="clock" required value={time} onChange={(e) => setTime(e.target.value)} />
+        <div className={styles.pair}>
+          <Input label="날짜" type="date" leftIcon="calendar" min={today} required value={date} onChange={(e) => setDate(e.target.value)} />
+          <Input
+            label="시간"
+            type="time"
+            leftIcon="clock"
+            step={START_TIME_STEP_MINUTES * 60}
+            required
+            value={time}
+            error={timeError}
+            onChange={(e) => setTime(e.target.value)}
+          />
+        </div>
 
-        <div className={styles.group}>
-          <span className={styles.label}>목표 페이스</span>
-          <Card className={styles.row}>
-            <Icon name="bolt" />
-            <span className={styles.value}>{formatPace(paceSec)} /km</span>
-            <div className={styles.paceTabs}>
-              <Tabs items={PACE_PRESETS} value={paceSec} onChange={setPaceSec} ariaLabel="목표 페이스" />
-            </div>
-          </Card>
+        <div className={styles.trio}>
+          <div className={styles.group}>
+            <span className={styles.label}>
+              목표 페이스 <span className={styles.labelSub}>/km</span>
+            </span>
+            <SelectSheet title="목표 페이스" options={PACE_OPTIONS} value={paceSec} onChange={setPaceSec} className={styles.paceSelect} />
+          </div>
+
+          <div className={styles.group}>
+            <span className={styles.label}>매너점수 제한</span>
+            <Card className={styles.box}>
+              <Stepper
+                label="매너점수 제한"
+                size="sm"
+                value={mannerLimit}
+                step={MANNER_LIMIT_STEP}
+                min={MIN_MANNER_SCORE}
+                max={MAX_MANNER_SCORE}
+                onChange={setMannerLimit}
+              />
+            </Card>
+          </div>
+
+          <div className={`${styles.group} ${styles.confirmGroup}`}>
+            <span className={styles.label}>
+              <ConfirmMinutesInfo />
+              참가확정시간
+            </span>
+            <Card className={styles.box}>
+              <Stepper
+                label="참가확정시간"
+                size="sm"
+                value={confirmMinutes}
+                step={CONFIRM_MINUTES_STEP}
+                min={MIN_CONFIRM_MINUTES}
+                max={MAX_CONFIRM_MINUTES}
+                format={(minutes) => `${minutes}분`}
+                onChange={setConfirmMinutes}
+              />
+            </Card>
+          </div>
         </div>
 
         <div className={styles.group}>
@@ -110,10 +260,78 @@ export default function MeetingCreatePage() {
           <p className={styles.hint}>방장인 나는 자동으로 참가해요 · 1/{max}명으로 시작</p>
         </div>
 
-        <Button type="submit" size="lg" fullWidth disabled={!date || !time || Boolean(myMeeting)}>
-          모임 만들기
+        {submitError && (
+          <p className={styles.submitError} role="alert">
+            {submitError}
+          </p>
+        )}
+
+        <Button type="submit" size="lg" fullWidth disabled={!canSubmit}>
+          {submitting ? '모임 만드는 중…' : '모임 만들기'}
         </Button>
       </form>
+
+      <Modal
+        open={pointDraft !== null}
+        onClose={() => setPointDraft(null)}
+        title="출발지·도착지 설정"
+        footer={
+          <Button size="lg" fullWidth onClick={applyPoints}>
+            이 위치로 설정
+          </Button>
+        }
+      >
+        {pointDraft && (
+          <MeetingPointPicker path={route.path} courseType={route.courseType} value={pointDraft} onChange={setPointDraft} />
+        )}
+      </Modal>
     </>
+  )
+}
+
+/** 참가확정시간 옆 (i) — 누르면 화면 이동 없이 설명 말풍선이 떠요. 바깥을 누르거나 ESC 로 닫아요 */
+function ConfirmMinutesInfo() {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const closeOnOutside = (e) => {
+      if (!wrapRef.current?.contains(e.target)) setOpen(false)
+    }
+    const closeOnEscape = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
+  return (
+    <span ref={wrapRef} className={styles.infoWrap}>
+      <button
+        type="button"
+        className={styles.infoButton}
+        aria-label="참가확정시간 안내"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Icon name="info" size={14} />
+      </button>
+      {open && (
+        <div role="tooltip" className={styles.tooltip}>
+          <ul>
+            <li>방 개설 후에도 방장이 변경할 수 있습니다.</li>
+            <li>
+              참가확정시간이 지난 상태에서 피치못할 사정으로 참가가 어려워진 사용자가 있으면 참가확정시간을 수정해서
+              매너점수 패널티 구제가 가능합니다.
+            </li>
+          </ul>
+        </div>
+      )}
+    </span>
   )
 }
