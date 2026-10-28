@@ -26,6 +26,10 @@ import CourseTagPicker from '@/components/course/CourseTagPicker'
 import SubHeader from '@/components/layout/SubHeader'
 import LiveRouteMap from '@/components/meeting/LiveRouteMap'
 import {GPS_COURSE_ERROR_MESSAGES, MAX_COURSE_DESCRIPTION, MAX_COURSE_NAME} from "@/constants/gpsCourse"
+import { EMPTY_TAG_SELECTION } from '@/constants/courseTags' // 고른 태그의 빈 모양 { tags: {}, etcTag: '' }
+import { getTagNames, toTagRequest } from '@/utils/tag'
+// toTagRequest: 고른 태그 → 서버 요청 칸 { terrainTagId, surfaceTagId, restroomTagId, etcTag } (tpgh02 님)
+// getTagNames: 고른 태그 → 이름 목록 (가짜 저장소에 넣을 때)
 import {IMAGE_ACCEPT, IMAGE_PURPOSE} from "@/constants/image" // 업로드 용도(course, course-thumbnail)와 허용 형식
 import {PATHS} from '@/constants/navigation'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
@@ -56,8 +60,9 @@ export default function CourseConfirmPage() {
     const [description, setDescription] = useState('')
     const [images, setImages] = useState([]) // 실제 사진을 업로드 해서 키를 받기 전에 임시 주소, 최대 1장
     const [photoFile, setPhotoFile] = useState(null)  // S3에 올릴 사진 파일 (ImagePicker가 넘겨줌)
-    const [tags, setTags] = useState([])
-    // TODO: 태그는 서버 규칙(카테고리당 태그 ID 1개, 기타 태그는 직접 입력 10자 제한) 확인 후 terrainTagId 등으로 보내기
+    const [tags, setTags] = useState(EMPTY_TAG_SELECTION)
+    // CourseTagPicker가 고른 태그 { tags: { TERRAIN: { tagId, name }, ... }, etcTag }
+    // → 태그 목록은 CourseTagPicker 안에서 서버 GET /api/tags로 받아 옴
     const [district, setDistrict] = useState(null) // 출발점의 구 이름 (카카오 주소 변환, 화면 표시용)
 
     // ==== 저장 상태 ====
@@ -132,6 +137,7 @@ export default function CourseConfirmPage() {
                 startedAt: startedAt.toISOString(),  // 예: "2026-10-28T01:00:00.000Z" (서버 OffsetDateTime)
                 endedAt: endedAt.toISOString(),
                 elapsedSec,
+                ...toTagRequest(tags),   // 고른 태그 → { terrainTagId, surfaceTagId, restroomTagId, etcTag } 펼쳐 넣기 (안 고른 칸은 빠짐)
             })
 
             // 5. 가짜 저장소에도 넣어 둠 (코스 목록/마이페이지가 아직 목업)
@@ -142,7 +148,7 @@ export default function CourseConfirmPage() {
                 district: course.locationName,  // 서버가 판정한 자치구
                 points,
                 distanceKm,
-                tags,
+                tags: getTagNames(tags),
                 imageUrl: images[0] ?? null,
             })
             linkLatestRecord(mockCourseId)
@@ -167,7 +173,7 @@ export default function CourseConfirmPage() {
             district: district ?? '위치 미확인',
             points,
             distanceKm,
-            tags,
+            tags: getTagNames(tags),
             imageUrl: images[0] ?? null,
         })
         // 코스 목록은 기본 최신순이라 방금 만든 코스가 맨 위에 보임
