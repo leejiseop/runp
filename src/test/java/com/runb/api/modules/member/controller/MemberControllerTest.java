@@ -5,6 +5,7 @@ import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.global.security.JwtProvider;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
+import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.service.MemberService;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -154,5 +156,56 @@ class MemberControllerTest {
                         .content(PASSWORD_BODY))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("현재 비밀번호가 올바르지 않습니다."));
+    }
+
+    private static final String WITHDRAW_BODY = """
+            { "password": "runP@1234" }
+            """;
+
+    @Test
+    void 로그인한_회원이_탈퇴하면_204_이고_토큰의_회원_id_로_탈퇴한다() throws Exception {
+        when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+
+        mockMvc.perform(delete("/api/members/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(WITHDRAW_BODY))
+                .andExpect(status().isNoContent());
+        verify(memberService).withdraw(eq(7L), any(MemberWithdrawRequest.class));
+    }
+
+    @Test
+    void 토큰_없이_탈퇴하면_401() throws Exception {
+        mockMvc.perform(delete("/api/members/me")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(WITHDRAW_BODY))
+                .andExpect(status().isUnauthorized());
+        verify(memberService, never()).withdraw(any(), any());
+    }
+
+    @Test
+    void 비밀번호_없이_탈퇴하면_400() throws Exception {
+        when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+
+        mockMvc.perform(delete("/api/members/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"password\": \"\" }"))
+                .andExpect(status().isBadRequest());
+        verify(memberService, never()).withdraw(any(), any());
+    }
+
+    @Test
+    void 탈퇴할_때_비밀번호가_틀리면_400과_메시지를_돌려준다() throws Exception {
+        when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+        doThrow(new BadRequestException("비밀번호가 올바르지 않습니다."))
+                .when(memberService).withdraw(eq(7L), any());
+
+        mockMvc.perform(delete("/api/members/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(WITHDRAW_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("비밀번호가 올바르지 않습니다."));
     }
 }
