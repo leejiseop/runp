@@ -3,10 +3,12 @@ package com.runb.api.modules.member.service;
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.modules.auth.service.AuthService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
+import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
@@ -46,13 +48,16 @@ class MemberServiceTest {
     @Mock
     private MemberTermsService memberTermsService;
 
+    @Mock
+    private AuthService authService;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     private MemberService memberService;
 
     @BeforeEach
     void setUp() {
-        memberService = new MemberService(memberRepository, mannerscoreRepository, memberTermsService, passwordEncoder);
+        memberService = new MemberService(memberRepository, mannerscoreRepository, memberTermsService, passwordEncoder, authService);
     }
 
     private MemberSignupRequest request(String loginId, String email, List<TermsType> agreedTerms) {
@@ -174,5 +179,45 @@ class MemberServiceTest {
 
         assertThatThrownBy(() -> memberService.changePassword(1L, new PasswordChangeRequest("runP@1234", "newPass@123")))
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void 탈퇴하면_개인정보를_마스킹하고_soft_delete_하고_로그인을_끊는다() {
+        Member member = savedMember();
+        String oldPasswordHash = member.getPassword();
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(member));
+
+        memberService.withdraw(1L, new MemberWithdrawRequest("runP@1234"));
+
+        assertThat(member.getLoginId()).isEqualTo("withdrawn_1");
+        assertThat(member.getEmail()).isEqualTo("withdrawn_1@withdrawn.invalid");
+        assertThat(member.getPhone()).isEmpty();
+        // 예전 비밀번호 해시도 남기지 않고, 예전 비밀번호로는 맞지 않는다
+        assertThat(member.getPassword()).isNotEqualTo(oldPasswordHash);
+        assertThat(passwordEncoder.matches("runP@1234", member.getPassword())).isFalse();
+        assertThat(member.getDeletedAt()).isNotNull();
+        verify(authService).logout(1L);
+    }
+
+    @Test
+    void 탈퇴할_때_비밀번호가_틀리면_400_이고_아무것도_바뀌지_않는다() {
+        Member member = savedMember();
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(member));
+
+        assertThatThrownBy(() -> memberService.withdraw(1L, new MemberWithdrawRequest("wrong@1234")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("비밀번호가 올바르지 않습니다.");
+        assertThat(member.getLoginId()).isEqualTo("runner01");
+        assertThat(member.getDeletedAt()).isNull();
+        verify(authService, never()).logout(any());
+    }
+
+    @Test
+    void 이미_탈퇴했거나_없는_회원이_탈퇴하면_404() {
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> memberService.withdraw(1L, new MemberWithdrawRequest("runP@1234")))
+                .isInstanceOf(NotFoundException.class);
+        verify(authService, never()).logout(any());
     }
 }

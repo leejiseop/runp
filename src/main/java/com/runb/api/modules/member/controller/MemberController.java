@@ -2,6 +2,7 @@ package com.runb.api.modules.member.controller;
 
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
+import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.service.MemberService;
 import com.runb.api.response.DataResponse;
@@ -11,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -47,6 +49,21 @@ public class MemberController {
             @Valid @RequestBody PasswordChangeRequest request
     ) {
         memberService.changePassword(memberId, request);
+    }
+
+    /**
+     * 회원 탈퇴 (access token 필요)
+     * 요청: DELETE /api/members/me (본문: { "password": "..." })
+     * 응답: HTTP 204, 본문 없음 — 개인정보는 마스킹되고 로그인이 끊긴다. 작성한 코스·후기 등은 남는다.
+     * 실패: HTTP 400 (비밀번호가 틀림)
+     */
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody MemberWithdrawRequest request
+    ) {
+        memberService.withdraw(memberId, request);
     }
 
 }
