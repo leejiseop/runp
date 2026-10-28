@@ -116,6 +116,8 @@ class MannerscoreVoteServiceTest {
                 .name("매너 테스트 모임")
                 .startAt(OffsetDateTime.now().minusHours(2))
                 .maxParticipants(4)
+                .startPoint(course.getStartPoint())
+                .endPoint(course.getEndPoint())
                 .build());
 
         saveParticipant(voter, true);

@@ -134,7 +134,8 @@ class RunningRecordRepositoryTest {
     @DisplayName("모임 일정은 모임이 soft delete 된 뒤에도 조회된다")
     void schedule_includesDeletedCrew() {
         OffsetDateTime startAt = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
-        Crew crew = crewRepository.save(Crew.builder().course(course).name("러닝 테스트 모임").startAt(startAt).build());
+        Crew crew = crewRepository.save(Crew.builder().course(course).name("러닝 테스트 모임").startAt(startAt)
+                .startPoint(course.getStartPoint()).endPoint(course.getEndPoint()).build());
         crew.delete();
         crewRepository.flush();
         entityManager.clear();

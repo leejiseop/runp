@@ -2,15 +2,18 @@ package com.runb.api.modules.course.repository;
 
 import com.runb.api.modules.course.dto.CourseSummaryResponse;
 import com.runb.api.modules.course.entity.Course;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 코스 Repository (주석이 너무 길면 아래로 옮기겠습니다)
@@ -220,7 +223,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
             @Param("locationCode") String locationCode,
             Pageable pageable
     );
-           
+
     /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)
      * 자바에서 "읽고 -> +1 -> 저장"하면 두 사람이 동시에 완주할 때 하나가 덮어써져 빠질 수 있음
@@ -245,4 +248,13 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
      */
     @Query("SELECT c.completionCount FROM Course c WHERE c.id = :courseId")
     Integer findCompletionCount(@Param("courseId") Long courseId);
+
+    /**
+     * 모임 개설 시 코스 행에 쓰기 잠금(SELECT ... FOR UPDATE)을 걸고 조회
+     * 같은 코스에 동시에 모임 개설 요청이 와도 한 요청씩 "모임 수 확인 -> 저장"을 하게 해서
+     * 동일 코스·동일 출발 시간 모임이 3개를 넘지 않게 한다 (잠금은 트랜잭션이 끝나면 풀림)
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Course c WHERE c.id = :courseId AND c.deletedAt IS NULL")
+    Optional<Course> findByIdForUpdate(@Param("courseId") Long courseId);
 }
