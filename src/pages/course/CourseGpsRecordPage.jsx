@@ -11,7 +11,7 @@ import { formatElapsed } from '@/utils/format'
 import styles from './CourseGpsRecordPage.module.css'
 
 /**
- * GPS 코스 생성 2단계: 코스 기록 (20초마다 지점 기록 · 일시정지/재시작)
+ * GPS 코스 생성 2단계: 코스 기록 (3초마다 지점 기록 · 일시정지/재시작)
  * - [기록 완료]: 500m 이상 기록하면 눌려요 → 러닝 기록 화면으로
  * - [기록 그만두기]: 기록을 버리고 나가요 (확인창)
  */
