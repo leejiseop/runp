@@ -2,6 +2,9 @@ package com.runb.api.modules.tag.controller;
 
 import com.runb.api.config.SecurityConfig;
 import com.runb.api.global.security.JwtProvider;
+import com.runb.api.modules.tag.dto.TagCategoryResponse;
+import com.runb.api.modules.tag.dto.TagListResponse;
+import com.runb.api.modules.tag.dto.TagResponse;
 import com.runb.api.modules.tag.entity.TagCategory;
 import com.runb.api.modules.tag.service.TagService;
 import org.junit.jupiter.api.Test;
@@ -16,9 +19,13 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +43,27 @@ class TagControllerTest {
 
     @MockitoBean
     private TagService tagService;
+
+    @Test
+    void 토큰_없이_태그_목록을_조회한다() throws Exception {
+        given(tagService.getTags()).willReturn(new TagListResponse(List.of(
+                TagCategoryResponse.of(TagCategory.TERRAIN, List.of(new TagResponse(1L, "평지"))),
+                TagCategoryResponse.of(TagCategory.SURFACE, List.of()),
+                TagCategoryResponse.of(TagCategory.RESTROOM, List.of(new TagResponse(7L, "화장실있음")))
+        )));
+
+        mockMvc.perform(get("/api/tags"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.categories.length()").value(3))
+                .andExpect(jsonPath("$.data.categories[0].category").value("TERRAIN"))
+                .andExpect(jsonPath("$.data.categories[0].name").value("지형"))
+                .andExpect(jsonPath("$.data.categories[0].tags[0].tagId").value(1))
+                .andExpect(jsonPath("$.data.categories[0].tags[0].name").value("평지"))
+                .andExpect(jsonPath("$.data.categories[1].tags").isEmpty())
+                .andExpect(jsonPath("$.data.categories[2].tags[0].name").value("화장실있음"));
+    }
 
     @Test
     void 토큰_없이_태그를_생성하면_401_JSON() throws Exception {
