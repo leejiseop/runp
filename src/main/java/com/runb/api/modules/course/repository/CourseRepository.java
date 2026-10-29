@@ -264,6 +264,14 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     List<CourseNameView> findNamesByIdIn(@Param("ids") Collection<Long> ids);
 
     /**
+     * 여러 코스의 ID·이름·썸네일만 한 번에 가져옴 (예: 내가 달린 코스 목록에 코스 이름·썸네일 붙이기)
+     * - findNamesByIdIn 과 같은 이유로 IN 한 번 + 필요한 칸만 (N+1 방지, 경로 path 를 읽지 않음)
+     * - 삭제된 코스도 포함 (이미 달린 기록에는 코스 정보를 그대로 보여준다)
+     */
+    @Query("SELECT c.id AS id, c.name AS name, c.thumbnailUrl AS thumbnailUrl FROM Course c WHERE c.id IN :ids")
+    List<CourseThumbnailView> findThumbnailsByIdIn(@Param("ids") Collection<Long> ids);
+
+    /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)
      * 자바에서 "읽고 -> +1 -> 저장"하면 두 사람이 동시에 완주할 때 하나가 덮어써져 빠질 수 있음
      * -> DB에 "지금 값에 1을 더하라"라고 한 번에 시켜서 동시에 와도 정확하게 올라감
