@@ -41,3 +41,16 @@
   font-size: 11px;
   white-space: nowrap;
 }
+
+/* 화면 잠금 중(GPS 코스 기록): 페이지 배경색으로 덮어서 탭이 안 보이고 누를 수 없게
+   자리는 그대로 둬서, 잠금이 풀릴 때 화면이 위아래로 움직이지 않아요 */
+.locked {
+  pointer-events: none;
+  background: var(--color-bg);
+  border-top-color: transparent;
+  box-shadow: none;
+}
+
+.locked .list {
+  visibility: hidden; /* 숨긴 탭은 키보드 이동(Tab)에서도 빠져요 */
+}

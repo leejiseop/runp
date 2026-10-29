@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import Icon from '@/components/icons/Icon'
 import { BOTTOM_TABS, PATHS } from '@/constants/navigation'
 import useAuthStore from '@/stores/useAuthStore'
+import useScreenLockStore from '@/stores/useScreenLockStore'
 import styles from './BottomNav.module.css'
 
 /** 지금 주소(pathname)에서 이 탭을 선택된 상태로 보여줄지 */
@@ -19,9 +20,10 @@ function isTabActive(tabPath, pathname) {
 export default function BottomNav() {
   const { pathname } = useLocation()
   const isLoggedIn = useAuthStore((state) => state.user !== null)
+  const isLocked = useScreenLockStore((state) => state.isLocked) // GPS 코스 기록 중 화면 잠금 → 어둡게 + 누를 수 없게
 
   return (
-    <nav className={styles.nav} aria-label="하단 메뉴">
+    <nav className={`${styles.nav} ${isLocked ? styles.locked : ''}`} aria-label="하단 메뉴" aria-disabled={isLocked || undefined}>
       <ul className={styles.list}>
         {BOTTOM_TABS.map((item) => {
           // 로그인 전에는 guest 값으로 바꿔서 보여줘요 (마이페이지 → 로그인)
@@ -33,6 +35,7 @@ export default function BottomNav() {
                 to={tab.path}
                 className={`${styles.tab} ${isActive ? styles.active : ''}`}
                 aria-current={isActive ? 'page' : undefined}
+                tabIndex={isLocked ? -1 : undefined}
               >
                 <Icon name={tab.icon} strokeWidth={isActive ? 2.2 : 1.8} />
                 <span className={styles.label}>{tab.label}</span>

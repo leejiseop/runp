@@ -55,7 +55,7 @@ src/
 │  ├─ common/               ← 공통 컴포넌트 (버튼, 카드, 모달…) ★ 먼저 여기서 찾기
 │  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 탭 화면 전환(TabPanels), 더보기 메뉴, 하위 화면 헤더)
 │  ├─ icons/Icon.jsx        ← 모든 아이콘
-│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, CourseTagPicker, KakaoRouteMap)
+│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, CourseTagPicker, KakaoRouteMap, SlideToUnlock)
 │  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap, MeetingPointPicker)
 │  └─ mypage/               ← 마이페이지 전용 (MannerGauge — 매너점수 반원 게이지)
 │
@@ -127,6 +127,7 @@ src/
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
 - **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
+- **GPS 기록 중 화면 잠금** (오작동 방지, 기록하는 동안 화면이 계속 켜져 있어서): 기록 화면은 **처음부터 잠겨 있어요.** 잠겨 있으면 지도 아래 버튼 자리에 **[밀어서 잠금 해제]**(손잡이 72px)(`components/course/SlideToUnlock.jsx`)만 보이고, [기록 그만두기]와 상단 [<] 버튼은 숨겨지고(`SubHeader`의 `hideBack`), 지도는 손으로 끌거나 확대·축소할 수 없고(`KakaoRouteMap`의 `locked`, 내 위치 따라가기는 그대로), **하단 탭은 페이지 배경색으로 가려져서 안 보이고 누를 수 없어요**(자리는 그대로라 풀릴 때 화면이 안 움직여요). 끝까지(90% 이상) 밀어야 풀리고 덜 밀면 제자리로 돌아가요. 풀면 [일시정지]/[재시작]·[기록 완료]·[기록 그만두기]·[<]가 보이고 지도도 움직일 수 있고, **5초 동안 버튼을 안 누르면 다시 잠겨요**(버튼을 누를 때마다 5초가 다시 시작). 잠금 상태는 하단 탭도 봐야 해서 `stores/useScreenLockStore.js`에 있고, 기록 화면을 벗어나면 항상 풀려요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **공유 이미지** (`pages/run/RunSharePage`, 그리기는 `utils/runShareImage.js`): 지도 캡처 대신 Canvas로 직접 그려요(카카오 지도 타일은 다른 출처라 캔버스 저장이 막혀요). 최종 크기는 1080×1920(9:16, 스토리 비율)이에요. 스토리 앱 UI에 가리지 않게 기본 카드의 글자·경로는 위 220px · 아래 280px 안쪽에 둬요.
   - **기본**: 러닝이 끝난 시각으로 배경이 바뀌어요 — 새벽(5~8시) · 낮(8~17시) · 노을(17~20시) · 밤.
@@ -247,6 +248,7 @@ src/
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(`points`)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유. 직접 그리기는 찍은 지점(`anchors`)·구간(`segments`)·순환 여부(`isLoop`)도 갖고, `points`는 구간들을 합쳐 자동으로 채워요 | 메모리 (새로 만들기 시작할 때 초기화) |
 | `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
+| `useScreenLockStore.js` | 화면 잠금 여부 — GPS 코스 기록 화면이 잠그고 풀어요. 잠겨 있으면 하단 탭을 배경색으로 가림 | 메모리 (기록 화면을 벗어나면 풀림) |
 | `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
 
 ```jsx

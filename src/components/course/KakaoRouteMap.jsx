@@ -18,8 +18,9 @@ const STATUS_MESSAGES = {
  *                         (직접 그리기: 선은 보행자 경로 전체, 번호는 사용자가 찍은 지점만)
  * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요
  * @param currentPosition  (선택) 내 현재 위치 { lat, lng } — 파란 점으로 표시하고 지도 가운데로 따라가요
+ * @param locked           (선택) true면 지도를 끌거나 확대·축소할 수 없어요 (GPS 기록 화면 잠금). 내 위치 따라가기는 그대로
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, locked = false }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
@@ -90,6 +91,14 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
     )
     drawnRef.current = [line, ...dots]
   }, [points, markers, status])
+
+  // 잠금: 손으로 지도를 움직이지 못하게 (끌기·확대/축소)
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map) return
+    map.setDraggable(!locked)
+    map.setZoomable(!locked)
+  }, [locked, status])
 
   // 3) 현재 위치가 바뀔 때마다: 파란 점 옮기고 지도 가운데로
   useEffect(() => {
