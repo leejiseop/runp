@@ -52,4 +52,14 @@ public interface RunningRecordRepository extends JpaRepository<RunningRecord, Lo
      */
     boolean existsByMemberIdAndCourseIdAndEndedAtGreaterThanEqualAndDeletedAtIsNull(
             Long memberId, Long courseId, OffsetDateTime endedAt);
+
+
+    /**
+     * [코스 상세 조회·좋아요용] 이 회원이 이 코스를 완주했는지 = 좋아요를 누를 수 있는지
+     * 명세: 해당 코스를 완주한 사람만 좋아요 가능
+     * 메서드 이름대로 스프링이 쿼리를 만들어 줌: 회원 + 코스 + 완주 상태(COMPLETED 를 넘김) + 삭제 안 됨 인 기록이 있으면 true
+     * (위의 후기 작성용 메서드는 기록을 잠그고(FOR UPDATE) 가져오는 것이라, 있는지만 보는 조회에는 따로 둠)
+     */
+    boolean existsByMemberIdAndCourseIdAndCompletionStatusAndDeletedAtIsNull(
+            Long memberId, Long courseId, CompletionStatus completionStatus);
 }
