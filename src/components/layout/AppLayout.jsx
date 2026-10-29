@@ -8,7 +8,8 @@ import styles from './AppLayout.module.css'
  * 모든 화면의 공통 틀: [헤더] + [페이지 내용] + [하단 탭] + [더보기 메뉴]
  * - showHeader=true  : 탭 화면 (로고 + 햄버거 버튼)
  * - showHeader=false : 하위 화면 (각 페이지에서 <SubHeader title="..." /> 사용)
- * - children을 주면 <Outlet /> 대신 그걸 보여줘요 (탭 화면: <TabPanels />)
+ * - children을 주면 <Outlet /> 대신 그걸 보여줘요 (탭 화면: <TabPanels />).
+ *   이때는 화면 높이에 고정되고, 스크롤은 TabPanels 의 탭 화면마다 따로 해요
  */
 export default function AppLayout({ showHeader = true, children }) {
   const navigate = useNavigate()
@@ -30,9 +31,9 @@ export default function AppLayout({ showHeader = true, children }) {
   }
 
   return (
-    <div className={styles.app}>
+    <div className={`${styles.app} ${children ? styles.tabLayout : ''}`}>
       {showHeader && <Header onMenuClick={openMenu} />}
-      <main className={`${styles.main} ${showHeader ? '' : styles.noHeader}`}>
+      <main className={`${styles.main} ${showHeader ? '' : styles.noHeader} ${children ? styles.tabMain : ''}`}>
         {children ?? <Outlet />}
       </main>
       <BottomNav />

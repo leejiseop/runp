@@ -13,7 +13,7 @@ export default function RequireLogin({ children }) {
   if (isLoggedIn) return children ?? <Outlet />
 
   return (
-    <div className={styles.wrap}>
+    <div className={`${styles.wrap} ${children ? styles.inTab : ''}`}>
       <p className={styles.title}>로그인이 필요해요</p>
       <p className={styles.description}>코스를 만들려면 먼저 로그인해 주세요.</p>
       <Button to={PATHS.LOGIN} size="lg" className={styles.button}>

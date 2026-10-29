@@ -1,24 +1,25 @@
 /* 하단 탭 화면들: 탭을 바꾸면 좌우로 슬라이드 */
 
-/* main 의 좌우 여백까지 넓혀서 화면 끝에서 슬라이드되게 하고, 각 탭 화면이 여백을 다시 가져요.
-   overflow-x: clip — 옆으로 나간 화면은 잘라내되, 스크롤 영역을 만들지 않아서 sticky(헤더·하단 버튼)가 그대로 동작해요 */
+/* 헤더와 화면 아래 끝 사이를 꽉 채워요 (AppLayout 의 .tabMain). 옆으로 나간 화면은 잘라내요 */
 .viewport {
-  position: relative;
-  margin: 0 calc(var(--page-padding-x) * -1);
-  overflow-x: clip;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
   --tab-slide-duration: 280ms;
 }
 
+/* 탭 화면 하나 = 스크롤 영역 하나. 탭마다 따로 스크롤해서 탭을 바꿔도 위아래로 움직이지 않아요
+   아래 여백: 하단 탭에 가려지지 않게 (예전 AppLayout .main 과 같은 값) */
 .panel {
-  padding: 0 var(--page-padding-x);
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain; /* 끝까지 스크롤해도 뒤 페이지가 같이 끌려가지 않게 */
+  padding: var(--space-2) var(--page-padding-x) calc(var(--bottom-nav-height) + var(--safe-bottom) + var(--space-6));
 }
 
-/* 떠나는 탭: 들어오는 탭 위에 겹쳐서 밀려 나가요 (top 은 TabPanels.jsx 가 스크롤 차이만큼 맞춰요) */
+/* 떠나는 탭: 밀려 나가는 동안 누를 수 없게 */
 .leaving {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
   pointer-events: none;
 }
 

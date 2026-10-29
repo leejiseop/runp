@@ -114,7 +114,9 @@ src/
 - 모임방 하단 버튼은 상황마다 하나만 보여요: 방장이면 `러닝 시작하기`, 참가자면 `참가 취소`, 아니면 `참가하기`. 정원이 찼으면 `모집 마감`이에요.
 - **하단 탭 전환** (`components/layout/TabPanels.jsx`): 탭 첫 화면(코스 생성·코스 목록·홈·모임 목록·마이페이지/로그인)끼리는 **하단 탭 순서 방향으로 슬라이드**하며 바뀌어요.
   - 탭은 **처음 열 때 그려요**(안 연 탭은 API도 안 불러요). 한 번 연 탭은 React `<Activity>`로 숨겨 두기만 해서 **검색어·필터 같은 화면 상태가 그대로 남아요.** 숨겨진 동안은 effect가 멈추고, 다시 보이면 effect가 다시 돌아요(effect에서 불러오는 데이터는 탭을 열 때 새로 받아요).
-  - **스크롤 위치도 탭마다 기억**해요. 그래서 `ScrollToTop`은 탭 첫 화면끼리 이동할 때는 맨 위로 올리지 않아요.
+  - **탭 화면마다 스크롤 영역이 따로**예요. 탭 화면에서는 페이지 전체(window)가 스크롤되지 않고 화면 높이에 고정돼서(`AppLayout`의 `.tabLayout`), 탭을 바꿔도 위아래로 움직이지 않고 좌우 슬라이드만 보여요. 스크롤 위치도 탭마다 기억했다가 돌아오면 되돌려요.
+  - 그래서 탭 화면 안에서는 `window.scrollY`·`window.scrollTo`가 의미 없어요. 스크롤을 다뤄야 하면 가장 가까운 스크롤 영역(탭 화면 div)을 써요. (`IntersectionObserver`는 그대로 동작해요)
+  - iOS Safari에서 상태바를 눌러 맨 위로 가기, 스크롤할 때 주소창 접힘은 탭 화면에서는 동작하지 않아요(하위 화면은 그대로).
   - 코스 상세·모임방 같은 **하위 화면으로 들어갔다 돌아오면 탭 상태는 처음부터**예요(탭 영역이 새로 그려져요).
   - 탭 첫 화면을 추가·변경하면 `BOTTOM_TABS`와 `TabPanels.jsx`의 `TAB_PAGES` 둘 다 고쳐요. `App.jsx`는 `TAB_ROOT_PATHS`로 자동으로 맞춰져요.
   - 숨겨진 탭 안의 `<Navigate>`는 동작하지 않아요(effect가 멈춰 있어서). 보일 때만 이동해요.
@@ -296,7 +298,8 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
-| 목록에서 스크롤한 채 상세로 가면 중간부터 보임 | `BrowserRouter`는 페이지가 바뀌어도 스크롤을 초기화하지 않음 | `components/layout/ScrollToTop.jsx`로 주소가 바뀔 때마다 맨 위로 (탭 첫 화면끼리는 제외 — TabPanels가 탭별 위치를 되돌려요) |
+| 목록에서 스크롤한 채 상세로 가면 중간부터 보임 | `BrowserRouter`는 페이지가 바뀌어도 스크롤을 초기화하지 않음 | `components/layout/ScrollToTop.jsx`로 주소가 바뀔 때마다 맨 위로 (탭 화면은 탭마다 스크롤 영역이 따로라 영향 없음) |
+| 탭을 바꿀 때 화면 내용이 위아래로 왔다 갔다 함 | 탭들이 페이지 스크롤 하나를 같이 써서, 탭마다 길이가 다르면 브라우저가 스크롤 위치를 강제로 조정함 | 탭 화면마다 스크롤 영역을 따로 두고 페이지는 화면 높이에 고정 (`TabPanels.module.css`의 `.panel`) |
 | `useBlocker` 에러: *must be used within a data router* | `<BrowserRouter>`에서는 화면 이동 막기를 쓸 수 없음 | `App.jsx`를 `createBrowserRouter` + `RouterProvider`로 바꿨어요. Route 목록은 그대로 JSX로 써요 |
 | 탭 슬라이드 중 탭 안의 모달 위치가 어긋남 | 애니메이션 동안 탭 화면에 `transform`이 걸리면 그 안의 `position: fixed`가 화면이 아니라 탭 기준이 됨 | 슬라이드(280ms) 동안만 생기는 현상이에요. 끝나면 `transform`이 없어져서 정상이에요 |
 | 화면이 좌우로 살짝씩 밀림 | 페이지마다 스크롤바가 생겼다 사라짐 | `index.css`에서 **모든 스크롤바 숨김** (스크롤은 됨) |
