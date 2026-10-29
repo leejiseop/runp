@@ -3,18 +3,22 @@ package com.runb.api.modules.running.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
+import com.runb.api.modules.course.repository.CourseRepository;
+import com.runb.api.modules.course.service.CourseMatchService;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
@@ -30,6 +34,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,6 +74,10 @@ class RunningRecordServiceTest {
     private CrewParticipantRepository crewParticipantRepository;
     @Mock
     private MemberRepository memberRepository;
+    @Mock
+    private CourseMatchService courseMatchService;  // 경로 완주 판정 (가짜: 테스트마다 true/false를 정해줌)
+    @Mock
+    private CourseRepository courseRepository;  // 코스 완주 수 +1 (불렀는지 verify로 확인)
 
     private Course course;
     private Crew crew;
@@ -84,7 +93,7 @@ class RunningRecordServiceTest {
     private RunningRecordService serviceAt(OffsetDateTime now) {
         Clock clock = Clock.fixed(now.toInstant(), now.getOffset());
         return new RunningRecordService(runningRecordRepository, runningCrewScheduleRepository,
-                crewRepository, crewParticipantRepository, memberRepository, clock);
+                crewRepository, crewParticipantRepository, memberRepository, courseMatchService, courseRepository, clock);
     }
 
     // 같은 경도에서 위도만 올리면 하버사인 거리 = 반지름 × 위도 차(라디안)
@@ -302,8 +311,14 @@ class RunningRecordServiceTest {
             return serviceAt(now).finish(CREW_ID, RECORD_ID, MEMBER_ID, request);
         }
 
+        // 테스트용 경로 (좌표 2개 이상이면 형식 검사 통과. 실제 판정은 courseMatchService 가짜가 대신 정함)
+        private final List<CoordinateRequest> path = List.of(
+                new CoordinateRequest(START_LAT, START_LNG),
+                new CoordinateRequest(END_LAT, END_LNG)
+        );
+
         private RunningFinishRequest finishRequest(double latitude, double longitude, int elapsedSeconds, int distanceMeters) {
-            return new RunningFinishRequest(latitude, longitude, END_LAT, END_LNG, elapsedSeconds, distanceMeters);
+            return new RunningFinishRequest(latitude, longitude, END_LAT, END_LNG, elapsedSeconds, distanceMeters, path);
         }
 
         private RunningFinishRequest atEnd(int elapsedSeconds, int distanceMeters) {
@@ -314,6 +329,7 @@ class RunningRecordServiceTest {
         @DisplayName("도착지에서 종료하면 완주로 저장하고 평균 페이스(초/km)를 계산한다")
         void atEndPoint_completed() {
             givenStartedRecord();
+            given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(true); // 경로도 코스를 지나감
             OffsetDateTime now = STARTED_AT.plusMinutes(31);
 
             RunningFinishResponse response = finishAt(now, atEnd(1800, 5000));
@@ -421,6 +437,8 @@ class RunningRecordServiceTest {
         @DisplayName("도착지 30m 경계 안(29.999m)이면 완주")
         void justInsideRadius_completed() {
             givenStartedRecord();
+
+            given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(true); // 경로도 코스를 지나감
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
                     finishRequest(latNorthOf(END_LAT, 29.999), END_LNG, 1800, 5000));
