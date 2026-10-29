@@ -1,0 +1,38 @@
+/* 공지사항 상세 화면 */
+.document {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.head {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+.date {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-disabled);
+}
+
+.body {
+  font-size: var(--font-size-sm);
+  line-height: 1.7;
+  color: var(--color-text-sub);
+  white-space: pre-line; /* 본문의 \n을 줄바꿈으로 */
+  overflow-wrap: anywhere;
+}
+
+.status {
+  padding: var(--space-5) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+}

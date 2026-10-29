@@ -117,6 +117,12 @@ const PATHS = {
       <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
     </>
   ),
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4" />
+      <path d="M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4" />
+    </>
+  ),
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   chevronLeft: <path d="M15 5l-7 7 7 7" />,

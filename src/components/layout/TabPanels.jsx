@@ -19,7 +19,12 @@ const TAB_PAGES = {
   ),
   [PATHS.COURSE_LIST]: <CourseListPage />,
   [PATHS.HOME]: <HomePage />,
-  [PATHS.MEETING_LIST]: <MeetingListPage />,
+  // 모임 목록은 로그인 필요 (차단한 러너가 있는 모임을 알려주려고 서버가 로그인을 요구해요)
+  [PATHS.MEETING_LIST]: (
+    <RequireLogin description="모임 목록을 보려면 먼저 로그인해 주세요.">
+      <MeetingListPage />
+    </RequireLogin>
+  ),
   [PATHS.MYPAGE]: <MyPage />,
   [PATHS.LOGIN]: <AuthPage />, // 로그인 전 마이페이지 자리
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { getMyCourses } from '@/api/courses'
 import { getMyMannerscore } from '@/api/mannerscores'
 import { Avatar, Button, Card, ListItem, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
@@ -13,7 +14,8 @@ import styles from './MyPage.module.css'
 export default function MyPage() {
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
-  const { runs, courses, reviews } = useMyRecords()
+  const { runs, reviews } = useMyRecords()
+  const myCourseCount = useMyCourseCount(user !== null)
 
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
@@ -42,7 +44,12 @@ export default function MyPage() {
         <SectionHeader title="러닝 기록" />
         <Card padding="none">
           <ListItem icon="route" title="내가 달린 코스" description={`${runs.length}개`} to={myRecordsPath('runs')} />
-          <ListItem icon="mapPin" title="내가 만든 코스" description={`${courses.length}개`} to={myRecordsPath('courses')} />
+          <ListItem
+            icon="mapPin"
+            title="내가 만든 코스"
+            description={myCourseCount === null ? undefined : `${myCourseCount}개`}
+            to={myRecordsPath('courses')}
+          />
           <ListItem icon="message" title="내가 쓴 후기" description={`${reviews.length}개`} to={myRecordsPath('reviews')} />
         </Card>
       </section>
@@ -53,6 +60,7 @@ export default function MyPage() {
         <Card padding="none">
           <ListItem icon="close" title="차단 목록 관리" to={PATHS.BLOCK_LIST} />
           <ListItem icon="edit" title="사용자 정보 수정" description="비밀번호 변경" to={PATHS.PASSWORD_CHANGE} />
+          <ListItem icon="file" title="약관 동의 관리" to={PATHS.MY_TERMS} />
           <ListItem icon="logout" title="로그아웃" onClick={logout} />
           <ListItem icon="user" title="회원 탈퇴" to={PATHS.WITHDRAW} />
         </Card>
@@ -108,4 +116,26 @@ function MannerScoreCard() {
       </Link>
     </Card>
   )
+}
+
+/**
+ * 내가 만든 코스 수 — 목록은 필요 없어서 1개만 요청하고 전체 개수(totalElements)만 써요
+ * 불러오기 전이거나 실패하면 null (개수를 표시하지 않아요)
+ * @param enabled  로그인했을 때만 요청해요 (로그아웃 직후 화면이 바뀌기 전에 요청하지 않게)
+ */
+function useMyCourseCount(enabled) {
+  const [count, setCount] = useState(null)
+
+  useEffect(() => {
+    if (!enabled) return
+    let ignore = false
+    getMyCourses({ size: 1 })
+      .then((data) => !ignore && setCount(data.totalElements))
+      .catch(() => {})
+    return () => {
+      ignore = true
+    }
+  }, [enabled])
+
+  return count
 }

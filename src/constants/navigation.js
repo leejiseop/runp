@@ -19,12 +19,15 @@ export const PATHS = {
   PASSWORD_CHANGE: '/mypage/password', // 마이페이지 [사용자 정보 수정]
   BLOCK_LIST: '/mypage/blocks', // 마이페이지 [차단 목록 관리]
   WITHDRAW: '/mypage/withdraw', // 마이페이지 [회원 탈퇴]
+  MY_TERMS: '/mypage/terms', // 마이페이지 [약관 동의 관리]
   LOGIN: '/login', // 로그인 · 회원가입 ?tab=login | signup
   GUIDE: '/guide',
   TERMS: '/terms/:type',
   NOTICES: '/support/notices',
+  NOTICE_DETAIL: '/support/notices/:id',
   INQUIRIES: '/support/inquiries',
   INQUIRY_CREATE: '/support/inquiries/new',
+  INQUIRY_DETAIL: '/support/inquiries/:id',
   FAQ: '/support/faq',
 }
 
@@ -36,6 +39,8 @@ export const courseDetailPath = (id) => PATHS.COURSE_DETAIL.replace(':id', id)
 export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId=${courseId}`
 export const meetingRoomPath = (id) => PATHS.MEETING_ROOM.replace(':id', id)
 export const meetingRunPath = (id) => PATHS.MEETING_RUN.replace(':id', id)
+export const noticeDetailPath = (id) => PATHS.NOTICE_DETAIL.replace(':id', id)
+export const inquiryDetailPath = (id) => PATHS.INQUIRY_DETAIL.replace(':id', id)
 
 // guest: 로그인 전에는 이 값으로 바꿔서 보여줘요 (BottomNav.jsx)
 export const BOTTOM_TABS = [
