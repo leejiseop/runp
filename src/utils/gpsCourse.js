@@ -9,9 +9,9 @@ import { getDistanceKm, projectToBox } from './geo'
  * 경로 정제(refineRunPath)도 이 파일 아래쪽에 있음
  */
 
-// 출발점과 도착점이 이 거리(m) 안이면 순환 코스로 봄
-// TODO: 기준 거리 팀 확정 필요 (지금은 임시로 오차를 감안해 서버 완주 판정 띠 폭 30m와 같은 값으로 둠)
-export const LOOP_RADIUS_M = 30
+// 출발점과 도착점이 15m 안이면 순환 코스로 봄
+// 서버 출발/도착 반경, 유사 코스 판정 띠 한쪽 거리와 같은 값
+export const LOOP_RADIUS_M = 15
 
 /**
  * ======== 순환(LOOP) / 편도(ONE_WAY) 판정 ========
@@ -94,7 +94,7 @@ export const createRouteThumbnailFile = (points) =>
 // 50m = 몇 초 사이에 사람이 갈 수 없고 GPS 오차로도 설명이 안 되는 거리
 const SPIKE_DISTANCE_M = 50
 // 직전에 남긴 점에서 이 거리 이상 떨어진 점만 남김
-// 서버 완주 판정 띠(30m)보다 촘촘해서 판정에 문제 없음, 2000개 x 20m = 40km까지 커버
+// 띠는 점이 아니라 점을 이은 선 둘레라 20m 간격이어도 판정에 문제 없음, 2000개 x 20m = 40km까지 커버
 const KEEP_INTERVAL_M = 20
 
 // 두 좌표 사이 거리(m) (getDistanceKm는 km라서 1000을 곱함)
