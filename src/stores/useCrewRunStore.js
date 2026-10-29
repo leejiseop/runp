@@ -58,7 +58,10 @@ const useCrewRunStore = create(
       resume: () => {
         const { run } = get()
         if (!run || run.pausedAtMs === null) return
-        set({ run: { ...run, pausedTotalMs: run.pausedTotalMs + (now() - run.pausedAtMs), pausedAtMs: null, lastPoint: null } })
+        // 마감 이후 구간은 운동 시간에서 이미 빠지므로, 멈춘 시간도 마감까지만 더해요
+        const pausedUntil = Math.min(now(), getRunDeadlineLocalMs(run))
+        const pausedMs = Math.max(0, pausedUntil - run.pausedAtMs)
+        set({ run: { ...run, pausedTotalMs: run.pausedTotalMs + pausedMs, pausedAtMs: null, lastPoint: null } })
       },
 
       // GPS 위치 하나를 기록해요. 멈춘 동안은 거리·경로에 넣지 않아요
@@ -85,11 +88,23 @@ const useCrewRunStore = create(
   ),
 )
 
-/** 일시정지를 뺀 운동 시간(초) */
+/**
+ * 마감 시각을 기기 시계로 바꾼 값(ms)
+ * 마감까지 남은 길이는 서버 시각끼리(finishDeadlineAt - startedAt) 계산해서, 기기 시계가 서버와 달라도 어긋나지 않아요
+ */
+export const getRunDeadlineLocalMs = (run) =>
+  run.localStartMs + (new Date(run.finishDeadlineAt).getTime() - new Date(run.startedAt).getTime())
+
+/**
+ * 일시정지를 뺀 운동 시간(초) — 마감 시각에서 멈춰요
+ * 서버는 마감 이후 종료를 마감 시각에 끝난 것으로 저장하고 "마감까지 경과 시간 + 60초"보다 긴 운동 시간은 거절해서,
+ * 화면 시간과 종료 요청의 elapsedSeconds 모두 마감까지만 세요
+ */
 export const getRunElapsedSec = (run, nowMs) => {
   if (!run) return 0
-  const pausingMs = run.pausedAtMs !== null ? nowMs - run.pausedAtMs : 0
-  return Math.max(0, Math.floor((nowMs - run.localStartMs - run.pausedTotalMs - pausingMs) / 1000))
+  const endMs = Math.min(nowMs, getRunDeadlineLocalMs(run))
+  const pausingMs = run.pausedAtMs !== null ? Math.max(0, endMs - run.pausedAtMs) : 0
+  return Math.max(0, Math.floor((endMs - run.localStartMs - run.pausedTotalMs - pausingMs) / 1000))
 }
 
 export default useCrewRunStore

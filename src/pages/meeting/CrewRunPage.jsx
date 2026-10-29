@@ -12,7 +12,7 @@ import useCrewRunTracker from '@/hooks/useCrewRunTracker'
 import useCurrentPosition from '@/hooks/useCurrentPosition'
 import useWakeLock from '@/hooks/useWakeLock'
 import useAuthStore from '@/stores/useAuthStore'
-import useCrewRunStore, { getRunElapsedSec } from '@/stores/useCrewRunStore'
+import useCrewRunStore, { getRunDeadlineLocalMs, getRunElapsedSec } from '@/stores/useCrewRunStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatElapsed, formatPace } from '@/utils/format'
 import { formatMeetingDate } from '@/utils/meeting'
@@ -145,7 +145,11 @@ function RunReady({ meeting, course, runningCrewId }) {
         />
 
         {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
-        {blockedReason && <Notice tone="info" title="아직 시작할 수 없어요">{blockedReason}</Notice>}
+        {blockedReason && (
+          <Notice tone="info" title={availability.closed && blockedReason === availability.reason ? '시작할 수 없어요' : '아직 시작할 수 없어요'}>
+            {blockedReason}
+          </Notice>
+        )}
         {error && <Notice title="러닝을 시작하지 못했어요">{error}</Notice>}
       </div>
 
@@ -185,18 +189,23 @@ function RunInProgress({ meeting, course, run }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [error, setError] = useState('')
+  const [autoFinishFailed, setAutoFinishFailed] = useState(false) // 마감 자동 종료가 실패했는지 → [다시 시도] 버튼
   const finishingRef = useRef(false) // 버튼 연타·자동 종료가 겹쳐도 한 번만 요청
+  const autoFinishTriedRef = useRef(false) // 자동 종료는 이 화면에서 한 번만 시도해요 (실패해도 자동으로 다시 보내지 않아요)
+  const finishRef = useRef(null) // 타이머가 항상 최신 finish 를 부르도록
 
   const finishMode = getFinishMode({ distanceKm, position, endPoint: meeting.endPoint })
   const distanceToEndM = position ? Math.round(getDistanceM(position, meeting.endPoint)) : null
   // 50m 이상 달린 뒤부터 평균 페이스 표시 (처음엔 값이 너무 튐)
   const averagePace = distanceKm >= 0.05 ? formatPace(Math.round(elapsedSec / distanceKm)) : `-'--"`
 
-  const finish = async () => {
+  // auto: 마감 시각에 자동으로 보낸 종료 (실패하면 [다시 시도] 버튼을 보여줘요)
+  const finish = async ({ auto = false } = {}) => {
     if (finishingRef.current) return
     finishingRef.current = true
     setFinishing(true)
     setError('')
+    setAutoFinishFailed(false)
     const latest = useCrewRunStore.getState().run ?? run
     // 지금 위치를 모르면 마지막으로 기록한 위치 → 시작 위치 → 출발지 (뒤로 갈수록 거리 0에 가까워 저장되지 않아요)
     const finishPosition = position ?? latest.lastPoint ?? latest.positions.at(-1) ?? latest.startPosition ?? meeting.startPoint
@@ -217,17 +226,30 @@ function RunInProgress({ meeting, course, run }) {
       const message = getErrorMessage(e, null, '러닝을 종료하지 못했어요. 잠시 후 다시 시도해 주세요.')
       // 이미 종료했거나(409) 정리된 기록(404)이면 다시 보내도 소용없으니 진행 상태를 비워요
       if (e?.status === 404 || e?.status === 409) abortRun(message)
-      else setError(message)
+      else {
+        setError(message)
+        if (auto) setAutoFinishFailed(true)
+      }
       finishingRef.current = false
       setFinishing(false)
     }
   }
 
-  // 마감 시각(약속 + 4시간)이 되면 자동으로 종료해요. 이미 지났으면 바로 보내요 (서버가 종료 시각을 마감으로 맞춰 줘요)
   useEffect(() => {
-    const timer = setTimeout(finish, Math.max(0, new Date(run.finishDeadlineAt).getTime() - Date.now()))
-    return () => clearTimeout(timer)
+    finishRef.current = finish
   })
+
+  // 마감 시각(약속 + 4시간)이 되면 한 번만 자동으로 종료해요. 이미 지났으면 바로 보내요 (서버가 종료 시각을 마감으로 맞춰 줘요)
+  // 마감 시각이 바뀔 때만 타이머를 다시 걸어요 (매 렌더마다 다시 걸면 실패 시 요청이 반복돼요)
+  const deadlineLocalMs = getRunDeadlineLocalMs(run)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (autoFinishTriedRef.current) return
+      autoFinishTriedRef.current = true
+      finishRef.current?.({ auto: true })
+    }, Math.max(0, deadlineLocalMs - Date.now()))
+    return () => clearTimeout(timer)
+  }, [deadlineLocalMs])
 
   const finishText = FINISH_TEXT[finishMode]
 
@@ -251,6 +273,11 @@ function RunInProgress({ meeting, course, run }) {
         <Notice title="화면 꺼짐 방지를 지원하지 않는 브라우저예요">러닝 중에는 화면을 켜 두세요. 화면이 꺼지면 기록이 멈춰요.</Notice>
       )}
       {error && <Notice title="러닝을 종료하지 못했어요">{error}</Notice>}
+      {autoFinishFailed && (
+        <Button variant="outline" fullWidth onClick={() => finish({ auto: true })} disabled={finishing}>
+          {finishing ? '다시 보내는 중…' : '다시 시도'}
+        </Button>
+      )}
 
       {/* 코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
       <CrewRunMap

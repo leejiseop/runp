@@ -5,6 +5,7 @@ import {
   RUN_PATH_MIN_POINTS,
   RUN_PATH_STEP_M,
   RUN_START_OPEN_BEFORE_MIN,
+  RUN_TIME_LIMIT_HOURS,
 } from '@/constants/running'
 import { getDistanceKm } from '@/utils/geo'
 
@@ -20,24 +21,30 @@ export const getDistanceM = (a, b) => getDistanceKm(a, b) * 1000
 export const getMeetingStartAt = (meeting) => new Date(`${meeting.date}T${meeting.time}:00`)
 
 /**
- * 지금 시작할 수 있는지
- * @returns { canStart, reason(못 하는 이유 문구, 할 수 있으면 null), distanceToStartM(위치를 모르면 null) }
+ * 지금 시작할 수 있는지 — 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 출발지 30m 안
+ * 늦게 와도 마감 전이면 시작할 수 있고, 종료 마감은 누가 언제 시작했든 같은 시각(약속 + 4시간)이에요
+ * @returns { canStart, closed(마감이 지났는지), reason(못 하는 이유 문구, 할 수 있으면 null), distanceToStartM(위치를 모르면 null) }
  */
 export const getStartAvailability = ({ meeting, position, now }) => {
-  const opensAt = getMeetingStartAt(meeting).getTime() - RUN_START_OPEN_BEFORE_MIN * 60 * 1000
+  const startAt = getMeetingStartAt(meeting).getTime()
+  const opensAt = startAt - RUN_START_OPEN_BEFORE_MIN * 60 * 1000
+  const closesAt = startAt + RUN_TIME_LIMIT_HOURS * 60 * 60 * 1000 // 서버도 마감 정각까지는 시작을 받아요
   const distanceToStartM = position ? getDistanceM(position, meeting.startPoint) : null
 
   if (now < opensAt) {
     const minutesLeft = Math.ceil((opensAt - now) / 60000)
-    return { canStart: false, reason: `약속 시간 ${RUN_START_OPEN_BEFORE_MIN}분 전부터 시작할 수 있어요. (${minutesLeft}분 남음)`, distanceToStartM }
+    return { canStart: false, closed: false, reason: `약속 시간 ${RUN_START_OPEN_BEFORE_MIN}분 전부터 시작할 수 있어요. (${minutesLeft}분 남음)`, distanceToStartM }
+  }
+  if (now > closesAt) {
+    return { canStart: false, closed: true, reason: '모임 러닝 시간이 끝났어요.', distanceToStartM }
   }
   if (distanceToStartM === null) {
-    return { canStart: false, reason: '내 위치를 확인하고 있어요.', distanceToStartM }
+    return { canStart: false, closed: false, reason: '내 위치를 확인하고 있어요.', distanceToStartM }
   }
   if (distanceToStartM > RUN_ALLOWED_RADIUS_M) {
-    return { canStart: false, reason: `출발지 ${RUN_ALLOWED_RADIUS_M}m 안으로 이동해 주세요.`, distanceToStartM }
+    return { canStart: false, closed: false, reason: `출발지 ${RUN_ALLOWED_RADIUS_M}m 안으로 이동해 주세요.`, distanceToStartM }
   }
-  return { canStart: true, reason: null, distanceToStartM }
+  return { canStart: true, closed: false, reason: null, distanceToStartM }
 }
 
 /**

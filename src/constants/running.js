@@ -6,6 +6,9 @@ export const RUN_ALLOWED_RADIUS_M = 30
 // 약속 시간 이만큼 전부터 시작 가능 (분)
 export const RUN_START_OPEN_BEFORE_MIN = 5
 
+// 마감 = 약속 시간 + 이 시간. 마감 전까지 시작할 수 있고, 종료 마감도 모두 이 시각이에요 (시간)
+export const RUN_TIME_LIMIT_HOURS = 4
+
 // 이보다 짧게 달리고 끝내면 기록이 저장되지 않아요 (m)
 export const RUN_MIN_SAVE_DISTANCE_M = 1000
 
