@@ -12,6 +12,8 @@ import com.runb.api.modules.image.service.ImageUrlResolver;
 import com.runb.api.modules.image.type.ImagePurpose;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.review.dto.MyReviewListResponse;
+import com.runb.api.modules.review.dto.MyReviewResponse;
 import com.runb.api.modules.review.dto.ReviewCreateRequest;
 import com.runb.api.modules.review.dto.ReviewCreateResponse;
 import com.runb.api.modules.review.dto.ReviewListResponse;
@@ -92,6 +94,38 @@ public class ReviewService {
                 ))
                 .toList();
         return new ReviewListResponse(items, hasNext, nextCursor);
+    }
+
+    /**
+     * 내가 쓴 후기 (마이페이지 > 내 러닝 기록 > 쓴 후기). 최신순, cursor 방식 (후기 목록과 같음)
+     * hasNext 를 알기 위해 size + 1 개를 조회하고, 넘치면 마지막 하나를 버린다
+     * 태그는 이 페이지의 후기들 것만 한 번에 조회해서 붙인다 (후기마다 따로 조회하지 않음)
+     *
+     * @param memberId 로그인한 회원 (토큰에서 꺼낸 값)
+     * @param cursor   이전 응답의 nextCursor. null 이면 첫 페이지
+     */
+    public MyReviewListResponse getMyReviews(Long memberId, Long cursor, int size) {
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("INVALID_PAGE_SIZE");
+        }
+
+        Limit limit = Limit.of(size + 1);
+        List<MyReviewResponse> reviews = cursor == null
+                ? reviewRepository.findMyReviews(memberId, limit)
+                : reviewRepository.findMyReviewsBefore(memberId, cursor, limit);
+
+        boolean hasNext = reviews.size() > size;
+        List<MyReviewResponse> page = hasNext ? reviews.subList(0, size) : reviews;
+        Long nextCursor = hasNext ? page.getLast().reviewId() : null;
+
+        Map<Long, List<TagItemResponse>> tagsByReviewId =
+                reviewTagService.findTagsByReviewId(page.stream().map(MyReviewResponse::reviewId).toList());
+        List<MyReviewResponse> items = page.stream()
+                .map(review -> review.withTags(tagsByReviewId.getOrDefault(review.reviewId(), List.of())))
+                .toList();
+
+        long totalCount = reviewRepository.countByMemberIdAndDeletedAtIsNull(memberId);
+        return new MyReviewListResponse(items, hasNext, nextCursor, totalCount);
     }
 
     /**
