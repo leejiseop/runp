@@ -11,7 +11,10 @@ import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.course.repository.CourseRepository; // 코스 완주 수 +1 (increaseCompletionCount)
+import com.runb.api.modules.course.repository.CourseThumbnailView;
 import com.runb.api.modules.course.service.CourseMatchService;  // 경로 완주 판정 (코스 80% + 거리 80%)
+import com.runb.api.modules.running.dto.MyRunningRecordListResponse;
+import com.runb.api.modules.running.dto.MyRunningRecordResponse;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningStartRequest;
@@ -24,12 +27,18 @@ import com.runb.api.modules.running.repository.RunningRecordRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 모임 러닝 시작·종료.
+ * 모임 러닝 시작·종료, 내가 달린 코스 조회.
  * 타이머·일시정지·재개는 프론트가 관리하고, 서버는 시작과 종료 시점의 시간·위치만 검증한다.
  * 러닝 기록은 개인 기록이라 모임을 저장하지 않는다. 종료 때는 경로의 crewId 로 모임 일정을 다시 찾아 마감을 계산한다.
  */
@@ -53,6 +62,8 @@ public class RunningRecordService {
     static final Duration UNFINISHED_GRACE = Duration.ofMinutes(10);
     // 시작은 약속 5분 전 ~ 마감 사이라서, 시작 시각 + 이 시간이면 항상 마감 이후다
     static final Duration MAX_RUNNING_WINDOW = RUNNING_TIME_LIMIT.plus(START_OPEN_BEFORE);
+    // 내가 달린 코스 한 페이지 최대 개수 (내가 쓴 후기와 같음)
+    private static final int MAX_PAGE_SIZE = 20;
 
     private final RunningRecordRepository runningRecordRepository;
     private final RunningCrewScheduleRepository runningCrewScheduleRepository;
@@ -182,6 +193,79 @@ public class RunningRecordService {
         OffsetDateTime now = OffsetDateTime.now(clock);
         OffsetDateTime startedBefore = now.minus(MAX_RUNNING_WINDOW).minus(UNFINISHED_GRACE);
         return runningRecordRepository.softDeleteUnfinishedStartedBefore(startedBefore, now);
+    }
+
+    /**
+     * 내가 달린 코스 목록 (마이페이지 > 내 러닝 기록 > 달린 코스, 최신순, cursor 방식)
+     * 모임 러닝·GPS 코스 등록(첫 기록)·기존 코스 완주 기록이 모두 running_record 에 쌓이므로 여기서 한 번에 보여준다.
+     * 끝난 기록만 최근에 끝난 순으로 보여준다 (달리는 중인 모임 기록, 1km 미만이라 저장하지 않은 기록은 빠짐)
+     *
+     * @param memberId 로그인한 회원 (토큰에서 꺼낸 값)
+     * @param cursor   이전 응답의 nextCursor = 마지막 기록 ID (첫 페이지는 null)
+     * @param size     한 페이지당 개수 (1 ~ 20)
+     */
+    public MyRunningRecordListResponse getMyRunningRecords(Long memberId, Long cursor, int size) {
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("INVALID_PAGE_SIZE");
+        }
+
+        Limit limit = Limit.of(size + 1);
+        List<RunningRecord> records;
+        if (cursor == null) {
+            records = runningRecordRepository.findByMemberIdAndEndedAtIsNotNullAndDeletedAtIsNullOrderByEndedAtDescIdDesc(
+                    memberId, limit);
+        } else {
+            // 정렬 기준이 종료 시각이라, cursor 기록의 종료 시각을 꺼내 그다음부터 가져온다
+            RunningRecord cursorRecord = runningRecordRepository.findByIdAndMemberId(cursor, memberId)
+                    .filter(RunningRecord::isFinished)
+                    .orElseThrow(() -> new BadRequestException("INVALID_CURSOR"));
+            records = runningRecordRepository.findMyFinishedAfter(
+                    memberId, cursorRecord.getEndedAt(), cursorRecord.getId(), limit);
+        }
+
+        boolean hasNext = records.size() > size;
+        List<RunningRecord> page = hasNext ? records.subList(0, size) : records;
+        Long nextCursor = hasNext ? page.getLast().getId() : null;
+
+        Map<Long, CourseThumbnailView> courseById = findCourses(page);
+
+        List<MyRunningRecordResponse> items = page.stream()
+                .map(record -> {
+                    // getCourse().getId() 는 지연 로딩 프록시에서도 코스를 조회하지 않고 ID만 꺼낸다
+                    Long courseId = record.getCourse().getId();
+                    CourseThumbnailView course = courseById.get(courseId);
+                    return new MyRunningRecordResponse(
+                            record.getId(),
+                            courseId,
+                            course == null ? null : course.getName(),
+                            course == null ? null : course.getThumbnailUrl(),
+                            record.getStartedAt(),
+                            record.getDistanceMeters(),
+                            record.getElapsedSeconds(),
+                            record.getAveragePaceSeconds(),
+                            record.getCompletionStatus()
+                    );
+                })
+                .toList();
+
+        long totalCount = runningRecordRepository.countByMemberIdAndEndedAtIsNotNullAndDeletedAtIsNull(memberId);
+        return new MyRunningRecordListResponse(items, hasNext, nextCursor, totalCount);
+    }
+
+    /**
+     * 기록들의 코스 이름·썸네일을 한 번에 조회해서 코스 ID → 코스로 돌려준다
+     * 기록마다 코스를 조회하면 N+1 이 되므로 코스 ID 를 모아 IN 으로 한 번만 조회하고,
+     * 코스 엔티티 대신 필요한 칸만 가져온다 (엔티티는 경로 path 까지 읽어서 무겁다)
+     */
+    private Map<Long, CourseThumbnailView> findCourses(List<RunningRecord> records) {
+        Set<Long> courseIds = records.stream()
+                .map(record -> record.getCourse().getId())
+                .collect(Collectors.toSet());
+        if (courseIds.isEmpty()) {
+            return Map.of();
+        }
+        return courseRepository.findThumbnailsByIdIn(courseIds).stream()
+                .collect(Collectors.toMap(CourseThumbnailView::getId, Function.identity()));
     }
 
     /**
