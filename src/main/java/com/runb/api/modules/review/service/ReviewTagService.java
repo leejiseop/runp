@@ -2,7 +2,7 @@ package com.runb.api.modules.review.service;
 
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.modules.review.dto.ReviewCreateRequest;
-import com.runb.api.modules.review.dto.ReviewListResponse.ReviewTagItem;
+import com.runb.api.modules.tag.dto.TagItemResponse;
 import com.runb.api.modules.review.entity.Review;
 import com.runb.api.modules.review.entity.ReviewTag;
 import com.runb.api.modules.review.repository.ReviewTagRepository;
@@ -61,14 +61,14 @@ public class ReviewTagService {
      * 한 페이지 후기들의 태그를 쿼리 한 번으로 조회하고, 카테고리 순서(지형 → 노면 → 화장실 → 기타)로 정렬
      * 태그가 없는 후기는 Map 에 없다
      */
-    public Map<Long, List<ReviewTagItem>> findTagsByReviewId(List<Long> reviewIds) {
+    public Map<Long, List<TagItemResponse>>  findTagsByReviewId(List<Long> reviewIds) {
         if (reviewIds.isEmpty()) {
             return Map.of();
         }
         return reviewTagRepository.findAllWithTagByReviewIdIn(reviewIds).stream()
                 .sorted(Comparator.comparing(reviewTag -> reviewTag.getTag().getCategory()))
                 .collect(Collectors.groupingBy(reviewTag -> reviewTag.getId().getReviewId(),
-                        Collectors.mapping(reviewTag -> ReviewTagItem.from(reviewTag.getTag()), Collectors.toList())));
+                        Collectors.mapping(reviewTag -> TagItemResponse.from(reviewTag.getTag()), Collectors.toList())));
     }
 
     /**

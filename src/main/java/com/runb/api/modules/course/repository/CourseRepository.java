@@ -172,6 +172,12 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     boolean existsByIdAndDeletedAtIsNull(Long id);
 
     /**
+     * [코스 상세 조회용] 삭제되지 않은 코스 하나 (없거나 삭제됐으면 빈 Optional -> Service 에서 404)
+     * 자치구(location)는 필요할 때 읽는 LAZY 라서 여기서는 같이 읽지 않음 (경계 도형을 안 읽음)
+     */
+    Optional<Course> findByIdAndDeletedAtIsNull(Long id);
+
+    /**
      * 후기 수 +1 (후기 작성 시)
      * 엔티티 값을 읽어서 +1 하면 동시에 작성될 때 숫자가 덮어써지므로, DB 에서 바로 더한다
      */
@@ -224,6 +230,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
             Pageable pageable
     );
 
+
     /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)
      * 자바에서 "읽고 -> +1 -> 저장"하면 두 사람이 동시에 완주할 때 하나가 덮어써져 빠질 수 있음
@@ -258,3 +265,4 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     @Query("SELECT c FROM Course c WHERE c.id = :courseId AND c.deletedAt IS NULL")
     Optional<Course> findByIdForUpdate(@Param("courseId") Long courseId);
 }
+
