@@ -41,6 +41,8 @@ services:
       - AWS_SECRET_ACCESS_KEY
       - S3_BUCKET
       - CLOUDFRONT_DOMAIN
+      - ORS_API_KEY
+      - ORS_RATE_LIMIT_PER_MINUTE
     # 호스트 nginx 만 접근하도록 루프백에만 바인딩한다.
     ports:
       - "127.0.0.1:8080:8080"

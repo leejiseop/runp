@@ -3,10 +3,12 @@ package com.runb.api.modules.member.service;
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.modules.auth.service.AuthService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
+import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +34,7 @@ public class MemberService {
     private final MannerscoreRepository mannerscoreRepository;
     private final MemberTermsService memberTermsService;
     private final PasswordEncoder passwordEncoder;
+    private final AuthService authService;
 
     /**
      * 회원가입: 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 매너 점수 초기값 저장 → 약관 동의 저장
@@ -87,6 +91,25 @@ public class MemberService {
         }
 
         member.changePassword(passwordEncoder.encode(request.newPassword()));
+    }
+
+    /**
+     * 회원 탈퇴: 비밀번호 확인 → 개인정보 마스킹 + soft delete → 로그인 토큰(refresh token) 삭제
+     * 기획서 9장 "민감정보는 마스킹 처리하고, 데이터는 삭제하지 않는다" — 작성한 코스·후기·매너점수 등은 그대로 둔다.
+     * 비밀번호가 틀리면 401 이 아니라 400 (401 은 프론트가 access token 만료로 보고 재발급을 시도한다)
+     * 이미 발급된 access token 은 남은 수명(최대 30분) 동안 살아 있지만, 탈퇴한 회원은 재발급·로그인이 되지 않는다.
+     */
+    @Transactional
+    public void withdraw(Long memberId, MemberWithdrawRequest request) {
+        Member member = memberRepository.findByIdAndDeletedAtIsNull(memberId)
+                .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
+
+        if (!passwordEncoder.matches(request.password(), member.getPassword())) {
+            throw new BadRequestException("비밀번호가 올바르지 않습니다.");
+        }
+
+        member.withdraw(passwordEncoder.encode(UUID.randomUUID().toString()));
+        authService.logout(memberId);
     }
 
     // 중복 확인과 저장 사이에 같은 아이디·이메일로 동시에 가입하면 DB unique 인덱스에서 걸린다.

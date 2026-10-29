@@ -88,6 +88,18 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<StatusResponse> handleTooManyRequests(TooManyRequestsException e) {
+        StatusResponse response = StatusResponse.of(StatusCode.TOO_MANY_REQUESTS, e);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(response);
+    }
+
+    @ExceptionHandler(BadGatewayException.class)
+    public ResponseEntity<StatusResponse> handleBadGateway(BadGatewayException e) {
+        StatusResponse response = StatusResponse.of(StatusCode.BAD_GATEWAY, e);
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(response);
+    }
+
     @ExceptionHandler(ServerException.class)
     public ResponseEntity<StatusResponse> handleServer(ServerException e) {
         StatusResponse response = StatusResponse.of(500, e);
