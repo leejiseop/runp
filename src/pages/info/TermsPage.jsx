@@ -1,9 +1,10 @@
 import { useParams } from 'react-router-dom'
 import { Card, EmptyState } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
+import TermsDocument from '@/components/terms/TermsDocument'
 import { TERMS } from '@/constants/terms'
-import styles from './InfoDocument.module.css'
 
+/** 약관 상세 (로그인 없이 볼 수 있어요). 주소의 key(service 등)를 서버 TermsType 으로 바꿔 불러와요 */
 export default function TermsPage() {
   const { type } = useParams()
   const terms = TERMS[type]
@@ -20,14 +21,9 @@ export default function TermsPage() {
   return (
     <>
       <SubHeader title={terms.title} />
-      <Card className={styles.document}>
-        <p className={styles.meta}>시행일 {terms.effectiveDate}</p>
-        {terms.sections.map((section) => (
-          <section key={section.heading}>
-            <h2 className={styles.heading}>{section.heading}</h2>
-            <p className={styles.body}>{section.body}</p>
-          </section>
-        ))}
+      <Card>
+        {/* key: 약관을 바꿔 이동하면 새로 불러와요 */}
+        <TermsDocument key={terms.type} type={terms.type} />
       </Card>
     </>
   )

@@ -1,0 +1,14 @@
+/* 공지사항 목록 화면 */
+
+/* 불러오는 중 · 다시 불러오기 */
+.status {
+  padding: var(--space-5) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+/* 이 줄이 화면에 보이면 다음 페이지를 불러와요 */
+.sentinel {
+  height: 1px;
+}

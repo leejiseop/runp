@@ -22,12 +22,15 @@ import MeetingListPage from '@/pages/meeting/MeetingListPage'
 import BlockListPage from '@/pages/mypage/BlockListPage'
 import MyPage from '@/pages/mypage/MyPage'
 import MyRecordsPage from '@/pages/mypage/MyRecordsPage'
+import MyTermsPage from '@/pages/mypage/MyTermsPage'
 import PasswordChangePage from '@/pages/mypage/PasswordChangePage'
 import RunSharePage from '@/pages/run/RunSharePage'
 import WithdrawPage from '@/pages/mypage/WithdrawPage'
 import FaqPage from '@/pages/support/FaqPage'
 import InquiryCreatePage from '@/pages/support/InquiryCreatePage'
+import InquiryDetailPage from '@/pages/support/InquiryDetailPage'
 import InquiryListPage from '@/pages/support/InquiryListPage'
+import NoticeDetailPage from '@/pages/support/NoticeDetailPage'
 import NoticeListPage from '@/pages/support/NoticeListPage'
 
 export default function App() {
@@ -70,11 +73,14 @@ export default function App() {
           <Route path={PATHS.PASSWORD_CHANGE} element={<PasswordChangePage />} />
           <Route path={PATHS.BLOCK_LIST} element={<BlockListPage />} />
           <Route path={PATHS.WITHDRAW} element={<WithdrawPage />} />
+          <Route path={PATHS.MY_TERMS} element={<MyTermsPage />} />
           <Route path={PATHS.GUIDE} element={<GuidePage />} />
           <Route path={PATHS.TERMS} element={<TermsPage />} />
           <Route path={PATHS.NOTICES} element={<NoticeListPage />} />
+          <Route path={PATHS.NOTICE_DETAIL} element={<NoticeDetailPage />} />
           <Route path={PATHS.INQUIRIES} element={<InquiryListPage />} />
           <Route path={PATHS.INQUIRY_CREATE} element={<InquiryCreatePage />} />
+          <Route path={PATHS.INQUIRY_DETAIL} element={<InquiryDetailPage />} />
           <Route path={PATHS.FAQ} element={<FaqPage />} />
         </Route>
 
