@@ -308,11 +308,14 @@ SELECT v.crew_id, v.member_id, v.content,
 -- ============================================================
 -- 매너점수 : 지난 크루(5, 6) 참가자끼리 평가, 점수는 50 + 좋아요 - 싫어요 (임시 규칙)
 -- ============================================================
+
 -- applies_at(점수 반영 시각, V4)은 평가 1일 뒤로 넣어 이미 반영된 평가로 둔다
 INSERT INTO mannerscore_vote (voter_id, target_id, is_like, created_at, updated_at, applies_at)
 SELECT v.voter_id, v.target_id, v.is_like,
        c.start_at + interval '3 hours', c.start_at + interval '3 hours',
        c.start_at + interval '1 day 3 hours'
+
+
   FROM (VALUES
     (5, 1, 2, true),  (5, 1, 4, true),  (5, 2, 1, true),  (5, 2, 9, false),
     (5, 4, 1, true),  (5, 4, 9, true),  (5, 9, 2, true),

@@ -90,6 +90,11 @@ cors:
   # 쉼표로 구분한 origin 목록 (예: https://front.example.com,http://localhost:5173)
   allowed-origins: ${CORS_ALLOWED_ORIGINS}
 
+admin:
+  # 관리자 API(민원 답변, 약관 생성·개정)를 호출할 수 있는 회원 id. 쉼표로 구분 (예: 1,2)
+  # 비워 두면 아무도 호출할 수 없다 (403).
+  member-ids: ${ADMIN_MEMBER_IDS:}
+
 jwt:
   secret: ${JWT_SECRET}
   # java.time.Duration 형식 (30m, 14d 등)
@@ -105,3 +110,14 @@ aws:
     presigned-url-expiration: 5m
   cloudfront:
     domain: ${CLOUDFRONT_DOMAIN}
+
+ors:
+  # OpenRouteService 보행자 경로 (코스 직접 그리기). 키는 환경변수로만 넣는다 (코드·Git 에 넣지 않는다).
+  # 키가 없어도 앱은 뜨고, 경로 API 만 502 ROUTE_FAILED 를 낸다.
+  api-key: ${ORS_API_KEY:}
+  base-url: https://api.openrouteservice.org
+  # 연결 + 응답 대기 합계가 프론트 타임아웃(10초)보다 짧은 8초가 되도록 둔다.
+  connect-timeout: 2s
+  read-timeout: 6s
+  # 회원 1명의 분당 경로 요청 상한. ORS 무료 플랜 한도를 한 회원이 다 쓰지 않게 막는다.
+  rate-limit-per-minute: ${ORS_RATE_LIMIT_PER_MINUTE:20}

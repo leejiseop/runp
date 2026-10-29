@@ -10,6 +10,8 @@ import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.course.repository.CourseRepository; // 코스 완주 수 +1 (increaseCompletionCount)
+import com.runb.api.modules.course.service.CourseMatchService;  // 경로 완주 판정 (코스 80% + 거리 80%)
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningStartRequest;
@@ -37,7 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunningRecordService {
 
     // 출발지에서 이 거리(m) 안이어야 시작, 도착지에서 이 거리 안이어야 완주 인정
-    static final double ALLOWED_RADIUS_METERS = 50;
+    // 도심 스마트폰 GPS 평균 오차 약 7~13m(PLOS ONE 2019)의 2배 이상 여유를 둔 30m (팀 협의, 기존 50m)
+    static final double ALLOWED_RADIUS_METERS = 30;
     // 약속 시간 이만큼 전부터 시작 가능
     static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
     // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님)
@@ -56,6 +59,8 @@ public class RunningRecordService {
     private final CrewRepository crewRepository;
     private final CrewParticipantRepository crewParticipantRepository;
     private final MemberRepository memberRepository;
+    private final CourseMatchService courseMatchService;    // 경로로 완주 판정 (GPS 코스 완주 기록과 같은 기준)
+    private final CourseRepository courseRepository;    // 완주하면 코스 완주 수 +1
     private final Clock clock;
 
     @Transactional
@@ -85,7 +90,8 @@ public class RunningRecordService {
         double distanceToStart = DistanceUtils.haversineMeters(
                 request.latitude(), request.longitude(), request.startLatitude(), request.startLongitude());
         if (distanceToStart > ALLOWED_RADIUS_METERS) {
-            throw new BadRequestException("출발지 50m 이내에서만 시작할 수 있습니다.");
+            // 숫자를 문구에 직접 쓰지 않고 상수에서 가져옴
+            throw new BadRequestException("출발지 " + (int) ALLOWED_RADIUS_METERS + "m 이내에서만 시작할 수 있습니다.");
         }
 
         Member member = memberRepository.findById(memberId)
@@ -141,14 +147,25 @@ public class RunningRecordService {
         }
 
         // 도착지 밖에서 종료해도 거절하지 않고 완주 불인정으로 저장한다
-        // TODO: 경로 기반 완주 판정(CourseMatchService.isCompleted)은 GPS 업로드 담당과 합의 후 추가
-        CompletionStatus completionStatus = distanceToEnd <= ALLOWED_RADIUS_METERS
-                ? CompletionStatus.COMPLETED
-                : CompletionStatus.INCOMPLETE;
+        // 완주 판정 = 도착지 반경(30m) 안에서 끝냄 AND 뛴 경로가 코스를 실제로 지나감
+        // - 도착지만 보면 지름길로 도착해도 완주가 되고, 경로만 보면 도착지가 아닌 곳에서 끝내도 완주가 되기 때문 (기능 명세 1.4 2.3)
+        // - 도착지 밖이면 경로 판정(DB쿼리)은 하지 않음
+        // - 경로 판정: CourseMatchService.isCompleted -> 코스 중 뛴 비율 80% 이상 + 뛴 거리가 코스의 80% 이상
+        boolean arrivedAtEnd = distanceToEnd <= ALLOWED_RADIUS_METERS;
+        boolean ranCourse = arrivedAtEnd && courseMatchService.isCompleted(crew.getCourseId(), request.path());
+        CompletionStatus completionStatus = ranCourse ? CompletionStatus.COMPLETED : CompletionStatus.INCOMPLETE;
 
         int averagePaceSeconds = (int) Math.round(request.elapsedSeconds() * 1000.0 / request.distanceMeters());
 
+        // 저장 거리는 프론트 값 그대로 (일시정지 구간을 뺀 거리라서. 경로는 완주 판정에만 사용)
         record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), averagePaceSeconds, completionStatus);
+
+        // 완주면 코스 완주 수 +1 (DB에서 한 번에 더해서 여러 명이 동시에 끝내도 안전)
+        // 순서 주의: increaseCompletionCount는 실행 후 영속성 컨텍스트를 비움(clearAutomatically)
+        //  -> 기록 변경(record.finish)을 먼저 해 둬야 비우기 직전에 함께 저장됨(flushAutomatically)
+        if (completionStatus == CompletionStatus.COMPLETED) {
+            courseRepository.increaseCompletionCount(crew.getCourseId());
+        }
 
         return RunningFinishResponse.saved(record, crewId, distanceToEnd);
     }
