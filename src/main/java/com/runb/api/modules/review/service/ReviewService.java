@@ -5,6 +5,7 @@ import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.course.entity.Course;
+import com.runb.api.modules.course.repository.CourseNameView;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.image.service.ImageDeleteService;
 import com.runb.api.modules.image.service.ImageKeyValidator;
@@ -12,6 +13,8 @@ import com.runb.api.modules.image.service.ImageUrlResolver;
 import com.runb.api.modules.image.type.ImagePurpose;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.review.dto.MyReviewListResponse;
+import com.runb.api.modules.review.dto.MyReviewResponse;
 import com.runb.api.modules.review.dto.ReviewCreateRequest;
 import com.runb.api.modules.review.dto.ReviewCreateResponse;
 import com.runb.api.modules.review.dto.ReviewListResponse;
@@ -27,6 +30,8 @@ import com.runb.api.modules.running.repository.RunningRecordRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -92,6 +97,68 @@ public class ReviewService {
                 ))
                 .toList();
         return new ReviewListResponse(items, hasNext, nextCursor);
+    }
+
+    /**
+     * 내가 쓴 후기 (마이페이지 > 내 러닝 기록 > 쓴 후기). 최신순, cursor 방식 (후기 목록과 같음)
+     * hasNext 를 알기 위해 size + 1 개를 조회하고, 넘치면 마지막 하나를 버린다
+     * 태그는 이 페이지의 후기들 것만 한 번에 조회해서 붙인다 (후기마다 따로 조회하지 않음)
+     *
+     * @param memberId 로그인한 회원 (토큰에서 꺼낸 값)
+     * @param cursor   이전 응답의 nextCursor. null 이면 첫 페이지
+     */
+    public MyReviewListResponse getMyReviews(Long memberId, Long cursor, int size) {
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("INVALID_PAGE_SIZE");
+        }
+
+        Limit limit = Limit.of(size + 1);
+        List<Review> reviews = cursor == null
+                ? reviewRepository.findByMemberIdAndDeletedAtIsNullOrderByIdDesc(memberId, limit)
+                : reviewRepository.findByMemberIdAndIdLessThanAndDeletedAtIsNullOrderByIdDesc(memberId, cursor, limit);
+
+        boolean hasNext = reviews.size() > size;
+        List<Review> page = hasNext ? reviews.subList(0, size) : reviews;
+        Long nextCursor = hasNext ? page.getLast().getId() : null;
+
+        Map<Long, String> courseNameById = findCourseNames(page);
+        Map<Long, List<TagItemResponse>> tagsByReviewId =
+                reviewTagService.findTagsByReviewId(page.stream().map(Review::getId).toList());
+
+        List<MyReviewResponse> items = page.stream()
+                .map(review -> {
+                    // getCourse().getId() 는 지연 로딩 프록시에서도 코스를 조회하지 않고 ID만 꺼낸다
+                    Long courseId = review.getCourse().getId();
+                    return new MyReviewResponse(
+                            review.getId(),
+                            courseId,
+                            courseNameById.get(courseId),
+                            review.getContent(),
+                            review.getImageUrl(),
+                            review.getCreatedAt(),
+                            tagsByReviewId.getOrDefault(review.getId(), List.of())
+                    );
+                })
+                .toList();
+
+        long totalCount = reviewRepository.countByMemberIdAndDeletedAtIsNull(memberId);
+        return new MyReviewListResponse(items, hasNext, nextCursor, totalCount);
+    }
+
+    /**
+     * 후기들이 달린 코스의 이름을 한 번에 조회해서 코스 ID → 이름으로 돌려준다
+     * 후기마다 코스를 조회하면 N+1 이 되므로 코스 ID 를 모아 IN 으로 한 번만 조회하고,
+     * 코스 엔티티 대신 ID·이름만 가져온다 (엔티티는 경로 path 까지 읽어서 무겁다)
+     */
+    private Map<Long, String> findCourseNames(List<Review> reviews) {
+        Set<Long> courseIds = reviews.stream()
+                .map(review -> review.getCourse().getId())
+                .collect(Collectors.toSet());
+        if (courseIds.isEmpty()) {
+            return Map.of();
+        }
+        return courseRepository.findNamesByIdIn(courseIds).stream()
+                .collect(Collectors.toMap(CourseNameView::getId, CourseNameView::getName));
     }
 
     /**

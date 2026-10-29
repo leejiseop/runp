@@ -30,4 +30,17 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     // 다른 후기에서 이미 쓰는 사진인지 (삭제된 후기 포함. image_url unique 제약과 같은 범위)
     boolean existsByImageUrl(String imageUrl);
+
+    /**
+     * 내가 쓴 후기 첫 페이지: 삭제되지 않은 내 후기를 최신순(reviewId 큰 순)으로 limit 개
+     * 코스 이름은 여기서 조인하지 않고, Service 가 이 페이지의 코스 ID 를 모아 한 번에 조회한다 (CourseRepository.findNamesByIdIn)
+     * member_id 에는 인덱스(idx_review_member)가 있다
+     */
+    List<Review> findByMemberIdAndDeletedAtIsNullOrderByIdDesc(Long memberId, Limit limit);
+
+    /** 내가 쓴 후기 다음 페이지: cursor(이전 응답의 마지막 reviewId)보다 작은 ID 만 */
+    List<Review> findByMemberIdAndIdLessThanAndDeletedAtIsNullOrderByIdDesc(Long memberId, Long cursor, Limit limit);
+
+    // 내가 쓴 후기 전체 수 (삭제한 후기 제외) — 마이페이지 "내가 쓴 후기 N개"
+    long countByMemberIdAndDeletedAtIsNull(Long memberId);
 }
