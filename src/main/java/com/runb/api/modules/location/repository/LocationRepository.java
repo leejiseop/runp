@@ -53,4 +53,11 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
             ORDER BY l.name
             """)
     List<LocationResponse> findAllLocationResponses();
+
+    /**
+     * 자치구 이름만 꺼냄 (코스 상세 조회용)
+     * Location 엔티티를 통째로 꺼내면 자치구 경계(boundary)까지 읽어서, 이름 칸만 고름
+     */
+    @Query("SELECT l.name FROM Location l WHERE l.id = :locationId")
+    String findNameById(@Param("locationId") Long locationId);
 }

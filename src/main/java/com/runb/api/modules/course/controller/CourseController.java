@@ -1,5 +1,6 @@
 package com.runb.api.modules.course.controller;
 
+import com.runb.api.modules.course.dto.CourseDetailResponse;
 import com.runb.api.modules.course.dto.CourseListResponse;
 import com.runb.api.modules.course.dto.CourseSort;
 import com.runb.api.modules.course.dto.WalkingRouteRequest;
@@ -10,6 +11,7 @@ import com.runb.api.response.DataResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,5 +63,28 @@ public class CourseController {
             @RequestBody WalkingRouteRequest request
     ) {
         return DataResponse.of(walkingRouteService.getWalkingRoute(memberId, request));
+    }
+
+    /**
+     * 코스 상세 조회 (비로그인 조회 가능 - SecurityConfig 설정에서 GET /api/courses/* permitAll)
+     * 요청: GET /api/courses/{courseId}
+     * - 로그인한 사용자면 웹(authInterceptor.js)이 요청에 로그인 토큰(Authorization: Bearer 토큰)을 자동으로 붙여 보냄
+     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": CourseDetailResponse }
+     *
+     * memberId: 로그인 토큰에서 꺼낸 회원 번호
+     * - 로그인 안 한 사용자: 토큰이 없어서 null
+     * liked(내가 좋아요를 눌렀는지)
+     *  - "내가"를 알아야 하므로 회원 번호가 있을 때만 확인하고, null 이면 false
+     *
+     * - 없거나 삭제된 코스면 404 (COURSE_NOT_FOUND)
+     * - courseId 자리에 숫자가 아닌 값이 오면 400
+     */
+    @GetMapping("/{courseId}")
+    public DataResponse<CourseDetailResponse> getCourse(
+            @PathVariable Long courseId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        // 주소에서 코스 번호를, 로그인 토큰에서 회원번호를 꺼내 Service에 넘기고, 받은 결과를 DataResponse에 담아 돌려줌
+        return DataResponse.of(courseService.getCourse(courseId, memberId));
     }
 }

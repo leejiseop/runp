@@ -3,6 +3,7 @@ package com.runb.api.modules.inquiry.entity;
 import com.runb.api.global.entity.BaseEntity;
 import com.runb.api.modules.member.entity.Member;
 import jakarta.persistence.*;
+import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -42,4 +43,28 @@ public class Inquiry extends BaseEntity {
 
     @Column(name = "answer", columnDefinition = "text")
     private String answer;
+
+    @Column(name = "answered_at")
+    private OffsetDateTime answeredAt;
+
+    // 작성 직후는 항상 PENDING
+    public static Inquiry create(Member member, String title, String content) {
+        return Inquiry.builder()
+                .member(member)
+                .title(title)
+                .content(content)
+                .status(InquiryStatus.PENDING)
+                .build();
+    }
+
+    public boolean isWrittenBy(Long memberId) {
+        return member.getId().equals(memberId);
+    }
+
+    // 민원 1건에 답변은 하나. 이미 답변이 있으면 덮어쓴다(답변 수정).
+    public void answer(String answer, OffsetDateTime answeredAt) {
+        this.answer = answer;
+        this.answeredAt = answeredAt;
+        this.status = InquiryStatus.ANSWERED;
+    }
 }
