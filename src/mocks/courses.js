@@ -44,5 +44,12 @@ export const COURSES = [
     likes: 121, completions: 388, createdAt: '2026-10-20', recommended: false, mapSeed: 0,
     tags: [{ label: '평탄한 노면' }, { label: '도심 코스', highlight: true }],
   },
+  // TODO(로컬 테스트 전용, 커밋 금지): 백엔드 seed 의 더미 코스 102 (모임 102 가 쓰는 코스). 모임 카드·목록이 getCourse(102)로 찾을 수 있게
+  {
+    id: 102, startLat: 37.51, startLng: 127.1, title: '더미 러닝 직선 코스', district: '송파구', dong: '잠실동', distanceKm: 1.11, paceSec: 360,
+    likes: 0, completions: 0, createdAt: '2026-10-27', recommended: false, mapSeed: 0,
+    points: [{ lat: 37.51, lng: 127.1 }, { lat: 37.52, lng: 127.1 }],
+    tags: [],
+  },
 ]
 
