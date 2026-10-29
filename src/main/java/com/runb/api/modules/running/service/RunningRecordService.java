@@ -39,8 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunningRecordService {
 
     // 출발지에서 이 거리(m) 안이어야 시작, 도착지에서 이 거리 안이어야 완주 인정
-    // 도심 스마트폰 GPS 평균 오차 약 7~13m(PLOS ONE 2019)의 2배 이상 여유를 둔 30m (팀 협의, 기존 50m)
-    static final double ALLOWED_RADIUS_METERS = 30;
+    // 도심 스마트폰 GPS 평균 오차 약 7~13m(PLOS ONE 2019)보다 여유있는 반경 15m
+    static final double ALLOWED_RADIUS_METERS = 15;
     // 약속 시간 이만큼 전부터 시작 가능
     static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
     // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님)
@@ -147,7 +147,7 @@ public class RunningRecordService {
         }
 
         // 도착지 밖에서 종료해도 거절하지 않고 완주 불인정으로 저장한다
-        // 완주 판정 = 도착지 반경(30m) 안에서 끝냄 AND 뛴 경로가 코스를 실제로 지나감
+        // 완주 판정 = 도착지 반경(15m) 안에서 끝냄 AND 뛴 경로가 코스를 실제로 지나감
         // - 도착지만 보면 지름길로 도착해도 완주가 되고, 경로만 보면 도착지가 아닌 곳에서 끝내도 완주가 되기 때문 (기능 명세 1.4 2.3)
         // - 도착지 밖이면 경로 판정(DB쿼리)은 하지 않음
         // - 경로 판정: CourseMatchService.isCompleted -> 코스 중 뛴 비율 80% 이상 + 뛴 거리가 코스의 80% 이상
