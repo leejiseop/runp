@@ -172,6 +172,12 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     boolean existsByIdAndDeletedAtIsNull(Long id);
 
     /**
+     * [코스 상세 조회용] 삭제되지 않은 코스 하나 (없거나 삭제됐으면 빈 Optional -> Service 에서 404)
+     * 자치구(location)는 필요할 때 읽는 LAZY 라서 여기서는 같이 읽지 않음 (경계 도형을 안 읽음)
+     */
+    Optional<Course> findByIdAndDeletedAtIsNull(Long id);
+
+    /**
      * 후기 수 +1 (후기 작성 시)
      * 엔티티 값을 읽어서 +1 하면 동시에 작성될 때 숫자가 덮어써지므로, DB 에서 바로 더한다
      */
@@ -224,24 +230,6 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
             Pageable pageable
     );
 
-    /**
-     * [코스 상세 조회용] 코스 번호로 코스 하나를 꺼냄 (GET /api/courses/{courseId})
-     * - 삭제된 코스(deletedAt 에 시간이 있음)는 꺼내지 않음
-     * - 없는 번호이거나 삭제된 코스면 빈 Optional 을 돌려줌 -> Service 에서 404 로 바꿈
-     * - 코스 테이블에 자치구 테이블을 이어 붙여(JOIN) 대표 자치구 이름(l.name, 예: 마포구)도 함께 꺼냄
-     * - Course 엔티티를 통째로 꺼내지 않고 필요한 칸만 골라 CourseDetailRow 상자에 바로 담음
-     */
-    @Query("""
-            SELECT new com.runb.api.modules.course.repository.CourseDetailRow(
-                c.id, c.name, c.description, c.photoUrl, c.thumbnailUrl, c.courseType, l.name,
-                c.distanceMeters, c.path, c.startPoint, c.endPoint,
-                c.completionCount, c.likeCount, c.reviewCount, c.createdAt)
-            FROM Course c
-            JOIN c.location l
-            WHERE c.id = :courseId
-              AND c.deletedAt IS NULL
-            """)
-    Optional<CourseDetailRow> findDetailById(@Param("courseId") Long courseId);
 
     /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)

@@ -8,7 +8,6 @@ import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.dto.CoordinateResponse;
 import com.runb.api.global.util.GeometryUtils;
 import com.runb.api.modules.course.dto.CourseDetailResponse;
-import com.runb.api.modules.course.dto.CourseDetailResponse.TagSummary;
 import com.runb.api.modules.course.dto.CourseListResponse;
 import com.runb.api.modules.course.dto.CourseSort;
 import com.runb.api.modules.course.dto.CourseSummaryResponse;
@@ -28,9 +27,7 @@ import com.runb.api.modules.review.entity.Review;
 import com.runb.api.modules.review.entity.ReviewTag;
 import com.runb.api.modules.review.repository.ReviewRepository;
 import com.runb.api.modules.review.repository.ReviewTagRepository;
-import com.runb.api.modules.running.entity.CompletionStatus;
-import com.runb.api.modules.running.entity.RunningRecord;
-import com.runb.api.modules.running.repository.RunningRecordRepository;
+import com.runb.api.modules.tag.dto.TagItemResponse;
 import com.runb.api.modules.tag.entity.Tag;
 import com.runb.api.modules.tag.entity.TagCategory;
 import com.runb.api.modules.tag.repository.TagRepository;
@@ -83,8 +80,6 @@ class CourseServiceTest {
     private ReviewTagRepository reviewTagRepository;
     @Autowired
     private CourseLikeRepository courseLikeRepository;
-    @Autowired
-    private RunningRecordRepository runningRecordRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;  // 후기 작성 시각을 테스트에서 직접 정할 때 사용
 
@@ -204,12 +199,12 @@ class CourseServiceTest {
         saveReviewWithTag(course, flat).delete();
         reviewRepository.flush();
 
-        List<TagSummary> tags = courseService.getCourse(riverId, null).tags();
+        List<TagItemResponse> tags = courseService.getCourse(riverId, null).tags();
 
         // 화장실·기타는 선택된 태그가 없어서 빠짐
         assertThat(tags).containsExactly(
-                new TagSummary(TagCategory.TERRAIN, "지형", hill.getId(), "테스트언덕"),
-                new TagSummary(TagCategory.SURFACE, "노면", urethane.getId(), "테스트우레탄")
+                new TagItemResponse(hill.getId(), TagCategory.TERRAIN, "테스트언덕"),
+                new TagItemResponse(urethane.getId(), TagCategory.SURFACE, "테스트우레탄")
         );
     }
 
@@ -229,62 +224,30 @@ class CourseServiceTest {
         changeReviewCreatedAt(older, OffsetDateTime.now().minusDays(2));
         changeReviewCreatedAt(newer, OffsetDateTime.now().minusDays(1));
 
-        List<TagSummary> tags = courseService.getCourse(riverId, null).tags();
+        List<TagItemResponse> tags = courseService.getCourse(riverId, null).tags();
 
         // 개수가 같으면 가장 최근 후기에서 선택된 내리막이 대표 태그
         assertThat(tags).containsExactly(
-                new TagSummary(TagCategory.TERRAIN, "지형", downhill.getId(), "테스트내리막")
+                new TagItemResponse(downhill.getId(), TagCategory.TERRAIN, "테스트내리막")
         );
     }
 
     @Test
-    void 상세조회_비로그인이면_liked_canLiked_모두_false() {
+    void 상세조회_비로그인이면_liked_false() {
         CourseDetailResponse response = courseService.getCourse(riverId, null);
 
         assertThat(response.liked()).isFalse();
-        assertThat(response.canLiked()).isFalse();
     }
 
     @Test
-    void 상세조회_완주하고_좋아요한_회원은_liked_canLiked_모두_true() {
+    void 상세조회_좋아요한_회원은_liked_true() {
         Course course = courseRepository.findById(riverId).orElseThrow();
-        // 완주 인정 기록 1개 + 좋아요 1개
-        runningRecordRepository.save(RunningRecord.builder()
-                .member(member)
-                .course(course)
-                .startedAt(OffsetDateTime.now().minusMinutes(30))
-                .endedAt(OffsetDateTime.now())
-                .elapsedSeconds(1800)
-                .distanceMeters(1386)
-                .completionStatus(CompletionStatus.COMPLETED)
-                .build());
+        // 완주하지 않아도 좋아요를 누를 수 있음 (러닝 기록 없이 좋아요만 저장)
         courseLikeRepository.save(CourseLike.builder().course(course).member(member).build());
 
         CourseDetailResponse response = courseService.getCourse(riverId, member.getId());
 
         assertThat(response.liked()).isTrue();
-        assertThat(response.canLiked()).isTrue();
-    }
-
-    @Test
-    void 상세조회_완주하지_않은_회원은_canLiked_false() {
-        Course course = courseRepository.findById(riverId).orElseThrow();
-        // 중간에 그만둔 기록(완주 불인정)만 있음
-        runningRecordRepository.save(RunningRecord.builder()
-                .member(member)
-                .course(course)
-                .startedAt(OffsetDateTime.now().minusMinutes(10))
-                .endedAt(OffsetDateTime.now())
-                .elapsedSeconds(600)
-                .distanceMeters(500)
-                .completionStatus(CompletionStatus.INCOMPLETE)
-                .build());
-
-        CourseDetailResponse response = courseService.getCourse(riverId, member.getId());
-
-        // 로그인했지만 완주 인정 기록이 없어서 좋아요를 누를 수 없음
-        assertThat(response.canLiked()).isFalse();
-        assertThat(response.liked()).isFalse();
     }
 
     // ===== 도우미 메서드 =====
