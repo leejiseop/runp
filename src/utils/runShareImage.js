@@ -24,8 +24,7 @@ const TIME_OF_DAY = {
   // 새벽: 밝아지는 하늘 — 차갑고 옅은 파스텔 (파랑·라벤더·연분홍·옅은 금색), 해는 동쪽(왼쪽)
   sunrise: { label: 'SUNRISE RUN', stops: ['#3a4f8f', '#7f9fd6', '#c7b8e0', '#f7c6c0', '#ffe6c2'], glow: [0.1, 0.95, '255,250,225'], accent: '#fff6d8' },
   day: { label: 'DAY RUN', stops: ['#123a9e', '#1f5fd0', '#3a86e6', '#6aaef0', '#a9d6f7'], glow: [0.82, 0.06, '255,255,255'], accent: '#dcefff' },
-  // 노을: 어두워지는 하늘 — 짙고 뜨거운 색 (진보라·자홍·다홍·호박색), 해는 서쪽(오른쪽)
-  sunset: { label: 'SUNSET RUN', stops: ['#1a1440', '#4a1f5e', '#b2325e', '#ec5a32', '#ff9a3c'], glow: [0.9, 0.95, '255,170,90'], accent: '#ffc58a' },
+  sunset: { label: 'SUNSET RUN', stops: ['#121838', '#2a2d6e', '#8d4f9c', '#f2785c', '#ffb470'], glow: [0.72, 0.9, '255,214,140'], accent: '#ffd9a8' },
   night: { label: 'NIGHT RUN', stops: ['#05081a', '#0b1230', '#151f52', '#222c70', '#343b88'], glow: [0.5, 1, '110,130,255'], accent: '#c9d2ff', stars: true },
 }
 const STOP_OFFSETS = [0, 0.32, 0.6, 0.82, 1]
