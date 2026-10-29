@@ -429,13 +429,13 @@ export function drawSticker(run, logo, tone = 'light') {
   setFont(ctx, 230, 900)
   ctx.letterSpacing = '-6px'
   const distanceWidth = ctx.measureText(stats.distance).width
-  setFont(ctx, 72, 800)
+  setFont(ctx, 120, 800)
   ctx.letterSpacing = '0px'
   const left = (W - distanceWidth - ctx.measureText('km').width - 16) / 2
   setFont(ctx, 230, 900)
   ctx.letterSpacing = '-6px'
   ctx.fillText(stats.distance, left, 330)
-  setFont(ctx, 72, 800)
+  setFont(ctx, 120, 800)
   ctx.letterSpacing = '0px'
   ctx.fillText('km', left + distanceWidth + 16, 330)
 
