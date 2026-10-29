@@ -121,13 +121,17 @@ class CrewRepositoryTest {
     }
 
     @Test
-    @DisplayName("검색어는 모임명 또는 코스명에 부분 일치, courseId 는 그 코스만")
+    @DisplayName("모임 이름은 코스 이름으로 나오고, 검색어는 코스명에 부분 일치, courseId 는 그 코스만")
     void search_keywordAndCourse() {
+        // 예전처럼 crew.name 에 다른 이름이 저장돼 있어도 모임 이름은 코스 이름으로 나온다
         Crew sweetPotato = saveCrew(yeouido, "고구마 런", NOW.plusHours(1), 4);
         Crew lake = saveCrew(seokchon, "퇴근 후 가볍게", NOW.plusHours(2), 4);
 
-        assertThat(search(null, "고구마", null, true).getContent())
-                .extracting(CrewSummary::crewId).containsExactly(sweetPotato.getId());
+        List<CrewSummary> yeouidoCrews = search(null, "여의도", null, true).getContent();
+        assertThat(yeouidoCrews).extracting(CrewSummary::crewId).containsExactly(sweetPotato.getId());
+        assertThat(yeouidoCrews.getFirst().crewName()).isEqualTo("여의도 한강공원 코스");
+        // crew.name 으로는 더 이상 검색하지 않는다
+        assertThat(search(null, "고구마", null, true).getContent()).isEmpty();
         assertThat(search(null, "석촌호수", null, true).getContent())
                 .extracting(CrewSummary::crewId).containsExactly(lake.getId());
         assertThat(search(seokchon.getId(), "", null, true).getContent())
@@ -190,6 +194,34 @@ class CrewRepositoryTest {
                 PageRequest.of(0, 10, CrewSort.START_DESC.toSort()));
 
         assertThat(page.getContent()).extracting(CrewSummary::crewId).containsExactly(late.getId(), early.getId());
+    }
+
+    @Test
+    @DisplayName("거리순이면 내 위치에서 모임 출발지가 가까운 모임부터, 거리(m)도 함께 가져온다")
+    void search_distance() {
+        // 내 위치: 위도 34.010, 경도 125.046. 같은 위도에서 경도 0.001 차이는 약 92m
+        Crew far = saveCrewAt(NOW.plusHours(1), 125.035);   // 약 1,014m
+        Crew near = saveCrewAt(NOW.plusHours(3), 125.045);  // 약 92m
+        Crew middle = saveCrewAt(NOW.plusHours(2), 125.040); // 약 553m
+        flushAndClear();
+
+        Page<CrewSummary> page = crewRepository.searchCrewsByDistance(me.getId(), null, LOCATION_CODE, "", NOW, NOW,
+                null, true, 34.010, 125.046, PageRequest.of(0, 10, CrewSort.DISTANCE.toSort()));
+
+        assertThat(page.getContent()).extracting(CrewSummary::crewId)
+                .containsExactly(near.getId(), middle.getId(), far.getId());
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getContent().getFirst().distanceMeters()).isBetween(80.0, 105.0);
+        assertThat(page.getContent().getLast().distanceMeters()).isBetween(980.0, 1050.0);
+    }
+
+    // 출발지만 코스 위의 다른 지점(위도 34.010, 주어진 경도)으로 정한 모임
+    private Crew saveCrewAt(OffsetDateTime startAt, double longitude) {
+        return crewRepository.save(Crew.builder()
+                .course(yeouido).name("거리 테스트 런").startAt(startAt).maxParticipants(4)
+                .startPoint(GeometryUtils.toPoint(new CoordinateRequest(34.010, longitude)))
+                .endPoint(yeouido.getEndPoint())
+                .build());
     }
 
     private Page<CrewSummary> search(Long courseId, String keyword, OffsetDateTime startTo, boolean includeFull) {

@@ -52,15 +52,15 @@ class CrewControllerTest {
         mockMvc.perform(get("/api/crews/crewsList"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401));
-        verify(crewService, never()).getCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt());
+        verify(crewService, never()).getCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt(), any(), any());
     }
 
     @Test
     void 파라미터_없이_조회하면_기본값으로_서비스를_부른다() throws Exception {
         CrewSummaryResponse crew = new CrewSummaryResponse(101L, 12L, "여의도 고구마 런", "여의도 한강공원 순환 코스",
                 null, "영등포구", LocalDateTime.of(2026, 10, 25, 7, 30), 60, 4, 4, "05:30", true,
-                RecruitmentStatus.FULL);
-        given(crewService.getCrews(103L, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10))
+                RecruitmentStatus.FULL, null);
+        given(crewService.getCrews(103L, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10, null, null))
                 .willReturn(new CrewListResponse(List.of(crew), 0, 10, 1, false));
 
         mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer()))
@@ -77,7 +77,7 @@ class CrewControllerTest {
 
     @Test
     void 모든_파라미터를_변환해서_넘긴다() throws Exception {
-        given(crewService.getCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt()))
+        given(crewService.getCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt(), any(), any()))
                 .willReturn(new CrewListResponse(List.of(), 1, 5, 0, false));
 
         mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer())
@@ -88,7 +88,21 @@ class CrewControllerTest {
                 .andExpect(status().isOk());
 
         verify(crewService).getCrews(103L, 12L, "11680", "고구마", LocalDate.of(2026, 10, 25),
-                LocalDateTime.of(2026, 10, 25, 18, 0), CrewSort.START_DESC, false, 1, 5);
+                LocalDateTime.of(2026, 10, 25, 18, 0), CrewSort.START_DESC, false, 1, 5, null, null);
+    }
+
+    @Test
+    void 거리순이면_내_위치를_넘기고_거리를_응답한다() throws Exception {
+        CrewSummaryResponse crew = new CrewSummaryResponse(101L, 12L, "여의도 고구마 런", "여의도 한강공원 순환 코스",
+                null, "영등포구", LocalDateTime.of(2026, 10, 25, 7, 30), null, 4, 2, null, false,
+                RecruitmentStatus.RECRUITING, 1234);
+        given(crewService.getCrews(103L, null, null, null, null, null, CrewSort.DISTANCE, true, 0, 10, 37.526, 126.934))
+                .willReturn(new CrewListResponse(List.of(crew), 0, 10, 1, false));
+
+        mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer())
+                        .param("sort", "DISTANCE").param("latitude", "37.526").param("longitude", "126.934"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.crews[0].distanceMeters").value(1234));
     }
 
     @Test

@@ -15,33 +15,43 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
     // 동일 코스·동일 출발 시간에 모집 중인(삭제되지 않은) 모임 수
     long countByCourse_IdAndStartAtAndDeletedAtIsNull(Long courseId, OffsetDateTime startAt);
 
-    /**
-     * [모임 목록 조회용] 조건에 맞는 모임을 한 페이지만 카드 모양으로 가져옴 (GET /api/crews/crewsList)
+    /*
+     * 모임 목록 조회(GET /api/crews/crewsList)의 공통 조각. 출발 일시순·거리순 쿼리와 개수 쿼리가 같이 쓴다
+     *
+     * [CREW_LIST_SELECT] 모임 카드에 필요한 칸
+     * - 모임 이름: 코스 이름을 그대로 쓴다 (crew.name 대신 co.name. 예전에 다른 이름으로 저장된 모임도 코스 이름으로 보임)
+     * - 현재 인원: 참가 취소하지 않은 참가자 수 (방장 포함)
+     * - 차단 여부: 이 모임의 참가자 중 :memberId 가 차단한(해제하지 않은) 사람이 있는지
+     * 코스명·썸네일·자치구 이름·인원·차단 여부를 한 쿼리에서 가져와서 모임마다 따로 조회하지 않는다 (N+1 방지)
+     *
+     * [CREW_LIST_FROM_WHERE] 조건
      * - 삭제된 모임·삭제된 코스의 모임 제외, 출발 시각이 :startFrom 이상인 모임만 (이미 출발한 모임 제외)
      * - 참가확정시간(출발 confirmMinute 분 전)이 :now 기준으로 지난 모임 제외 (모집 종료)
      *   (출발까지 남은 초 > 참가확정시간(초)로 비교. "startAt - n minute" 은 Hibernate 가 timestamp(시간대 없음)로 바꿔서 시간대가 어긋남)
      * - :startTo 가 있으면 그 시각 전에 출발하는 모임만 (date 필터: 그날 하루)
      * - :courseId 가 있으면 그 코스의 모임만
      * - 자치구 코드: 모임이 속한 코스의 대표 자치구(course.location) 기준, ''이면 조건을 건너뜀
-     * - 검색어: 모임명 또는 코스명 부분 일치, ''이면 '%%' = 전부 통과
+     * - 검색어: 코스명 부분 일치 (모임 이름 = 코스 이름), ''이면 '%%' = 전부 통과
      * - :includeFull 이 false 면 정원이 찬 모임 제외
-     * - 현재 인원: 참가 취소하지 않은 참가자 수 (방장 포함)
-     * - 차단 여부: 이 모임의 참가자 중 :memberId 가 차단한(해제하지 않은) 사람이 있는지
-     * 코스명·썸네일·자치구 이름·인원·차단 여부를 한 쿼리에서 가져와서 모임마다 따로 조회하지 않는다 (N+1 방지)
      * :courseId·:startTo 는 null 이면 조건을 건너뛴다. null 만 넘어오면 PostgreSQL 이 타입을 몰라서 오류가 나므로 CAST 로 타입을 알려준다
-     * 정렬·페이지는 Pageable 로 받음 (CrewSort.toSort())
+     *
+     * [CREW_DISTANCE] 내 위치(:longitude, :latitude)에서 모임 출발지(crew.start_point)까지 거리(m)
+     * - ST_MakePoint(경도, 위도) 로 내 위치를 점으로 만들고 ST_SetSRID(.., 4326) 로 GPS 좌표라고 표시
+     * - ST_DistanceSphere: 지구를 공으로 보고 두 점 사이 거리를 미터로 계산 (서울 안 거리라 오차가 거의 없다)
      */
-    @Query(value = """
-            SELECT new com.runb.api.modules.crew.repository.CrewSummary(
-                c.id, co.id, c.name, co.name, co.thumbnailUrl, l.name, c.startAt,
-                c.mannerscoreLimit, c.maxParticipants,
-                (SELECT COUNT(p) FROM CrewParticipant p WHERE p.crew = c AND p.canceledAt IS NULL),
-                c.goalPaceSeconds,
-                CASE WHEN EXISTS (
-                    SELECT 1 FROM CrewParticipant bp, MemberBlock b
-                    WHERE bp.crew = c AND bp.canceledAt IS NULL
-                      AND b.blocker.id = :memberId AND b.blocked = bp.member AND b.deletedAt IS NULL
-                ) THEN true ELSE false END)
+    String CREW_LIST_SELECT = """
+            c.id, co.id, co.name, co.name, co.thumbnailUrl, l.name, c.startAt,
+            c.mannerscoreLimit, c.maxParticipants,
+            (SELECT COUNT(p) FROM CrewParticipant p WHERE p.crew = c AND p.canceledAt IS NULL),
+            c.goalPaceSeconds,
+            CASE WHEN EXISTS (
+                SELECT 1 FROM CrewParticipant bp, MemberBlock b
+                WHERE bp.crew = c AND bp.canceledAt IS NULL
+                  AND b.blocker.id = :memberId AND b.blocked = bp.member AND b.deletedAt IS NULL
+            ) THEN true ELSE false END
+            """;
+
+    String CREW_LIST_FROM_WHERE = """
             FROM Crew c
             JOIN c.course co
             JOIN co.location l
@@ -52,26 +62,25 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
               AND (CAST(:startTo AS OffsetDateTime) IS NULL OR c.startAt < :startTo)
               AND (CAST(:courseId AS Long) IS NULL OR co.id = :courseId)
               AND (:locationCode = '' OR l.code = :locationCode)
-              AND (c.name LIKE CONCAT('%', :keyword, '%') OR co.name LIKE CONCAT('%', :keyword, '%'))
+              AND co.name LIKE CONCAT('%', :keyword, '%')
               AND (:includeFull = true
                    OR (SELECT COUNT(fp) FROM CrewParticipant fp WHERE fp.crew = c AND fp.canceledAt IS NULL) < c.maxParticipants)
-            """,
-            countQuery = """
-            SELECT COUNT(c)
-            FROM Crew c
-            JOIN c.course co
-            JOIN co.location l
-            WHERE c.deletedAt IS NULL
-              AND co.deletedAt IS NULL
-              AND c.startAt >= :startFrom
-              AND (c.startAt - :now) by second > c.confirmMinute * 60
-              AND (CAST(:startTo AS OffsetDateTime) IS NULL OR c.startAt < :startTo)
-              AND (CAST(:courseId AS Long) IS NULL OR co.id = :courseId)
-              AND (:locationCode = '' OR l.code = :locationCode)
-              AND (c.name LIKE CONCAT('%', :keyword, '%') OR co.name LIKE CONCAT('%', :keyword, '%'))
-              AND (:includeFull = true
-                   OR (SELECT COUNT(fp) FROM CrewParticipant fp WHERE fp.crew = c AND fp.canceledAt IS NULL) < c.maxParticipants)
-            """)
+            """;
+
+    String CREW_LIST_COUNT = "SELECT COUNT(c) " + CREW_LIST_FROM_WHERE;
+
+    String CREW_DISTANCE = """
+            CAST(function('ST_DistanceSphere', c.startPoint,
+                function('ST_SetSRID', function('ST_MakePoint', :longitude, :latitude), 4326)) AS Double)
+            """;
+
+    /**
+     * [모임 목록 조회 - 출발 일시순] 조건에 맞는 모임을 한 페이지만 카드 모양으로 가져옴
+     * 정렬·페이지는 Pageable 로 받음 (CrewSort.toSort()). 거리는 계산하지 않는다 (distanceMeters = null)
+     */
+    @Query(value = "SELECT new com.runb.api.modules.crew.repository.CrewSummary(" + CREW_LIST_SELECT + ") "
+            + CREW_LIST_FROM_WHERE,
+            countQuery = CREW_LIST_COUNT)
     Page<CrewSummary> searchCrews(
             @Param("memberId") Long memberId,
             @Param("courseId") Long courseId,
@@ -81,6 +90,30 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
             @Param("startFrom") OffsetDateTime startFrom,
             @Param("startTo") OffsetDateTime startTo,
             @Param("includeFull") boolean includeFull,
+            Pageable pageable
+    );
+
+    /**
+     * [모임 목록 조회 - 거리순] 내 위치에서 모임 출발지가 가까운 순으로 한 페이지만 가져옴
+     * 조건은 출발 일시순과 같고, 거리가 같으면 출발이 빠른 순 → 먼저 개설된 순
+     * 정렬을 쿼리에 직접 적었으므로 Pageable 에는 정렬 없이 page·size 만 넘긴다
+     */
+    @Query(value = "SELECT new com.runb.api.modules.crew.repository.CrewSummary(" + CREW_LIST_SELECT + ", "
+            + CREW_DISTANCE + ") "
+            + CREW_LIST_FROM_WHERE
+            + " ORDER BY " + CREW_DISTANCE + " ASC, c.startAt ASC, c.id ASC",
+            countQuery = CREW_LIST_COUNT)
+    Page<CrewSummary> searchCrewsByDistance(
+            @Param("memberId") Long memberId,
+            @Param("courseId") Long courseId,
+            @Param("locationCode") String locationCode,
+            @Param("keyword") String keyword,
+            @Param("now") OffsetDateTime now,
+            @Param("startFrom") OffsetDateTime startFrom,
+            @Param("startTo") OffsetDateTime startTo,
+            @Param("includeFull") boolean includeFull,
+            @Param("latitude") double latitude,
+            @Param("longitude") double longitude,
             Pageable pageable
     );
 }

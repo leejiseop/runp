@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -87,7 +88,7 @@ class CrewServiceTest {
     @InjectMocks
     private CrewService crewService;
 
-    private final Course course = Course.builder().id(COURSE_ID).build();
+    private final Course course = Course.builder().id(COURSE_ID).name("여의도 한강공원 순환 코스").build();
     private final Member member = Member.builder().id(MEMBER_ID).build();
 
     private CrewCreateRequest request(LocalDateTime crewDate, Integer mannerLimit, Integer maxParticipants,
@@ -134,6 +135,8 @@ class CrewServiceTest {
 
         assertThat(response.crewId()).isEqualTo(CREW_ID);
         assertThat(response.courseId()).isEqualTo(COURSE_ID);
+        // 요청의 crewName("여의도 고구마 런")이 아니라 코스 이름이 모임 이름이 된다
+        assertThat(response.crewName()).isEqualTo("여의도 한강공원 순환 코스");
         assertThat(response.crewDate()).isEqualTo(FUTURE_DATE);
         assertThat(response.mannerLimit()).isEqualTo(120);
         assertThat(response.maxParticipants()).isEqualTo(4);
@@ -142,6 +145,7 @@ class CrewServiceTest {
         assertThat(response.nicknameList()).isEqualTo(NICKNAMES);
 
         Crew crew = savedCrew();
+        assertThat(crew.getName()).isEqualTo("여의도 한강공원 순환 코스");
         assertThat(crew.getGoalPaceSeconds()).isEqualTo(330);
         assertThat(crew.getConfirmMinute()).isEqualTo(15);
         assertThat(crew.getStartAt()).isEqualTo(FUTURE_DATE.atZone(SEOUL).toOffsetDateTime());
@@ -277,7 +281,7 @@ class CrewServiceTest {
     }
 
     private CrewListResponse getCrews(Long courseId, String keyword, LocalDate date, LocalDateTime startAfter) {
-        return crewService.getCrews(MEMBER_ID, courseId, null, keyword, date, startAfter, CrewSort.START_ASC, true, 0, 10);
+        return crewService.getCrews(MEMBER_ID, courseId, null, keyword, date, startAfter, CrewSort.START_ASC, true, 0, 10, null, null);
     }
 
     @Test
@@ -361,11 +365,11 @@ class CrewServiceTest {
     @Test
     @DisplayName("모임 목록: page 가 음수거나 size 가 범위 밖이면 400")
     void getCrews_invalidPage() {
-        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, -1, 10))
+        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, -1, 10, null, null))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 0, 0))
+        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 0, 0, null, null))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 0, 21))
+        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 0, 21, null, null))
                 .isInstanceOf(BadRequestException.class);
     }
 
@@ -376,5 +380,51 @@ class CrewServiceTest {
 
         assertThatThrownBy(() -> getCrews(COURSE_ID, null, null, null)).isInstanceOf(NotFoundException.class);
         verify(crewRepository, never()).searchCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    private CrewListResponse getCrewsByDistance(Double latitude, Double longitude) {
+        return crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.DISTANCE, true, 0, 10,
+                latitude, longitude);
+    }
+
+    @Test
+    @DisplayName("모임 목록: 거리순이면 내 위치로 거리순 쿼리를 쓰고 거리(m)를 반올림해서 돌려준다")
+    void getCrews_distance() {
+        givenNow();
+        CrewSummary near = new CrewSummary(CREW_ID, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
+                null, "영등포구", OffsetDateTime.parse("2026-10-25T07:30:00+09:00"),
+                null, 4, 1L, null, false, 1234.6);
+        Pageable pageable = PageRequest.of(0, 10);
+        given(crewRepository.searchCrewsByDistance(eq(MEMBER_ID), isNull(), eq(""), eq(""), eq(LIST_NOW), eq(LIST_NOW),
+                isNull(), eq(true), eq(37.526), eq(126.934), eq(pageable)))
+                .willReturn(new PageImpl<>(List.of(near), pageable, 1));
+
+        CrewListResponse response = getCrewsByDistance(37.526, 126.934);
+
+        assertThat(response.crews().getFirst().distanceMeters()).isEqualTo(1235);
+        verify(crewRepository, never()).searchCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    @DisplayName("모임 목록: 출발 일시순이면 거리는 null")
+    void getCrews_startSortHasNoDistance() {
+        givenNow();
+        CrewSummary crew = new CrewSummary(CREW_ID, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
+                null, "영등포구", OffsetDateTime.parse("2026-10-25T07:30:00+09:00"), null, 4, 1L, null, false);
+        given(crewRepository.searchCrews(anyLong(), any(), anyString(), anyString(), any(), any(), any(), anyBoolean(), any()))
+                .willReturn(new PageImpl<>(List.of(crew)));
+
+        assertThat(getCrews(null, null, null, null).crews().getFirst().distanceMeters()).isNull();
+    }
+
+    @Test
+    @DisplayName("모임 목록: 거리순인데 내 위치가 없거나 범위를 벗어나면 400")
+    void getCrews_distanceInvalidPosition() {
+        assertThatThrownBy(() -> getCrewsByDistance(null, 126.934)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> getCrewsByDistance(37.526, null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> getCrewsByDistance(91.0, 126.934)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> getCrewsByDistance(37.526, 181.0)).isInstanceOf(BadRequestException.class);
+        verify(crewRepository, never()).searchCrewsByDistance(any(), any(), any(), any(), any(), any(), any(),
+                anyBoolean(), anyDouble(), anyDouble(), any());
     }
 }

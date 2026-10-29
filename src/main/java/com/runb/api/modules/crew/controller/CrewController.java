@@ -49,12 +49,15 @@ public class CrewController {
     }
 
     /**
-     * 모임 목록 조회
-     * 요청: GET /api/crews/crewsList?courseId=12&locationCode=11680&keyword=고구마&date=2026-10-25
-     *          &startAfter=2026-10-25T18:00:00&sort=START_ASC&includeFull=false&page=0&size=10 (모두 선택)
+     * 모임 목록 조회 (모임 이름 crewName 은 코스 이름과 같다)
+     * 요청: GET /api/crews/crewsList?courseId=12&locationCode=11680&keyword=여의도&date=2026-10-25
+     *          &startAfter=2026-10-25T18:00:00&sort=START_ASC&includeFull=false&page=0&size=10
+     *          &latitude=37.5260&longitude=126.9340 (모두 선택, 단 sort=DISTANCE 면 latitude·longitude 필수)
      * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": CrewListResponse }
      * - 이미 출발했거나 삭제된 모임은 빠지고, 정원이 찬 모임은 recruitmentStatus=FULL 로 포함 (includeFull=false 면 제외)
-     * - sort 에 정의되지 않은 값, date/startAfter 형식 오류, page/size 에 숫자가 아닌 값이 오면 400
+     * - sort: START_ASC(출발 빠른 순) | START_DESC(출발 늦은 순) | DISTANCE(내 위치에서 출발지가 가까운 순, distanceMeters 포함)
+     * - sort 에 정의되지 않은 값, date/startAfter 형식 오류, page/size 에 숫자가 아닌 값,
+     *   거리순인데 latitude·longitude 가 없거나 범위를 벗어나면 400
      * - courseId 의 코스가 없으면 404
      * 로그인 필요 (차단한 참가자 여부 hasBlockedParticipant 계산)
      */
@@ -69,9 +72,12 @@ public class CrewController {
             @RequestParam(defaultValue = "START_ASC") CrewSort sort,
             @RequestParam(defaultValue = "true") boolean includeFull,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size // 최대 20
+            @RequestParam(defaultValue = "10") int size, // 최대 20
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double longitude
     ) {
         return DataResponse.of(crewService.getCrews(
-                memberId, courseId, locationCode, keyword, date, startAfter, sort, includeFull, page, size));
+                memberId, courseId, locationCode, keyword, date, startAfter, sort, includeFull, page, size,
+                latitude, longitude));
     }
 }

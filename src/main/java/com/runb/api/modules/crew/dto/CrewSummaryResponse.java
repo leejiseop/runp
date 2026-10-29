@@ -13,6 +13,7 @@ import java.time.ZoneId;
  * @param goalPace              목표 페이스 (km 당 "mm:ss", null 이면 자율)
  * @param courseThumbnailUrl    코스 썸네일 URL (없으면 null)
  * @param hasBlockedParticipant 로그인한 회원이 차단한 사람이 이 모임에 있는지 (누구인지는 알려주지 않는다)
+ * @param distanceMeters        내 위치에서 모임 출발지까지 거리(m, 반올림). sort=DISTANCE 일 때만 있고 나머지는 null
  */
 public record CrewSummaryResponse(
         Long crewId,
@@ -27,7 +28,8 @@ public record CrewSummaryResponse(
         Integer currentParticipants,
         String goalPace,
         Boolean hasBlockedParticipant,
-        RecruitmentStatus recruitmentStatus
+        RecruitmentStatus recruitmentStatus,
+        Integer distanceMeters
 ) {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -47,7 +49,8 @@ public record CrewSummaryResponse(
                 current,
                 toPace(crew.goalPaceSeconds()),
                 Boolean.TRUE.equals(crew.hasBlockedParticipant()),
-                RecruitmentStatus.of(current, crew.maxParticipants())
+                RecruitmentStatus.of(current, crew.maxParticipants()),
+                crew.distanceMeters() == null ? null : (int) Math.round(crew.distanceMeters())
         );
     }
 
