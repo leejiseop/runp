@@ -43,7 +43,10 @@ export default function App() {
             <Route path={PATHS.COURSE_CREATE} element={<CourseCreatePage />} />
           </Route>
           <Route path={PATHS.COURSE_LIST} element={<CourseListPage />} />
-          <Route path={PATHS.MEETING_LIST} element={<MeetingListPage />} />
+          {/* 모임 목록은 로그인 필요 (차단한 러너가 있는 모임을 알려주려고 서버가 로그인을 요구해요) */}
+          <Route element={<RequireLogin description="모임 목록을 보려면 먼저 로그인해 주세요." />}>
+            <Route path={PATHS.MEETING_LIST} element={<MeetingListPage />} />
+          </Route>
           <Route path={PATHS.MYPAGE} element={<MyPage />} />
           {/* 로그인 전 하단 탭의 [로그인] (마이페이지 자리) */}
           <Route path={PATHS.LOGIN} element={<AuthPage />} />
