@@ -35,7 +35,6 @@ import {PATHS} from '@/constants/navigation'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
 import useCourseStore from '@/stores/useCourseStore'
-import useRunRecordStore from '@/stores/useRunRecordStore'
 import {getTotalDistanceKm} from '@/utils/geo'
 import {createRouteThumbnailFile, getCourseType, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 순환/편도 판정, 좌표 정제
 import {getDistrictName} from '@/utils/loadKakaoMap'
@@ -51,11 +50,10 @@ export default function CourseConfirmPage() {
     const segments = useCourseDraftStore((state) => state.segments) // 그리기: 구간별 보행자 경로 (leejiseop 님)
     const elapsedSec = useCourseDraftStore((state) => state.elapsedSec) // 운동 시간(초), GPS만 있음
 
-    // ==== 가짜 저장소 (목업) - 코스 목록/마이페이지가 이걸 읽어서 같이 넣어둠 ====
-    // TODO: 코스 목록 API (GET /api/courses), 내 기록 API 가 연결되면 삭제
+    // ==== 가짜 저장소 (목업) - 코스 목록이 이걸 읽어서 같이 넣어둠 ====
+    // TODO: 코스 목록 API (GET /api/courses) 가 연결되면 삭제
     const addCourse = useCourseStore((state) => state.addCourse)
     const addCompletion = useCourseStore((state) => state.addCompletion)
-    const linkLatestRecord = useRunRecordStore((state) => state.linkLatestRecord)
 
     // ==== 입력값 ====
     const [title, setTitle] = useState('')
@@ -149,8 +147,8 @@ export default function CourseConfirmPage() {
                 ...toTagRequest(tags),   // 고른 태그 → { terrainTagId, surfaceTagId, restroomTagId, etcTag } 펼쳐 넣기 (안 고른 칸은 빠짐)
             })
 
-            // 5. 가짜 저장소에도 넣어 둠 (코스 목록/마이페이지가 아직 목업)
-            // TODO: 목록/내 기록 API 연결 후 삭제
+            // 5. 가짜 저장소에도 넣어 둠 (코스 목록이 아직 목업)
+            // TODO: 목록 API 연결 후 삭제
             const mockCourseId = addCourse({
                 title: course.courseName,
                 description: description.trim(),
@@ -160,7 +158,6 @@ export default function CourseConfirmPage() {
                 tags: getTagNames(tags),
                 imageUrl: images[0] ?? null,
             })
-            linkLatestRecord(mockCourseId)
             addCompletion(mockCourseId)
 
             // 6. 서버 응답을 화면에 ->

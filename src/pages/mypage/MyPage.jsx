@@ -3,11 +3,11 @@ import { Link, Navigate } from 'react-router-dom'
 import { getMyCourses } from '@/api/courses'
 import { getMyMannerscore } from '@/api/mannerscores'
 import { getMyReviews } from '@/api/reviews'
+import { getMyRunningRecords } from '@/api/runningRecords'
 import { Avatar, Button, Card, ListItem, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import MannerGauge from '@/components/mypage/MannerGauge'
 import { guidePath, myRecordsPath, PATHS } from '@/constants/navigation'
-import useMyRecords from '@/hooks/useMyRecords'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './MyPage.module.css'
 
@@ -15,8 +15,8 @@ import styles from './MyPage.module.css'
 export default function MyPage() {
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
-  const { runs } = useMyRecords()
   const isLoggedIn = user !== null
+  const myRunCount = useMyCount(isLoggedIn, fetchMyRunCount)
   const myCourseCount = useMyCount(isLoggedIn, fetchMyCourseCount)
   const myReviewCount = useMyCount(isLoggedIn, fetchMyReviewCount)
 
@@ -46,7 +46,12 @@ export default function MyPage() {
       <section>
         <SectionHeader title="러닝 기록" />
         <Card padding="none">
-          <ListItem icon="route" title="내가 달린 코스" description={`${runs.length}개`} to={myRecordsPath('runs')} />
+          <ListItem
+            icon="route"
+            title="내가 달린 코스"
+            description={myRunCount === null ? undefined : `${myRunCount}개`}
+            to={myRecordsPath('runs')}
+          />
           <ListItem
             icon="mapPin"
             title="내가 만든 코스"
@@ -127,11 +132,12 @@ function MannerScoreCard() {
 }
 
 // 개수만 필요해서 1개만 요청하고 전체 개수만 꺼내요
+const fetchMyRunCount = () => getMyRunningRecords({ size: 1 }).then((data) => data.totalCount)
 const fetchMyCourseCount = () => getMyCourses({ size: 1 }).then((data) => data.totalElements)
 const fetchMyReviewCount = () => getMyReviews({ size: 1 }).then((data) => data.totalCount)
 
 /**
- * 마이페이지 "N개" 표시용 개수 (내가 만든 코스 · 내가 쓴 후기)
+ * 마이페이지 "N개" 표시용 개수 (내가 달린 코스 · 내가 만든 코스 · 내가 쓴 후기)
  * 불러오기 전이거나 실패하면 null (개수를 표시하지 않아요)
  * @param enabled     로그인했을 때만 요청해요 (로그아웃 직후 화면이 바뀌기 전에 요청하지 않게)
  * @param fetchCount  개수를 돌려주는 요청 함수 (위의 fetchMyCourseCount 등)
