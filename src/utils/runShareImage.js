@@ -24,7 +24,14 @@ const TIME_OF_DAY = {
   // 새벽: 밝아지는 하늘 — 차갑고 옅은 파스텔 (파랑·라벤더·연분홍·옅은 금색), 해는 동쪽(왼쪽)
   sunrise: { label: 'SUNRISE RUN', stops: ['#3a4f8f', '#7f9fd6', '#c7b8e0', '#f7c6c0', '#ffe6c2'], glow: [0.1, 0.95, '255,250,225'], accent: '#fff6d8' },
   day: { label: 'DAY RUN', stops: ['#123a9e', '#1f5fd0', '#3a86e6', '#6aaef0', '#a9d6f7'], glow: [0.82, 0.06, '255,255,255'], accent: '#dcefff' },
-  sunset: { label: 'SUNSET RUN', stops: ['#121838', '#2a2d6e', '#8d4f9c', '#f2785c', '#ffb470'], glow: [0.72, 0.9, '255,214,140'], accent: '#ffd9a8' },
+  // 노을: 위쪽부터 따뜻한 색이 넓게, 기록 칸 바로 위에 지는 해 (sun: 가운데 x·y 비율, 반지름 px)
+  sunset: {
+    label: 'SUNSET RUN',
+    stops: ['#2a2350', '#7b3f7a', '#e46f5a', '#ffa04a', '#ffd27a'],
+    glow: [0.78, 0.72, '255,190,100'],
+    accent: '#ffd7a0',
+    sun: [0.78, 0.72, 82],
+  },
   night: { label: 'NIGHT RUN', stops: ['#05081a', '#0b1230', '#151f52', '#222c70', '#343b88'], glow: [0.5, 1, '110,130,255'], accent: '#c9d2ff', stars: true },
 }
 const STOP_OFFSETS = [0, 0.32, 0.6, 0.82, 1]
@@ -332,6 +339,25 @@ export function drawGradientCard(run, logo) {
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, W, H)
 
+  // 노을: 지는 해 (주변 빛 번짐 + 해)
+  if (theme.sun) {
+    const [sunX, sunY, radius] = theme.sun
+    const cx = W * sunX
+    const cy = H * sunY
+    const halo = ctx.createRadialGradient(cx, cy, radius * 0.8, cx, cy, radius * 3)
+    halo.addColorStop(0, 'rgba(255,220,150,0.55)')
+    halo.addColorStop(1, 'rgba(255,220,150,0)')
+    ctx.fillStyle = halo
+    ctx.fillRect(0, 0, W, H)
+    const disk = ctx.createRadialGradient(cx, cy - 20, 0, cx, cy, radius)
+    disk.addColorStop(0, '#fff7da')
+    disk.addColorStop(1, '#ffc46a')
+    ctx.fillStyle = disk
+    ctx.beginPath()
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
   // 밤: 별 (매번 같은 자리에 찍히도록 고정된 계산식)
   if (theme.stars) {
     ctx.fillStyle = '#fff'
@@ -343,25 +369,6 @@ export function drawGradientCard(run, logo) {
     }
     ctx.globalAlpha = 1
   }
-
-  // 등고선 무늬 (배경 질감)
-  ctx.save()
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)'
-  ctx.lineWidth = 2
-  for (let k = 1; k <= 16; k++) {
-    ctx.beginPath()
-    for (let degree = 0; degree <= 360; degree += 4) {
-      const t = (degree * Math.PI) / 180
-      const r = 48 * k + Math.sin(t * 3 + k * 0.7) * 6 * Math.sqrt(k) + Math.cos(t * 5 - k) * 4 * Math.sqrt(k)
-      const px = W * 0.5 + r * Math.cos(t) * 1.15
-      const py = H * 0.5 + r * Math.sin(t) * 0.85
-      if (degree === 0) ctx.moveTo(px, py)
-      else ctx.lineTo(px, py)
-    }
-    ctx.closePath()
-    ctx.stroke()
-  }
-  ctx.restore()
 
   drawLogo(ctx, tintLogo(logo, '#fff'), 72, STORY_SAFE_TOP, 84)
 
