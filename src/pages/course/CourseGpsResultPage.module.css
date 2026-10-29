@@ -45,3 +45,10 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-disabled);
 }
+
+/* 결과 창 아래 버튼 두 개 (후기 쓰기 / 내 러닝 기록 보기) 나란히 */
+.modalButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}

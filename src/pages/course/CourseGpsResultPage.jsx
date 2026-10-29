@@ -14,20 +14,22 @@
  *    - 새 코스로 공개 -> 코스 확인 화면(CourseConfirmPage)으로 -> 거기서 코스 [코스 생성] = 트랙 등록 API
  *
  * [연결된 서버 API]
- *  - 지금 연결됨: POST /api/gps/courses/similar (유사 코스 조회) -> CourseSimilarResponse
- *  - TODO: POST /api/gps/courses/{courseId}/records (완주 기록) -> CourseRecordCreateResponse
+ *  - POST /api/gps/courses/similar (유사 코스 조회) -> CourseSimilarResponse
+ *  - POST /api/gps/courses/{courseId}/records (완주 기록, "같은 코스" + [저장하기]) -> CourseRecordCreateResponse
  */
 
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { findSimilarCourse } from '@/api/gpsCourses'
-import { Button, Card } from '@/components/common'
+import { getErrorMessage } from "@/api/client"
+import { createCourseRecord, findSimilarCourse } from "@/api/gpsCourses"  // 완주 기록 API
+import { Button, Card, Modal, Notice } from '@/components/common'
 import CourseMatchCard from '@/components/course/CourseMatchCard'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
+import ReviewModal from "@/components/course/ReviewModal" // 후기 목록/작성 모달 (서버 리뷰 API 사용)
 import SubHeader from '@/components/layout/SubHeader'
+import { GPS_COURSE_ERROR_MESSAGES } from "@/constants/gpsCourse"
 import { courseConfirmPath, myRecordsPath, PATHS } from '@/constants/navigation'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
-import useCourseStore from '@/stores/useCourseStore'
 import useRunRecordStore from '@/stores/useRunRecordStore'
 import { formatElapsed, formatPace } from '@/utils/format'
 import { getTotalDistanceKm } from '@/utils/geo'
@@ -51,8 +53,7 @@ export default function CourseGpsResultPage() {
   const points = useCourseDraftStore((state) => state.points)
   const elapsedSec = useCourseDraftStore((state) => state.elapsedSec)
 
-  // 저장할 때 쓰는 가짜 저장소 함수 (나중에 서버 API로 교체)
-  const addCompletion = useCourseStore((state) => state.addCompletion)
+  // 가짜 러닝 기록 저장소 (마이페이지 목업이 읽음) — TODO: 내 기록 API 연결 후 삭제
   const addRecord = useRunRecordStore((state) => state.addRecord)
 
   // 이 화면이 기억하는 값
@@ -62,6 +63,14 @@ export default function CourseGpsResultPage() {
   const [choice, setChoice] = useState('new')
   // 사용자가 고른 저장 방법, same(같은 코스로 완주 기록)|new(새 코스로 공개)
   // CourseMatchCard 버튼을 누르면 setChoice로 바뀜 -> handleSave가 이 값으로 갈 길을 정함
+
+  // ==== 완주 기록 저장 상태 ====
+  const [saving, setSaving] = useState(false) // 서버에 저장하는 중 -> [저장하기] 잠금 (두 번 저장 방지)
+  const [errorMessage, setErrorMessage] = useState(null)  // 저장 실패 문구 -> 버튼 위 Notice에 표시
+  const [record, setRecord] = useState(null)
+  // 서버 응답 CourseRecordCreateResponse { recordId, courseId, distanceM, elapsedSec, avgPaceSec, completionStatus, completionCount }
+  // <- submitCourseRecord에서 채움 -> 아래 "완주했어요" 결과 창에 표시
+  const [reviewOpen, setReviewOpen] = useState(false) // 후기 모달 열림 여부 <- 결과 창의 [후기 쓰기]
 
   // 화면이 열리면 서버에 유사코스를 물어봄
   // [부름] api/gpsCourses.js의 findSimilarCourse -> 서버 POST /api/gps/courses/similar
@@ -101,26 +110,62 @@ export default function CourseGpsResultPage() {
   // '같은 코스'를 골랐고, 서버가 찾은 코스도 있을 때만 true
 
   /**
-   * ======== [저장하기] 버튼 클릭 ========
-   * - 같은 코스: 지금은 가짜 저장소에 저장 -> 마이페이지 내 러닝 기록으로 이동
-   *    TODO: 완주 기록 API(POST /api/gps/courses/{courseId}/records)로 교체
-   *    -> 서버 GpsCourseService.createCourseRecord가 완주 재판정/기록저장/완주수+1
-   *    -> 응답 CourseRecordCreateResponse(recordId, completionStatus, completionCount)를 여기서 받게 됨
-   * - 새 코스: 코스 확인 화면(CourseConfirmPage)로 이동
-   *    -> 거기서 [코스 생성]이 트랙 등록 API(POST /api/gps/courses)를 부르고 CourseCreateResponse를 받음
+   * ==== 같은 코스 완주 기록을 서버에 저장 ====
+   * [부름] api/gpsCourses.js의 createCourseRecord -> 서버 POST /api/gps/courses/{courseId}/records
+   *    서버 GpsCourseService.createCourseRecord가 완주 재판정 -> 기록 저장 -> 코스 완주 수 +1
+   * [받음] 서버 응답(CourseRecordCreateResponse)이 result 변수로 들어옴
+   * [사용] setRecord(result) -> "완주했어요" 결과 창 (몇 번째 완주, 거리/시간/페이스, 후기 쓰기)
+   */
+  const submitCourseRecord = async () => {
+    // 서버에 저장하고 답을 기다려야 해서 async 사용, async 함수는 자동으로 Promise를 돌려줌
+    setSaving(true)
+    setErrorMessage(null)
+    try {
+      // 시작/종료 시각: 지금을 종료로 보고 운동 시간만큼 앞을 시작으로 계산
+      // TODO: 기록 화면에서 startedAt, endedAt을 넘겨주면 그 값으로 교체 (코스 확인 화면과 같음)
+      const endedAt = new Date()
+      const startedAt = new Date(endedAt.getTime() - elapsedSec * 1000)
+
+      const result = await createCourseRecord(matchedCourse.courseId, {
+        path: points.map(({ lat, lng }) => ({
+          latitude: lat, longitude: lng })), // 서버 좌표 이름으로
+        startedAt: startedAt.toISOString(),
+        endedAt: endedAt.toISOString(),
+        elapsedSec,
+      })
+
+      // 가짜 러닝 기록에도 넣어 둠 (마이페이지가 아직 목업) - TODO: 내 기록 API 연결 후 삭제
+      addRecord({courseId: matchedCourse.courseId, points, distanceKm, elapsedSec, date: today})
+
+      setRecord(result) // 서버 응답을 화면에 보여주는 용도 -> 결과 창이 열림
+    } catch (error) {
+      // 서버 에러 message(예: NOT_SAME_COURSE) -> 화면 문구, 표에 없으면 기본 문구
+      setErrorMessage(getErrorMessage(error, GPS_COURSE_ERROR_MESSAGES, '완주 기록을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'))
+    } finally {
+      setSaving(false)  // 성공이든 실패든 잠금 풀기
+    }
+  }
+
+  /**
+   * ==== [저장하기] 버튼 ====
+   * - 같은 코스: 서버에 완주 기록 저장 (submitCourseRecord)
+   * - 새 코스: 코스 확인 화면(CourseConfirmPage)으로 -> 거기서 [코스 생성] = 트랙 등록 API
    */
   const handleSave = () => {
-    // 가짜 러닝 기록 저장 (같은 코스면 그 코스 번호, 새 코스면 아직 번호가 없어서 null)
-    addRecord({ courseId: isSameCourse ? matchedCourse.courseId : null, points, distanceKm, elapsedSec, date: today })
+    // 같은 코스가 있다면 submitCourseRecord 실행
     if (isSameCourse) {
-      addCompletion(matchedCourse.courseId) // 가짜 코스 완주 수 +1 (서버 연결 후 삭제)
-      navigate(myRecordsPath('runs'), { replace: true })  // 마이페이지 내 러닝 기록으로
-    } else {
-      // 새 코스 정보 입력 (경로는 useCourseDraftStore에 그대로 남아있어서 거기서 다시 읽음)
-      navigate(courseConfirmPath('gps'), { replace: true })
+      submitCourseRecord()
+      return
     }
-    // replace: true -> 뒤로 가기를 눌러도 이 화면으로 돌아오지 않게 (중복 저장 방지)
+
+    // 가짜 러닝 코스 기록 (코스 확인 화면에서 코스를 만든 뒤 linkLatestRecord로 연결) - TODO: 내 기록 API 연결 후 삭제
+    addRecord({courseId: null, points, distanceKm, elapsedSec, date: today})
+    // 경로는 useCourseDraftStore에 그대로 남아 있어서 코스 확인 화면이 다시 읽음
+    navigate(courseConfirmPath('gps'), {replace: true}) // replace: 뒤로 가기로 이 화면에 돌아오지 않게
   }
+
+  // 결과 창 닫기 / [내 러닝 기록 보기] -> 마이페이지 내 러닝 기록
+  const goToMyRecords = () => navigate(myRecordsPath('runs'), {replace: true})
 
   return (
     <>
@@ -165,16 +210,52 @@ export default function CourseGpsResultPage() {
         <CourseMatchCard matchedCourse={matchedCourse} status={matchStatus} choice={choice} onChoiceChange={setChoice} />
       </div>
 
+      {/* 저장 실패 문구 (submitCourseRecord의 catch에서 채움) */}
+      {errorMessage && <Notice title="완주 기록을 저장하지 못했어요">{errorMessage}</Notice>}
       <div className={styles.buttons}>
         {/* TODO: 공유용 기록 이미지 만들기 */}
         <Button variant="outline" size="lg" fullWidth disabled>
           이미지 생성하기
         </Button>
-        <Button size="lg" fullWidth onClick={handleSave} disabled={matchStatus === 'loading'}>
-          저장하기
+        {/* 비교 중이거나 저장 중이면 잠금 */}
+        <Button size="lg" fullWidth onClick={handleSave} disabled={matchStatus === 'loading' || saving}>
+          {saving ? '저장하는 중...' : '저장하기'}
         </Button>
       </div>
       <p className={styles.hint}>이미지 생성은 준비 중이에요.</p>
+
+    {/* 결과 창: 서버 응답 CourseRecordCreateResponse를 보여주는 곳 (record가 있으면 열림)
+    후기 모달이 열려 있는 동안은 잠깐 숨김 -> 후기를 닫으면 다시 보임 */}
+      <Modal
+        open={Boolean(record) && !reviewOpen}
+        onClose={goToMyRecords}
+        title="완주했어요"
+        footer={
+          <div className={styles.modalButtons}>
+          {/* 완주(COMPLETED)일 때만 후기 쓰기 -> 서버는 완주 기록이 있어야 후기를 받음 */}
+            {record?.completionStatus === 'COMPLETED' && (
+              <Button size="lg" fullWidth onClick={() => setReviewOpen(true)}>후기 쓰기</Button>
+              )}
+            <Button variant="outline" size="lg" fullWidth onClick={goToMyRecords}>내 러닝 기록 보기</Button>
+          </div>
+        }
+      >
+        {record && (
+          <p>
+          {/* 아래 값은 전부 서버 응답에서 꺼낸 것 (서버가 다시 잰 거리/페이스) */}
+            <strong>{matchedCourse.courseName}</strong>의 <strong>{record.completionCount}번째</strong> 완주예요
+            <br />
+            거리: {(record.distanceM / 1000).toFixed(2)}km
+            <br />
+            시간: {formatElapsed(record.elapsedSec)}
+            <br />
+            페이스: {formatPace(record.avgPaceSec)}/km
+          </p>
+        )}
+      </Modal>
+
+    {/* 후기 모달 (ReviewModal): 이 코스의 후기 목록 -> [리뷰 작성하기] -> 서버 리뷰 API */}
+      {record && <ReviewModal open={reviewOpen} onClose={() => setReviewOpen(false)} courseId={record.courseId} />}
     </>
   )
 }
