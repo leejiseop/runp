@@ -104,7 +104,7 @@ src/
 | `/mypage/withdraw` | 회원 탈퇴 (안내 · 확인 체크 · 비밀번호 → 확인 창 → 완료 후 로그아웃·홈). 마이페이지 [회원 탈퇴]에서 들어와요. `api/members.js` (DELETE `/api/members/me`) | `pages/mypage/WithdrawPage` | 뒤로가기 |
 | `/mypage/password` | 비밀번호 변경 (현재 비밀번호 · 새 비밀번호 · 확인). 마이페이지 [사용자 정보 수정]에서 들어와요 | `pages/mypage/PasswordChangePage` | 뒤로가기 |
 | `/mypage/terms` | 약관 동의 관리 (약관별 필수/선택 · 동의 상태 · 동의하기 · 선택 약관 동의 철회). 새 버전이 나오면 다시 동의해야 해요. 마이페이지 [약관 동의 관리]에서 들어와요. `api/terms.js` (GET `/api/members/me/terms`, POST·DELETE `/api/users/me/consents`) | `pages/mypage/MyTermsPage` | 뒤로가기 |
-| `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
+| `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요. 약관 동의 항목과 필수/선택은 서버 값(`GET /api/terms/{type}`의 `mandatory`, `hooks/useSignupTerms.js`)을 따르고, 아직 등록되지 않은 약관은 빠져요. 개인정보 처리방침은 동의 항목이 아니라 [보기]만 있어요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
 | `/terms/:type` | 약관 4종 (최신 버전 본문을 `GET /api/terms/{TermsType}`로 불러와요. 회원가입 약관 모달도 같은 `components/terms/TermsDocument`) | `pages/info/TermsPage` | 뒤로가기 |
 | `/support/notices` · `/support/notices/:id` | 공지사항 목록(최신순 무한 스크롤) · 상세. 로그인 없이 봐요. `api/notices.js` | `pages/support/NoticeListPage` · `NoticeDetailPage` | 뒤로가기 |

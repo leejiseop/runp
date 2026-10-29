@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getTerms } from '@/api/terms'
 import { Button, EmptyState } from '@/components/common'
+import { TERMS, termsKeyOf } from '@/constants/terms'
 import styles from './TermsDocument.module.css'
 
 /**
@@ -53,10 +54,14 @@ export default function TermsDocument({ type }) {
     )
   }
 
+  // 개인정보 처리방침처럼 동의 항목이 아닌 문서는 필수/선택을 보여주지 않아요
+  const isConsent = TERMS[termsKeyOf(terms.type)]?.consent
+
   return (
     <div className={styles.document}>
       <p className={styles.meta}>
-        버전 {terms.version} · {terms.mandatory ? '필수' : '선택'}
+        버전 {terms.version}
+        {isConsent && ` · ${terms.mandatory ? '필수' : '선택'}`}
       </p>
       <p className={styles.body}>{terms.content}</p>
     </div>
