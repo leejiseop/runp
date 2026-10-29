@@ -1,9 +1,12 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { getMyCourses } from '@/api/courses'
 import { Button, Card, EmptyState, ListItem, Tabs } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
 import { courseDetailPath, PATHS } from '@/constants/navigation'
 import useMyRecords from '@/hooks/useMyRecords'
 import { getCourse } from '@/stores/useCourseStore'
+import { formatDistance, formatDotDate } from '@/utils/format'
 import styles from './MyRecordsPage.module.css'
 
 const TABS = [
@@ -16,7 +19,7 @@ const TABS = [
 export default function MyRecordsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = TABS.find((t) => t.value === searchParams.get('tab'))?.value ?? 'runs'
-  const { runs, courses, reviews } = useMyRecords()
+  const { runs, reviews } = useMyRecords()
 
   return (
     <>
@@ -36,24 +39,7 @@ export default function MyRecordsPage() {
           </Card>
         ))}
 
-      {tab === 'courses' &&
-        (courses.length === 0 ? (
-          <EmptyState
-            icon="mapPin"
-            title="아직 만든 코스가 없어요"
-            action={
-              <Button to={PATHS.COURSE_CREATE} leftIcon="plus">
-                코스 만들기
-              </Button>
-            }
-          />
-        ) : (
-          <Card padding="none">
-            {courses.map((course) => (
-              <ListItem key={course.id} title={course.title} description={course.district} to={courseDetailPath(course.id)} />
-            ))}
-          </Card>
-        ))}
+      {tab === 'courses' && <MyCourseList />}
 
       {tab === 'reviews' &&
         (reviews.length === 0 ? (
@@ -70,6 +56,119 @@ export default function MyRecordsPage() {
             ))}
           </Card>
         ))}
+    </>
+  )
+}
+
+/**
+ * 내가 만든 코스 (무한 스크롤) — GET /api/members/me/courses, 최신 등록순
+ * 탭을 열 때 첫 페이지를 불러오고, 맨 아래(sentinel)가 보이면 다음 페이지를 이어 붙여요
+ */
+function MyCourseList() {
+  const [courses, setCourses] = useState([])
+  const [page, setPage] = useState(0)
+  const [hasNext, setHasNext] = useState(false)
+  const [status, setStatus] = useState('loading') // loading | idle | error | loadingMore | moreError
+  const sentinelRef = useRef(null)
+
+  const applyPage = (data, { append }) => {
+    setCourses((prev) => {
+      if (!append) return data.courses
+      // 스크롤하는 사이 새 코스를 만들면 같은 코스가 한 번 더 올 수 있어서 뺌 (코스 목록과 같은 처리)
+      const loadedIds = new Set(prev.map((course) => course.courseId))
+      return [...prev, ...data.courses.filter((course) => !loadedIds.has(course.courseId))]
+    })
+    setPage(data.page)
+    setHasNext(data.hasNext)
+    setStatus('idle')
+  }
+
+  // 첫 페이지 (StrictMode 에서 두 번 실행돼도 먼저 보낸 응답은 버려요)
+  useEffect(() => {
+    let ignore = false
+    getMyCourses()
+      .then((data) => !ignore && applyPage(data, { append: false }))
+      .catch(() => !ignore && setStatus('error'))
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  const retryFirstPage = () => {
+    setStatus('loading')
+    getMyCourses()
+      .then((data) => applyPage(data, { append: false }))
+      .catch(() => setStatus('error'))
+  }
+
+  const loadMore = () => {
+    setStatus('loadingMore')
+    getMyCourses({ page: page + 1 })
+      .then((data) => applyPage(data, { append: true }))
+      .catch(() => setStatus('moreError'))
+  }
+
+  // 불러오는 중이 아닐 때만 맨 아래를 지켜봐요
+  const onSentinelVisible = useEffectEvent(loadMore)
+  useEffect(() => {
+    if (!hasNext || status !== 'idle' || !sentinelRef.current) return
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && onSentinelVisible())
+    observer.observe(sentinelRef.current)
+    return () => observer.disconnect()
+  }, [hasNext, status])
+
+  if (status === 'loading') return <p className={styles.status}>만든 코스를 불러오는 중이에요…</p>
+
+  if (status === 'error') {
+    return (
+      <EmptyState
+        icon="mapPin"
+        title="만든 코스를 불러오지 못했어요"
+        action={
+          <Button variant="outline" size="sm" onClick={retryFirstPage}>
+            다시 시도
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (courses.length === 0) {
+    return (
+      <EmptyState
+        icon="mapPin"
+        title="아직 만든 코스가 없어요"
+        action={
+          <Button to={PATHS.COURSE_CREATE} leftIcon="plus">
+            코스 만들기
+          </Button>
+        }
+      />
+    )
+  }
+
+  return (
+    <>
+      <Card padding="none">
+        {courses.map((course) => (
+          <ListItem
+            key={course.courseId}
+            title={course.courseName}
+            description={`${course.locationName} · ${formatDistance(course.distanceM / 1000)} · ${formatDotDate(course.createdAt)} 등록`}
+            to={courseDetailPath(course.courseId)}
+          />
+        ))}
+      </Card>
+
+      {hasNext && <div ref={sentinelRef} className={styles.sentinel} />}
+      {status === 'loadingMore' && <p className={styles.status}>더 불러오는 중이에요…</p>}
+      {status === 'moreError' && (
+        <div className={styles.status}>
+          <Button variant="outline" size="sm" onClick={loadMore}>
+            다시 불러오기
+          </Button>
+        </div>
+      )}
     </>
   )
 }
