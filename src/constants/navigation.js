@@ -23,6 +23,7 @@ export const PATHS = {
   GUIDE: '/guide',
   TERMS: '/terms/:type',
   NOTICES: '/support/notices',
+  NOTICE_DETAIL: '/support/notices/:id',
   INQUIRIES: '/support/inquiries',
   INQUIRY_CREATE: '/support/inquiries/new',
   FAQ: '/support/faq',
@@ -36,6 +37,7 @@ export const courseDetailPath = (id) => PATHS.COURSE_DETAIL.replace(':id', id)
 export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId=${courseId}`
 export const meetingRoomPath = (id) => PATHS.MEETING_ROOM.replace(':id', id)
 export const meetingRunPath = (id) => PATHS.MEETING_RUN.replace(':id', id)
+export const noticeDetailPath = (id) => PATHS.NOTICE_DETAIL.replace(':id', id)
 
 // guest: 로그인 전에는 이 값으로 바꿔서 보여줘요 (BottomNav.jsx)
 export const BOTTOM_TABS = [

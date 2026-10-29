@@ -1,12 +1,3 @@
-export const NOTICES = [
-  { id: 6, title: '안녕하세요 RunP 운영진입니다.', createdAt: '2026.10.20', pinned: true },
-  { id: 5, title: '유효하지 않은 코스 등록에 대한 안내 및 조치 기준', createdAt: '2026.10.15', pinned: true },
-  { id: 4, title: '10월 정기 점검 안내 (10/28 02:00~04:00)', createdAt: '2026.10.10' },
-  { id: 3, title: '모임 노쇼 제재 정책이 변경됩니다', createdAt: '2026.10.01' },
-  { id: 2, title: '위치정보 이용약관 개정 안내', createdAt: '2026.09.20' },
-  { id: 1, title: '런팟 서비스 오픈 안내', createdAt: '2026.09.01' },
-]
-
 // status: WAITING(답변대기) | ANSWERED(답변완료)
 export const INQUIRIES = [
   { id: 4, title: '이 코스 이상해요', createdAt: '2026.10.21', status: 'WAITING' },

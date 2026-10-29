@@ -28,6 +28,7 @@ import WithdrawPage from '@/pages/mypage/WithdrawPage'
 import FaqPage from '@/pages/support/FaqPage'
 import InquiryCreatePage from '@/pages/support/InquiryCreatePage'
 import InquiryListPage from '@/pages/support/InquiryListPage'
+import NoticeDetailPage from '@/pages/support/NoticeDetailPage'
 import NoticeListPage from '@/pages/support/NoticeListPage'
 
 export default function App() {
@@ -70,6 +71,7 @@ export default function App() {
           <Route path={PATHS.GUIDE} element={<GuidePage />} />
           <Route path={PATHS.TERMS} element={<TermsPage />} />
           <Route path={PATHS.NOTICES} element={<NoticeListPage />} />
+          <Route path={PATHS.NOTICE_DETAIL} element={<NoticeDetailPage />} />
           <Route path={PATHS.INQUIRIES} element={<InquiryListPage />} />
           <Route path={PATHS.INQUIRY_CREATE} element={<InquiryCreatePage />} />
           <Route path={PATHS.FAQ} element={<FaqPage />} />
