@@ -131,11 +131,14 @@ class RunningRecordRepositoryTest {
     }
 
     @Test
-    @DisplayName("모임 일정은 모임이 soft delete 된 뒤에도 조회된다")
+    @DisplayName("모임 일정은 모임이 soft delete 된 뒤에도 조회되고, 도착지는 모임에 저장된 좌표다")
     void schedule_includesDeletedCrew() {
         OffsetDateTime startAt = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
+        // 모임 도착지를 코스 도착점과 다르게 둬서, 코스가 아니라 모임 좌표를 읽는지 확인
         Crew crew = crewRepository.save(Crew.builder().course(course).name("러닝 테스트 모임").startAt(startAt)
-                .startPoint(course.getStartPoint()).endPoint(course.getEndPoint()).build());
+                .startPoint(course.getStartPoint())
+                .endPoint(GeometryUtils.toPoint(new CoordinateRequest(34.011, 125.046)))
+                .build());
         crew.delete();
         crewRepository.flush();
         entityManager.clear();
@@ -144,6 +147,8 @@ class RunningRecordRepositoryTest {
 
         assertThat(schedule.getCourseId()).isEqualTo(course.getId());
         assertThat(schedule.getStartAt()).isEqualTo(startAt.toInstant());
+        assertThat(schedule.getEndLatitude()).isEqualTo(34.011);
+        assertThat(schedule.getEndLongitude()).isEqualTo(125.046);
     }
 
     @Test

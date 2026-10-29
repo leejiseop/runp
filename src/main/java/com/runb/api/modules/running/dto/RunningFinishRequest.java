@@ -22,16 +22,10 @@ public record RunningFinishRequest(
         @DecimalMax(value = "180.0", message = "경도는 -180 ~ 180 사이여야 합니다.")
         Double longitude,
 
-        // 모임 도착지 (프론트가 화면에 보여 주는 좌표)
-        // TODO: 모임 좌표 컬럼(Tarantoss) 생기면 DB에서 읽고 요청 필드 제거
-        @NotNull(message = "도착지 위도를 입력해 주세요.")
-        @DecimalMin(value = "-90.0", message = "도착지 위도는 -90 ~ 90 사이여야 합니다.")
-        @DecimalMax(value = "90.0", message = "도착지 위도는 -90 ~ 90 사이여야 합니다.")
+        // [하위 호환] 예전에 프론트가 보내던 모임 도착지. 지금은 모임(crew.end_point)에서 읽으므로 받아도 무시한다
+        // TODO: 프론트가 보내지 않게 되면 두 필드 삭제
         Double endLatitude,
 
-        @NotNull(message = "도착지 경도를 입력해 주세요.")
-        @DecimalMin(value = "-180.0", message = "도착지 경도는 -180 ~ 180 사이여야 합니다.")
-        @DecimalMax(value = "180.0", message = "도착지 경도는 -180 ~ 180 사이여야 합니다.")
         Double endLongitude,
 
         // 일시정지 구간을 뺀 운동 시간 (프론트 계산)

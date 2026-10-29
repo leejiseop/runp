@@ -53,6 +53,8 @@ public class RunningRecordService {
     static final Duration UNFINISHED_GRACE = Duration.ofMinutes(10);
     // 시작은 약속 5분 전 ~ 마감 사이라서, 시작 시각 + 이 시간이면 항상 마감 이후다
     static final Duration MAX_RUNNING_WINDOW = RUNNING_TIME_LIMIT.plus(START_OPEN_BEFORE);
+    // 모임 좌표는 NOT NULL(V5)이라 정상이면 나오지 않지만, 비어 있으면 500 대신 400으로 알린다
+    static final String CREW_POINT_MISSING_MESSAGE = "모임 출발지·도착지 정보가 없습니다.";
 
     private final RunningRecordRepository runningRecordRepository;
     private final RunningCrewScheduleRepository runningCrewScheduleRepository;
@@ -86,9 +88,12 @@ public class RunningRecordService {
             throw new BadRequestException("모임 러닝 시간이 끝났습니다.");
         }
 
-        // TODO: 모임 좌표 컬럼(Tarantoss) 생기면 DB에서 읽고 요청 필드 제거
+        // 출발지는 모임에 저장된 좌표 (요청의 startLatitude·startLongitude 는 하위 호환으로 받기만 하고 쓰지 않음)
+        if (crew.getStartPoint() == null) {
+            throw new BadRequestException(CREW_POINT_MISSING_MESSAGE);
+        }
         double distanceToStart = DistanceUtils.haversineMeters(
-                request.latitude(), request.longitude(), request.startLatitude(), request.startLongitude());
+                request.latitude(), request.longitude(), crew.getStartPoint());
         if (distanceToStart > ALLOWED_RADIUS_METERS) {
             // 숫자를 문구에 직접 쓰지 않고 상수에서 가져옴
             throw new BadRequestException("출발지 " + (int) ALLOWED_RADIUS_METERS + "m 이내에서만 시작할 수 있습니다.");
@@ -136,9 +141,12 @@ public class RunningRecordService {
             throw new BadRequestException("운동 시간이 시작 후 지난 시간보다 깁니다.");
         }
 
-        // TODO: 모임 좌표 컬럼(Tarantoss) 생기면 DB에서 읽고 요청 필드 제거
+        // 도착지는 모임에 저장된 좌표 (요청의 endLatitude·endLongitude 는 하위 호환으로 받기만 하고 쓰지 않음)
+        if (crew.getEndLatitude() == null || crew.getEndLongitude() == null) {
+            throw new BadRequestException(CREW_POINT_MISSING_MESSAGE);
+        }
         double distanceToEnd = DistanceUtils.haversineMeters(
-                request.latitude(), request.longitude(), request.endLatitude(), request.endLongitude());
+                request.latitude(), request.longitude(), crew.getEndLatitude(), crew.getEndLongitude());
 
         if (request.distanceMeters() < MIN_SAVE_DISTANCE_METERS) {
             record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), null, null);
