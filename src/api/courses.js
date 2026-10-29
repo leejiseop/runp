@@ -25,6 +25,16 @@ export const getMyCourses = ({ page = 0, size = COURSE_PAGE_SIZE } = {}) =>
     client.get('/api/members/me/courses', { params: { page, size } })
 
 /**
+ * 코스 상세
+ * @returns { courseId, coursename, description, photoUrl, courseTumbnail, courseType,
+ * locationName, distanceM,
+ * startPoint, endPoint, path: [{latitude, longitude}], completion, likeCount, reviewCount,
+ * tags: [{tagId, category, name}], liked, createdAt}
+ * 없거나 삭제된 코스면 status 404 (serverMessage 'COURSE_NOT_FOUND')
+ */
+export const getCourse = (courseId) => client.get(`/api/courses/${courseId}`)
+
+/**
  * 두 지점 사이의 보행자 경로 (코스 직접 그리기에서 구간 하나씩 요청)
  * 서버가 ORS(OpenRouteService) 키를 들고 대신 호출해줘요 — 프론트에는 ORS 키를 두지 않아요.
  * @param from, to  { lat, lng }
