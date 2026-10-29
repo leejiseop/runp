@@ -18,6 +18,7 @@ import TermsPage from '@/pages/info/TermsPage'
 import MeetingCreatePage from '@/pages/meeting/MeetingCreatePage'
 import MeetingRoomPage from '@/pages/meeting/MeetingRoomPage'
 import RunningPage from '@/pages/meeting/RunningPage'
+import CrewRunPage from '@/pages/meeting/CrewRunPage'
 import MeetingListPage from '@/pages/meeting/MeetingListPage'
 import BlockListPage from '@/pages/mypage/BlockListPage'
 import MyPage from '@/pages/mypage/MyPage'
@@ -62,6 +63,7 @@ export default function App() {
           <Route path={PATHS.MEETING_CREATE} element={<MeetingCreatePage />} />
           <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />
           <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
+          <Route path={PATHS.MEETING_CREW_RUN} element={<CrewRunPage />} />
           <Route path={PATHS.MY_RECORDS} element={<MyRecordsPage />} />
           <Route path={PATHS.PASSWORD_CHANGE} element={<PasswordChangePage />} />
           <Route path={PATHS.BLOCK_LIST} element={<BlockListPage />} />

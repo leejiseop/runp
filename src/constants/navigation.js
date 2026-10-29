@@ -13,6 +13,7 @@ export const PATHS = {
   MEETING_CREATE: '/meetings/new', // ?courseId=1
   MEETING_ROOM: '/meetings/:id',
   MEETING_RUN: '/meetings/:id/run',
+  MEETING_CREW_RUN: '/meetings/:id/crew-run', // 모임 러닝 (서버 연동: 개인별 시작·일시정지·종료 결과)
   MYPAGE: '/mypage',
   MY_RECORDS: '/mypage/records', // ?tab=runs | courses | reviews
   PASSWORD_CHANGE: '/mypage/password', // 마이페이지 [사용자 정보 수정]

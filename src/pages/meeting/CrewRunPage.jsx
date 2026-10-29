@@ -1,0 +1,342 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { Badge, BottomCTA, Button, Card, EmptyState, Modal, Notice, StatGrid } from '@/components/common'
+import SubHeader from '@/components/layout/SubHeader'
+import LiveRouteMap from '@/components/meeting/LiveRouteMap'
+import { getErrorMessage } from '@/api/client'
+import { finishRunning, startRunning } from '@/api/runningRecords'
+import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
+import { PATHS, meetingRoomPath } from '@/constants/navigation'
+import useCrewRunTracker from '@/hooks/useCrewRunTracker'
+import useCurrentPosition from '@/hooks/useCurrentPosition'
+import useWakeLock from '@/hooks/useWakeLock'
+import useAuthStore from '@/stores/useAuthStore'
+import { getCourse } from '@/stores/useCourseStore'
+import useCrewRunStore, { getRunElapsedSec } from '@/stores/useCrewRunStore'
+import useMeetingStore from '@/stores/useMeetingStore'
+import { formatElapsed, formatPace } from '@/utils/format'
+import { formatMeetingDate } from '@/utils/meeting'
+import { getDistanceM, getFinishMode, getStartAvailability, toFinishBody } from '@/utils/running'
+import styles from './CrewRunPage.module.css'
+
+/**
+ * 모임 러닝 (서버 연동): 준비(개인별 시작) → 진행(일시정지·종료) → 결과
+ * 주소: /meetings/:id/crew-run — :id 는 모임 id(crewId)
+ * TODO: 모임 상세 API(Tarantoss)가 생기면 mock 모임(useMeetingStore) 대신 서버의 약속 시간·출발지·도착지·참가 여부를 써요
+ */
+export default function CrewRunPage() {
+  const crewId = Number(useParams().id)
+  const meeting = useMeetingStore((state) => state.meetings.find((m) => m.id === crewId))
+  const run = useCrewRunStore((state) => state.run)
+  const result = useCrewRunStore((state) => state.result)
+
+  if (!meeting) {
+    return (
+      <>
+        <SubHeader title="모임 러닝" />
+        <EmptyState icon="users" title="존재하지 않는 모임이에요" />
+      </>
+    )
+  }
+  if (!meeting.startPoint || !meeting.endPoint) {
+    return (
+      <>
+        <SubHeader title="모임 러닝" />
+        <EmptyState icon="mapPin" title="모임 출발지·도착지 정보가 없어요" description="출발지·도착지가 있는 모임에서만 러닝할 수 있어요." />
+      </>
+    )
+  }
+
+  if (result?.crewId === crewId) return <RunResult crewId={crewId} result={result} />
+  if (run?.crewId === crewId) return <RunInProgress meeting={meeting} run={run} />
+  return <RunReady meeting={meeting} runningCrewId={run?.crewId ?? null} />
+}
+
+/** 준비: 약속 5분 전 이후 + 출발지 50m 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버) */
+function RunReady({ meeting, runningCrewId }) {
+  const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const startRun = useCrewRunStore((state) => state.startRun)
+  const { position, gpsError } = useCurrentPosition()
+  const [now, setNow] = useState(() => Date.now())
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const submittingRef = useRef(false) // 버튼 연타 방지 (상태 갱신 전에 두 번 눌려도 한 번만 요청)
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const course = getCourse(meeting.courseId)
+  // TODO: 모임 상세 API 가 생기면 서버의 참가 여부로 교체 (mock 모임은 loginId 로 참가자를 적어 둬요)
+  const joined = user !== null && meeting.participants.includes(user.loginId)
+  const availability = getStartAvailability({ meeting, position, now })
+
+  let blockedReason = null
+  if (!user) blockedReason = '로그인하면 러닝을 시작할 수 있어요.'
+  else if (!joined) blockedReason = '모임 참가자만 러닝을 시작할 수 있어요.'
+  else if (runningCrewId !== null) blockedReason = '다른 모임에서 러닝 중이에요.'
+  else if (!availability.canStart) blockedReason = availability.reason
+
+  const handleStart = async () => {
+    if (blockedReason || submittingRef.current) return
+    submittingRef.current = true
+    setSubmitting(true)
+    setError('')
+    try {
+      const response = await startRunning(meeting.id, {
+        latitude: position.lat,
+        longitude: position.lng,
+        // TODO: 모임 좌표를 서버가 직접 읽게 되면 빼요
+        startLatitude: meeting.startPoint.lat,
+        startLongitude: meeting.startPoint.lng,
+      })
+      startRun(response)
+    } catch (e) {
+      setError(getErrorMessage(e, null, '러닝을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.'))
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <>
+      <SubHeader title="러닝 준비" />
+      <div className={styles.page}>
+        <Card className={styles.info}>
+          <h2 className={styles.title}>{course?.title ?? '모임 러닝'}</h2>
+          <p className={styles.meta}>약속 {formatMeetingDate(meeting.date, meeting.time)}</p>
+        </Card>
+
+        <StatGrid
+          items={[
+            {
+              label: '출발지까지',
+              value: availability.distanceToStartM === null ? '-' : `${Math.round(availability.distanceToStartM)}m`,
+              tone: availability.distanceToStartM !== null && availability.distanceToStartM <= RUN_ALLOWED_RADIUS_M ? 'primary' : undefined,
+            },
+            { label: '시작 가능 범위', value: `${RUN_ALLOWED_RADIUS_M}m 안` },
+          ]}
+        />
+
+        {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
+        {blockedReason && <Notice tone="info" title="아직 시작할 수 없어요">{blockedReason}</Notice>}
+        {error && <Notice title="러닝을 시작하지 못했어요">{error}</Notice>}
+      </div>
+
+      <BottomCTA>
+        {runningCrewId !== null ? (
+          <Button size="lg" fullWidth onClick={() => navigate(crewRunPath(runningCrewId))}>
+            러닝 중인 화면으로 이동
+          </Button>
+        ) : !user ? (
+          <Button size="lg" fullWidth to={PATHS.LOGIN}>
+            로그인하러 가기
+          </Button>
+        ) : (
+          <Button size="lg" fullWidth leftIcon="play" disabled={Boolean(blockedReason) || submitting} onClick={handleStart}>
+            {submitting ? '시작하는 중…' : '러닝 시작'}
+          </Button>
+        )}
+      </BottomCTA>
+    </>
+  )
+}
+
+const FINISH_TEXT = {
+  DISCARD: { button: '저장하지 않고 끝내기', title: '저장하지 않고 끝낼까요?' },
+  COMPLETE: { button: '러닝 완료', title: '러닝을 완료할까요?' },
+  OUTSIDE: { button: '여기서 끝내기', title: '여기서 끝낼까요?' },
+}
+
+/** 진행: 거리·시간·페이스 표시, 일시정지·다시 달리기, 종료 (마감 시각이 되면 자동 종료) */
+function RunInProgress({ meeting, run }) {
+  const pause = useCrewRunStore((state) => state.pause)
+  const resume = useCrewRunStore((state) => state.resume)
+  const finishRun = useCrewRunStore((state) => state.finishRun)
+  const abortRun = useCrewRunStore((state) => state.abortRun)
+  const { position, positions, distanceKm, elapsedSec, isPaused, gpsError } = useCrewRunTracker()
+  const wakeLockSupported = useWakeLock()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [finishing, setFinishing] = useState(false)
+  const [error, setError] = useState('')
+  const finishingRef = useRef(false) // 버튼 연타·자동 종료가 겹쳐도 한 번만 요청
+
+  const course = getCourse(meeting.courseId)
+  const finishMode = getFinishMode({ distanceKm, position, endPoint: meeting.endPoint })
+  const distanceToEndM = position ? Math.round(getDistanceM(position, meeting.endPoint)) : null
+  // 50m 이상 달린 뒤부터 평균 페이스 표시 (처음엔 값이 너무 튐)
+  const averagePace = distanceKm >= 0.05 ? formatPace(Math.round(elapsedSec / distanceKm)) : `-'--"`
+
+  const finish = async () => {
+    if (finishingRef.current) return
+    finishingRef.current = true
+    setFinishing(true)
+    setError('')
+    const latest = useCrewRunStore.getState().run ?? run
+    try {
+      const response = await finishRunning(
+        latest.crewId,
+        latest.runningRecordId,
+        toFinishBody({
+          // 지금 위치를 모르면 마지막으로 기록한 위치, 그것도 없으면 출발지 (이 경우 거리 0이라 저장되지 않아요)
+          position: position ?? latest.lastPoint ?? latest.positions.at(-1) ?? meeting.startPoint,
+          endPoint: meeting.endPoint,
+          elapsedSec: getRunElapsedSec(latest, Date.now()),
+          distanceKm: latest.distanceKm,
+        }),
+      )
+      finishRun(response)
+    } catch (e) {
+      const message = getErrorMessage(e, null, '러닝을 종료하지 못했어요. 잠시 후 다시 시도해 주세요.')
+      // 이미 종료했거나(409) 정리된 기록(404)이면 다시 보내도 소용없으니 진행 상태를 비워요
+      if (e?.status === 404 || e?.status === 409) abortRun(message)
+      else setError(message)
+      finishingRef.current = false
+      setFinishing(false)
+    }
+  }
+
+  // 마감 시각(약속 + 4시간)이 되면 자동으로 종료해요. 이미 지났으면 바로 보내요 (서버가 종료 시각을 마감으로 맞춰 줘요)
+  useEffect(() => {
+    const timer = setTimeout(finish, Math.max(0, new Date(run.finishDeadlineAt).getTime() - Date.now()))
+    return () => clearTimeout(timer)
+  })
+
+  const finishText = FINISH_TEXT[finishMode]
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <span className={isPaused ? styles.paused : styles.live}>{isPaused ? '일시정지' : '러닝 중'}</span>
+        <h1 className={styles.title}>{course?.title ?? '모임 러닝'}</h1>
+      </header>
+
+      <StatGrid
+        items={[
+          { label: '이동 거리', value: `${distanceKm.toFixed(2)}km`, tone: 'primary' },
+          { label: '시간', value: formatElapsed(elapsedSec) },
+          { label: '평균 페이스', value: averagePace },
+        ]}
+      />
+
+      {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
+      {!wakeLockSupported && (
+        <Notice title="화면 꺼짐 방지를 지원하지 않는 브라우저예요">러닝 중에는 화면을 켜 두세요. 화면이 꺼지면 기록이 멈춰요.</Notice>
+      )}
+      {error && <Notice title="러닝을 종료하지 못했어요">{error}</Notice>}
+
+      <LiveRouteMap positions={positions} />
+
+      <p className={styles.hint}>
+        {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
+        {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+      </p>
+
+      <BottomCTA>
+        <div className={styles.buttons}>
+          <Button size="lg" variant="outline" leftIcon={isPaused ? 'play' : undefined} onClick={isPaused ? resume : pause} disabled={finishing}>
+            {isPaused ? '다시 달리기' : '일시정지'}
+          </Button>
+          <Button size="lg" fullWidth variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'} onClick={() => setConfirmOpen(true)} disabled={finishing}>
+            {finishing ? '종료하는 중…' : finishText.button}
+          </Button>
+        </div>
+      </BottomCTA>
+
+      <Modal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={finishText.title}
+        footer={
+          <div className={styles.buttons}>
+            <Button variant="outline" fullWidth onClick={() => setConfirmOpen(false)}>
+              계속 달리기
+            </Button>
+            <Button
+              variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
+              fullWidth
+              disabled={finishing}
+              onClick={() => {
+                setConfirmOpen(false)
+                finish()
+              }}
+            >
+              {finishText.button}
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.summary}>
+          지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
+          <br />
+          {finishMode === 'DISCARD' && '1km 미만이라 기록이 저장되지 않아요.'}
+          {finishMode === 'COMPLETE' && '도착지에 도착해서 완주로 기록돼요.'}
+          {finishMode === 'OUTSIDE' && `도착지 ${RUN_ALLOWED_RADIUS_M}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
+        </p>
+      </Modal>
+    </div>
+  )
+}
+
+/** 결과: 저장 여부, 완주 여부, 거리·시간·평균 페이스 */
+function RunResult({ crewId, result }) {
+  const roomButton = (
+    <BottomCTA>
+      <Button size="lg" fullWidth to={meetingRoomPath(crewId)}>
+        모임방으로
+      </Button>
+    </BottomCTA>
+  )
+
+  if (result.errorMessage) {
+    return (
+      <>
+        <SubHeader title="러닝 결과" />
+        <EmptyState icon="info" title="러닝 기록을 마무리하지 못했어요" description={result.errorMessage} />
+        {roomButton}
+      </>
+    )
+  }
+
+  const stats = [
+    { label: '이동 거리', value: `${(result.distanceMeters / 1000).toFixed(2)}km`, tone: 'primary' },
+    { label: '시간', value: formatElapsed(result.elapsedSeconds) },
+    { label: '평균 페이스', value: result.averagePaceSeconds ? formatPace(result.averagePaceSeconds) : `-'--"` },
+  ]
+
+  if (!result.saved) {
+    return (
+      <>
+        <SubHeader title="러닝 결과" />
+        <div className={styles.page}>
+          <EmptyState icon="info" title="기록이 저장되지 않았어요" description="1km 이상 달려야 러닝 기록이 남아요." />
+          <StatGrid items={stats} />
+        </div>
+        {roomButton}
+      </>
+    )
+  }
+
+  const completed = result.completionStatus === 'COMPLETED'
+
+  return (
+    <>
+      <SubHeader title="러닝 결과" />
+      <div className={styles.page}>
+        <Card className={styles.info}>
+          <Badge tone={completed ? 'success' : 'gray'}>{completed ? '완주' : '완주 불인정'}</Badge>
+          <h2 className={styles.title}>{completed ? '완주를 축하해요!' : '러닝 기록이 저장됐어요'}</h2>
+          {!completed && <p className={styles.meta}>도착지에서 {result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.</p>}
+        </Card>
+        <StatGrid items={stats} />
+      </div>
+      {roomButton}
+    </>
+  )
+}
+
+// 모임 러닝 화면 주소 (navigation.js 는 경로 한 줄만 추가해서, 주소 만드는 함수는 여기 둬요)
+const crewRunPath = (id) => PATHS.MEETING_CREW_RUN.replace(':id', id)
