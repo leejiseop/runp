@@ -253,7 +253,6 @@ src/
 | `useCourseStore.js` | 코스 목록 + 코스 생성 (`getCourse(id)`도 여기) | **sessionStorage** |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(`points`)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유. 직접 그리기는 찍은 지점(`anchors`)·구간(`segments`)·순환 여부(`isLoop`)도 갖고, `points`는 구간들을 합쳐 자동으로 채워요 | 메모리 (새로 만들기 시작할 때 초기화) |
-| `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
 | `useScreenLockStore.js` | 화면 잠금 여부 — GPS 코스 기록 화면이 잠그고 풀어요. 잠겨 있으면 하단 탭을 배경색으로 가림 | 메모리 (기록 화면을 벗어나면 풀림) |
 | `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
 
@@ -268,7 +267,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - **로그인 상태**는 `useAuthStore`에 있어요. 하단 탭은 로그인 전이면 `BOTTOM_TABS`의 `guest` 값([로그인])으로 바뀌고, 로그인 없이 `/mypage`에 들어오면 `/login`으로 보내요. 로그인·회원가입은 API(`/api/auth/login`, `/api/members`)로 연동돼 있지만, 다른 화면(모임·코스)은 아직 `CURRENT_USER.name`으로 '나'를 구분해요.
 - **회원가입 입력값**은 서버 `member` 테이블 기준이에요: `login_id`(로그인 아이디, PK는 `member_id`) · `password` · `email` · `phone`. 닉네임은 받지 않아요. 약관 동의는 `member_terms`에 저장될 값으로, 약관별 필수 여부는 `constants/terms.js`의 `required`에 있어요(서버 `is_mandatory`로 교체 예정). 입력 규칙(정규식)은 `pages/auth/AuthPage.jsx` 맨 위에 있어요.
 - **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 서버와 같이 0~200점, 처음 100점이에요(`constants/user.js`의 `MIN/MAX/INITIAL_MANNER_SCORE`). 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
-- **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
+- **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 모두 서버 API로 불러와요: `api/runningRecords.js`(GET `/api/members/me/running-records`) · `api/courses.js`의 `getMyCourses` · `api/reviews.js`의 `getMyReviews`. 달린 코스는 모임 러닝 · GPS 코스 등록 · 같은 코스 완주 기록이 모두 들어와요.
 
 ### API 연동
 - 서버 주소는 `VITE_API_BASE_URL`이에요. 배포 빌드는 GitHub Environment 변수로 넣어요.
@@ -326,7 +325,6 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 백엔드 API 연동 (`TODO`로 검색)
 - [ ] 로그인 / 회원가입 → `CURRENT_USER` 교체
 - [ ] 지도 API 연동 (코스 생성 경로 그리기, 썸네일, 러닝 지도)
-- [ ] 러닝 기록 저장 API (지금 "달린 코스"는 GPS 러닝 기록 + 종료된 모임 중 내가 참가한 것)
 - [ ] 러닝 기록 공유 이미지 생성 (러닝 기록 화면의 [이미지 생성하기])
 - [ ] 기존 코스와 경로 유사도 판단 (서버)
 - [ ] 코스 작성자 정보 → "내가 만든 코스" (지금은 임시 데이터에 작성자가 없어 항상 0개)
