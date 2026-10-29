@@ -1,0 +1,108 @@
+package com.runb.api.modules.crew.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.runb.api.config.SecurityConfig;
+import com.runb.api.global.security.JwtProvider;
+import com.runb.api.modules.crew.dto.CrewListResponse;
+import com.runb.api.modules.crew.dto.CrewSort;
+import com.runb.api.modules.crew.dto.CrewSummaryResponse;
+import com.runb.api.modules.crew.dto.RecruitmentStatus;
+import com.runb.api.modules.crew.service.CrewService;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(CrewController.class)
+@Import({SecurityConfig.class, JwtProvider.class})
+@TestPropertySource(properties = "jwt.secret=test-secret-for-crew-controller-0123456789")
+class CrewControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtProvider jwtProvider;
+
+    @MockitoBean
+    private CrewService crewService;
+
+    private String bearer() {
+        return "Bearer " + jwtProvider.createAccessToken(103L);
+    }
+
+    @Test
+    void 토큰_없이_모임_목록을_조회하면_401() throws Exception {
+        mockMvc.perform(get("/api/crews/crewsList"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        verify(crewService, never()).getCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt());
+    }
+
+    @Test
+    void 파라미터_없이_조회하면_기본값으로_서비스를_부른다() throws Exception {
+        CrewSummaryResponse crew = new CrewSummaryResponse(101L, 12L, "여의도 고구마 런", "여의도 한강공원 순환 코스",
+                null, "영등포구", LocalDateTime.of(2026, 10, 25, 7, 30), 60, 4, 4, "05:30", true,
+                RecruitmentStatus.FULL);
+        given(crewService.getCrews(103L, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10))
+                .willReturn(new CrewListResponse(List.of(crew), 0, 10, 1, false));
+
+        mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.crews[0].crewId").value(101))
+                .andExpect(jsonPath("$.data.crews[0].crewDate").value("2026-10-25T07:30:00"))
+                .andExpect(jsonPath("$.data.crews[0].goalPace").value("05:30"))
+                .andExpect(jsonPath("$.data.crews[0].hasBlockedParticipant").value(true))
+                .andExpect(jsonPath("$.data.crews[0].recruitmentStatus").value("FULL"))
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.hasNext").value(false));
+    }
+
+    @Test
+    void 모든_파라미터를_변환해서_넘긴다() throws Exception {
+        given(crewService.getCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt()))
+                .willReturn(new CrewListResponse(List.of(), 1, 5, 0, false));
+
+        mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer())
+                        .param("courseId", "12").param("locationCode", "11680").param("keyword", "고구마")
+                        .param("date", "2026-10-25").param("startAfter", "2026-10-25T18:00:00")
+                        .param("sort", "START_DESC").param("includeFull", "false")
+                        .param("page", "1").param("size", "5"))
+                .andExpect(status().isOk());
+
+        verify(crewService).getCrews(103L, 12L, "11680", "고구마", LocalDate.of(2026, 10, 25),
+                LocalDateTime.of(2026, 10, 25, 18, 0), CrewSort.START_DESC, false, 1, 5);
+    }
+
+    @Test
+    void 허용되지_않은_정렬값이면_400() throws Exception {
+        mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer()).param("sort", "LATEST"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+    }
+
+    @Test
+    void 날짜_형식이_틀리면_400() throws Exception {
+        mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer()).param("date", "2026/10/25"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer()).param("startAfter", "2026-10-25 18:00"))
+                .andExpect(status().isBadRequest());
+    }
+}

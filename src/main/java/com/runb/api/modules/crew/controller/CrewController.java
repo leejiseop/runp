@@ -2,16 +2,23 @@ package com.runb.api.modules.crew.controller;
 
 import com.runb.api.modules.crew.dto.CrewCreateRequest;
 import com.runb.api.modules.crew.dto.CrewCreateResponse;
+import com.runb.api.modules.crew.dto.CrewListResponse;
+import com.runb.api.modules.crew.dto.CrewSort;
 import com.runb.api.modules.crew.service.CrewService;
 import com.runb.api.response.DataResponse;
 import com.runb.api.response.StatusCode;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,5 +46,32 @@ public class CrewController {
     ) {
         CrewCreateResponse response = crewService.createCrew(memberId, request);
         return DataResponse.of(StatusCode.CREATED, response);
+    }
+
+    /**
+     * 모임 목록 조회
+     * 요청: GET /api/crews/crewsList?courseId=12&locationCode=11680&keyword=고구마&date=2026-10-25
+     *          &startAfter=2026-10-25T18:00:00&sort=START_ASC&includeFull=false&page=0&size=10 (모두 선택)
+     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": CrewListResponse }
+     * - 이미 출발했거나 삭제된 모임은 빠지고, 정원이 찬 모임은 recruitmentStatus=FULL 로 포함 (includeFull=false 면 제외)
+     * - sort 에 정의되지 않은 값, date/startAfter 형식 오류, page/size 에 숫자가 아닌 값이 오면 400
+     * - courseId 의 코스가 없으면 404
+     * 로그인 필요 (차단한 참가자 여부 hasBlockedParticipant 계산)
+     */
+    @GetMapping("/crewsList")
+    public DataResponse<CrewListResponse> getCrews(
+            @AuthenticationPrincipal Long memberId,
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String locationCode,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startAfter,
+            @RequestParam(defaultValue = "START_ASC") CrewSort sort,
+            @RequestParam(defaultValue = "true") boolean includeFull,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size // 최대 20
+    ) {
+        return DataResponse.of(crewService.getCrews(
+                memberId, courseId, locationCode, keyword, date, startAfter, sort, includeFull, page, size));
     }
 }
