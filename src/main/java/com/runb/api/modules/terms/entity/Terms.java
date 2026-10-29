@@ -28,4 +28,11 @@ public class Terms extends BaseEntity {
 
     @Column(name = "title")
     private String title;
+
+    public static Terms create(TermsType type, String title) {
+        return Terms.builder()
+                .type(type)
+                .title(title)
+                .build();
+    }
 }

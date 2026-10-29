@@ -16,7 +16,7 @@ import com.runb.api.modules.review.dto.ReviewCreateRequest;
 import com.runb.api.modules.review.dto.ReviewCreateResponse;
 import com.runb.api.modules.review.dto.ReviewListResponse;
 import com.runb.api.modules.review.dto.ReviewListResponse.ReviewItem;
-import com.runb.api.modules.review.dto.ReviewListResponse.ReviewTagItem;
+import com.runb.api.modules.tag.dto.TagItemResponse;
 import com.runb.api.modules.review.dto.ReviewUpdateRequest;
 import com.runb.api.modules.review.dto.ReviewUpdateResponse;
 import com.runb.api.modules.review.entity.Review;
@@ -77,7 +77,7 @@ public class ReviewService {
         List<Review> page = hasNext ? reviews.subList(0, size) : reviews;
         Long nextCursor = hasNext ? page.getLast().getId() : null;
 
-        Map<Long, List<ReviewTagItem>> tagsByReviewId =
+        Map<Long, List<TagItemResponse>> tagsByReviewId =
                 reviewTagService.findTagsByReviewId(page.stream().map(Review::getId).toList());
 
         List<ReviewItem> items = page.stream()

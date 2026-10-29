@@ -35,6 +35,7 @@ import com.runb.api.modules.review.repository.ReviewTagRepository;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
 import com.runb.api.modules.running.repository.RunningRecordRepository;
+import com.runb.api.modules.tag.dto.TagItemResponse;
 import com.runb.api.modules.tag.entity.Tag;
 import com.runb.api.modules.tag.entity.TagCategory;
 import com.runb.api.modules.tag.repository.TagRepository;
@@ -274,7 +275,7 @@ class ReviewServiceTest {
                 .containsExactly(untagged.getId(), tagged.reviewId());
         assertThat(response.reviews().get(0).tags()).isEmpty();
         assertThat(response.reviews().get(1).tags())
-                .extracting(ReviewListResponse.ReviewTagItem::category, ReviewListResponse.ReviewTagItem::name)
+                .extracting(TagItemResponse::category, TagItemResponse::name)
                 .containsExactly(
                         tuple(TagCategory.TERRAIN, "평지"),
                         tuple(TagCategory.SURFACE, "아스팔트"),

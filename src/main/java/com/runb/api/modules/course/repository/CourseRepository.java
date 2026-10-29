@@ -172,6 +172,12 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     boolean existsByIdAndDeletedAtIsNull(Long id);
 
     /**
+     * [코스 상세 조회용] 삭제되지 않은 코스 하나 (없거나 삭제됐으면 빈 Optional -> Service 에서 404)
+     * 자치구(location)는 필요할 때 읽는 LAZY 라서 여기서는 같이 읽지 않음 (경계 도형을 안 읽음)
+     */
+    Optional<Course> findByIdAndDeletedAtIsNull(Long id);
+
+    /**
      * 후기 수 +1 (후기 작성 시)
      * 엔티티 값을 읽어서 +1 하면 동시에 작성될 때 숫자가 덮어써지므로, DB 에서 바로 더한다
      */
@@ -224,6 +230,29 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
             Pageable pageable
     );
 
+
+    /**
+     * [내가 만든 코스 조회용] 이 회원이 등록한 코스를 한 페이지만 가져옴 (GET /api/members/me/courses)
+     * - 코스 목록(searchCourses)과 같은 카드 모양(CourseSummaryResponse)으로, 필요한 칸만 골라서 가져옴
+     * - 삭제된 코스 제외, 대표 자치구 이름도 같은 쿼리에서 가져옴 (N+1 방지)
+     * - member_id 에는 인덱스(idx_course_member)가 있음
+     */
+    @Query(value = """
+            SELECT new com.runb.api.modules.course.dto.CourseSummaryResponse(
+                c.id, c.name, l.name, c.distanceMeters,
+                c.likeCount, c.completionCount, c.reviewCount, c.thumbnailUrl, c.createdAt)
+            FROM Course c
+            JOIN c.location l
+            WHERE c.deletedAt IS NULL
+              AND c.member.id = :memberId
+            """,
+            countQuery = """
+            SELECT COUNT(c) FROM Course c
+            WHERE c.deletedAt IS NULL
+              AND c.member.id = :memberId
+            """)
+    Page<CourseSummaryResponse> findMyCourses(@Param("memberId") Long memberId, Pageable pageable);
+
     /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)
      * 자바에서 "읽고 -> +1 -> 저장"하면 두 사람이 동시에 완주할 때 하나가 덮어써져 빠질 수 있음
@@ -258,3 +287,4 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     @Query("SELECT c FROM Course c WHERE c.id = :courseId AND c.deletedAt IS NULL")
     Optional<Course> findByIdForUpdate(@Param("courseId") Long courseId);
 }
+
