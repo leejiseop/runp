@@ -37,7 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunningRecordService {
 
     // 출발지에서 이 거리(m) 안이어야 시작, 도착지에서 이 거리 안이어야 완주 인정
-    static final double ALLOWED_RADIUS_METERS = 50;
+    // 도심 스마트폰 GPS 평균 오차 약 7~13m(PLOS ONE 2019)의 2배 이상 여유를 둔 30m (팀 협의, 기존 50m)
+    static final double ALLOWED_RADIUS_METERS = 30;
     // 약속 시간 이만큼 전부터 시작 가능
     static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
     // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님)
@@ -85,7 +86,8 @@ public class RunningRecordService {
         double distanceToStart = DistanceUtils.haversineMeters(
                 request.latitude(), request.longitude(), request.startLatitude(), request.startLongitude());
         if (distanceToStart > ALLOWED_RADIUS_METERS) {
-            throw new BadRequestException("출발지 50m 이내에서만 시작할 수 있습니다.");
+            // 숫자를 문구에 직접 쓰지 않고 상수에서 가져옴
+            throw new BadRequestException("출발지 " + (int) ALLOWED_RADIUS_METERS + "m 이내에서만 시작할 수 있습니다.");
         }
 
         Member member = memberRepository.findById(memberId)

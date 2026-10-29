@@ -205,23 +205,23 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("출발지 50m 경계 안(49.999m)이면 시작할 수 있다")
+        @DisplayName("출발지 30m 경계 안(29.999m)이면 시작할 수 있다")
         void justInsideRadius_success() {
             givenStartable();
 
             RunningStartResponse response = serviceAt(CREW_START_AT)
-                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 49.999), START_LNG));
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 29.999), START_LNG));
 
-            assertThat(response.distanceToStartMeters()).isEqualTo(50);
+            assertThat(response.distanceToStartMeters()).isEqualTo(30); // 29.999m를 반올림하면 30
         }
 
         @Test
-        @DisplayName("출발지 50m 경계 밖(50.001m)이면 시작할 수 없다")
+        @DisplayName("출발지 30m 경계 밖(30.001m)이면 시작할 수 없다")
         void justOutsideRadius_badRequest() {
             givenParticipant();
 
             assertThatThrownBy(() -> serviceAt(CREW_START_AT)
-                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 50.001), START_LNG)))
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 30.001), START_LNG)))
                     .isInstanceOf(BadRequestException.class);
             verify(runningRecordRepository, never()).save(any());
         }
@@ -418,23 +418,23 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("도착지 50m 경계 안(49.999m)이면 완주")
+        @DisplayName("도착지 30m 경계 안(29.999m)이면 완주")
         void justInsideRadius_completed() {
             givenStartedRecord();
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
-                    finishRequest(latNorthOf(END_LAT, 49.999), END_LNG, 1800, 5000));
+                    finishRequest(latNorthOf(END_LAT, 29.999), END_LNG, 1800, 5000));
 
             assertThat(response.completionStatus()).isEqualTo(CompletionStatus.COMPLETED);
         }
 
         @Test
-        @DisplayName("도착지 50m 경계 밖(50.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
+        @DisplayName("도착지 30m 경계 밖(30.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
         void justOutsideRadius_incomplete() {
             givenStartedRecord();
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
-                    finishRequest(latNorthOf(END_LAT, 50.001), END_LNG, 1800, 5000));
+                    finishRequest(latNorthOf(END_LAT, 30.001), END_LNG, 1800, 5000));
 
             assertThat(response.saved()).isTrue();
             assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
