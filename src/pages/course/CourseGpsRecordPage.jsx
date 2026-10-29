@@ -19,7 +19,7 @@ const NO_MARKERS = []
 
 /**
  * GPS 코스 생성 2단계: 코스 기록 (3초마다 지점 기록 · 일시정지/재시작)
- * - [기록 완료]: 500m 이상 기록하면 눌려요 → 러닝 기록 화면으로
+ * - [기록 완료]: 1km 이상 기록하면 눌려요 → 러닝 기록 화면으로
  * - [기록 그만두기]: 기록을 버리고 나가요 (확인창)
  * - 그 밖에 화면을 벗어나면(하단 탭·뒤로 가기 등) 코스 생성이 취소된다고 확인받아요 (useBlocker)
  * - 화면 잠금: 기록하는 동안 화면이 켜져 있어서 오작동을 막으려고 처음부터 잠겨 있어요.
@@ -57,7 +57,7 @@ export default function CourseGpsRecordPage() {
   const allowLeaveRef = useRef(false)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowLeaveRef.current && currentLocation.pathname !== nextLocation.pathname)
 
-  const remainingM = Math.max(0, Math.round((MIN_COURSE_KM - recorder.distanceKm) * 1000)) // 500m까지 남은 거리
+  const remainingM = Math.max(0, Math.round((MIN_COURSE_KM - recorder.distanceKm) * 1000)) // 최소 거리(1km)까지 남은 거리
 
   // [재시작]: 마지막 지점에서 50m 안이면 바로 재시작, 벗어났으면 안내
   const handleResume = () => {
@@ -128,7 +128,7 @@ export default function CourseGpsRecordPage() {
         )}
       </div>
       <p className={styles.hint}>
-        {recorder.isLongEnough ? '코스로 만들 수 있는 거리를 채웠어요!' : `${MIN_COURSE_KM * 1000}m 이상 기록하면 완료할 수 있어요 (${remainingM}m 남음)`}
+        {recorder.isLongEnough ? '코스로 만들 수 있는 거리를 채웠어요!' : `${MIN_COURSE_KM}km 이상 기록하면 완료할 수 있어요 (${remainingM}m 남음)`}
       </p>
       {/* 잠겨 있으면 숨겨요 (실수로 눌러 기록을 버리지 않게) */}
       {!isLocked && (
@@ -162,7 +162,7 @@ export default function CourseGpsRecordPage() {
         <p className={styles.modalText}>
           재시작하려면 마지막 기록 지점에서 {RESUME_RADIUS_M}m 안으로 들어와 주세요. (지금 약 {recorder.distanceFromLastM}m)
           <br />
-          {recorder.isLongEnough ? '여기까지 기록을 완료할 수도 있어요.' : '아직 500m가 안 돼서 지금 끝내면 코스를 만들 수 없어요.'}
+          {recorder.isLongEnough ? '여기까지 기록을 완료할 수도 있어요.' : `아직 ${MIN_COURSE_KM}km가 안 돼서 지금 끝내면 코스를 만들 수 없어요.`}
         </p>
       </Modal>
 
