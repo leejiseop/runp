@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.runb.api.exception.ForbiddenException;
+import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.crew.dto.CrewCommentResponse;
 import com.runb.api.modules.crew.dto.CrewCommentSliceResponse;
 import com.runb.api.modules.crew.entity.Crew;
@@ -93,7 +94,7 @@ class CrewCommentServiceTest {
         given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
         given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_A_ID))
                 .willReturn(true);
-        given(crewCommentRepository.findByCrew_IdAndIdGreaterThanOrderByIdAsc(eq(CREW_ID), eq(0L), any(Pageable.class)))
+        given(crewCommentRepository.findByCrew_IdAndIdGreaterThanAndDeletedAtIsNullOrderByIdAsc(eq(CREW_ID), eq(0L), any(Pageable.class)))
                 .willReturn(List.of(
                         comment(10L, memberA, "6시 55분에 모여요"),
                         comment(11L, memberB, "저는 조금 늦어요"),
@@ -121,7 +122,7 @@ class CrewCommentServiceTest {
         given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
         given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_A_ID))
                 .willReturn(true);
-        given(crewCommentRepository.findByCrew_IdAndIdGreaterThanOrderByIdAsc(eq(CREW_ID), eq(0L), any(Pageable.class)))
+        given(crewCommentRepository.findByCrew_IdAndIdGreaterThanAndDeletedAtIsNullOrderByIdAsc(eq(CREW_ID), eq(0L), any(Pageable.class)))
                 .willReturn(List.of(comment(10L, memberC, "안녕하세요")));
         given(crewParticipantRepository.findById_CrewIdAndId_MemberIdIn(CREW_ID, Set.of(MEMBER_C_ID)))
                 .willReturn(List.of());
@@ -138,7 +139,7 @@ class CrewCommentServiceTest {
         given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
         given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_A_ID))
                 .willReturn(true);
-        given(crewCommentRepository.findByCrew_IdAndIdGreaterThanOrderByIdAsc(eq(CREW_ID), eq(0L), any(Pageable.class)))
+        given(crewCommentRepository.findByCrew_IdAndIdGreaterThanAndDeletedAtIsNullOrderByIdAsc(eq(CREW_ID), eq(0L), any(Pageable.class)))
                 .willReturn(List.of());
 
         CrewCommentSliceResponse response = crewCommentService.getComments(CREW_ID, MEMBER_A_ID, null, null);
@@ -202,7 +203,7 @@ class CrewCommentServiceTest {
         given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
         given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_A_ID)))
                 .willReturn(Optional.of(participant(memberA, "달리는 치타", null)));
-        given(crewCommentRepository.findByIdAndCrew_Id(10L, CREW_ID)).willReturn(Optional.of(myComment));
+        given(crewCommentRepository.findByIdAndCrew_IdAndDeletedAtIsNull(10L, CREW_ID)).willReturn(Optional.of(myComment));
 
         CrewCommentResponse response = crewCommentService.updateComment(CREW_ID, 10L, MEMBER_A_ID, "바꾼 내용");
 
@@ -218,10 +219,53 @@ class CrewCommentServiceTest {
         given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
         given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_A_ID)))
                 .willReturn(Optional.of(participant(memberA, "달리는 치타", null)));
-        given(crewCommentRepository.findByIdAndCrew_Id(10L, CREW_ID)).willReturn(Optional.of(commentByB));
+        given(crewCommentRepository.findByIdAndCrew_IdAndDeletedAtIsNull(10L, CREW_ID)).willReturn(Optional.of(commentByB));
 
         assertThatThrownBy(() -> crewCommentService.updateComment(CREW_ID, 10L, MEMBER_A_ID, "바꾼 내용"))
                 .isInstanceOf(ForbiddenException.class);
         assertThat(commentByB.getContent()).isEqualTo("원래 내용");
+    }
+
+    @Test
+    @DisplayName("댓글을 삭제하면 행을 지우지 않고 삭제 시각만 기록한다 (soft delete)")
+    void deleteComment_softDelete() {
+        CrewComment myComment = comment(10L, memberA, "지울 댓글");
+        given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
+        given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_A_ID))
+                .willReturn(true);
+        given(crewCommentRepository.findByIdAndCrew_IdAndDeletedAtIsNull(10L, CREW_ID)).willReturn(Optional.of(myComment));
+
+        crewCommentService.deleteComment(CREW_ID, 10L, MEMBER_A_ID);
+
+        assertThat(myComment.getDeletedAt()).isNotNull();
+        verify(crewCommentRepository, never()).delete(any());
+        verify(crewCommentRepository, never()).deleteById(any());
+    }
+
+    @Test
+    @DisplayName("이미 삭제한 댓글을 수정하면 404")
+    void updateComment_deleted() {
+        given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
+        given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_A_ID)))
+                .willReturn(Optional.of(participant(memberA, "달리는 치타", null)));
+        // 삭제된 댓글은 DeletedAtIsNull 조회에 걸리지 않는다
+        given(crewCommentRepository.findByIdAndCrew_IdAndDeletedAtIsNull(10L, CREW_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> crewCommentService.updateComment(CREW_ID, 10L, MEMBER_A_ID, "바꾼 내용"))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("댓글을 찾을 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("이미 삭제한 댓글을 다시 삭제하면 404")
+    void deleteComment_deleted() {
+        given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
+        given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_A_ID))
+                .willReturn(true);
+        given(crewCommentRepository.findByIdAndCrew_IdAndDeletedAtIsNull(10L, CREW_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> crewCommentService.deleteComment(CREW_ID, 10L, MEMBER_A_ID))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("댓글을 찾을 수 없습니다.");
     }
 }
