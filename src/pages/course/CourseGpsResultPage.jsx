@@ -34,6 +34,7 @@ import useRunRecordStore from '@/stores/useRunRecordStore'
 import { formatElapsed, formatPace } from '@/utils/format'
 import { getTotalDistanceKm } from '@/utils/geo'
 import { getTodayDotString } from '@/utils/review'
+import { refineRunPath } from "@/utils/gpsCourse" // 좌표 정제
 import styles from './CourseGpsResultPage.module.css'
 
 // GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
@@ -127,8 +128,8 @@ export default function CourseGpsResultPage() {
       const startedAt = new Date(endedAt.getTime() - elapsedSec * 1000)
 
       const result = await createCourseRecord(matchedCourse.courseId, {
-        path: points.map(({ lat, lng }) => ({
-          latitude: lat, longitude: lng })), // 서버 좌표 이름으로
+        // [가는 곳] 서버 CourseRecordCreateRequest.path -> 서버가 이 경로로 완주 재판정 + 거리 다시 계산
+        path: refineRunPath(points),
         startedAt: startedAt.toISOString(),
         endedAt: endedAt.toISOString(),
         elapsedSec,
