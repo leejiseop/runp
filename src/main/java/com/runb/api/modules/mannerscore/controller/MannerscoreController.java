@@ -19,7 +19,7 @@ public class MannerscoreController {
     /**
      * 내 매너점수 조회 (access token 필요)
      * 요청: GET /api/mannerscores/me
-     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": { "score": 100, "minScore": 0, "maxScore": 200 } }
+     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": { "score": 100 } }
      * 실패: HTTP 401 (토큰 없음), 404 (탈퇴한 회원)
      */
     @GetMapping("/me")

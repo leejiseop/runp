@@ -37,7 +37,7 @@ class MannerscoreServiceTest {
     }
 
     @Test
-    void 저장된_매너점수와_범위_0_200_을_돌려준다() {
+    void 저장된_매너점수를_돌려준다() {
         when(memberRepository.existsByIdAndDeletedAtIsNull(7L)).thenReturn(true);
         Mannerscore mannerscore = Mannerscore.builder().likeCount(25).dislikeCount(21).score(109).build();
         when(mannerscoreRepository.findByMemberId(7L)).thenReturn(Optional.of(mannerscore));
@@ -45,8 +45,6 @@ class MannerscoreServiceTest {
         MyMannerscoreResponse response = mannerscoreService.getMyMannerscore(7L);
 
         assertThat(response.score()).isEqualTo(109);
-        assertThat(response.minScore()).isZero();
-        assertThat(response.maxScore()).isEqualTo(200);
     }
 
     @Test

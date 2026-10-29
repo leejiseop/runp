@@ -46,14 +46,15 @@ class MannerscoreControllerTest {
 
     @Test
     void 토큰의_회원_매너점수를_200으로_돌려준다() throws Exception {
-        when(mannerscoreService.getMyMannerscore(MEMBER_ID)).thenReturn(MyMannerscoreResponse.of(109));
+        when(mannerscoreService.getMyMannerscore(MEMBER_ID)).thenReturn(new MyMannerscoreResponse(109));
 
         mockMvc.perform(get("/api/mannerscores/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.score").value(109))
-                .andExpect(jsonPath("$.data.minScore").value(0))
-                .andExpect(jsonPath("$.data.maxScore").value(200));
+                // 점수 범위는 고정 값이라 프론트 상수로 관리한다 (응답에 넣지 않음)
+                .andExpect(jsonPath("$.data.minScore").doesNotExist())
+                .andExpect(jsonPath("$.data.maxScore").doesNotExist());
     }
 
     @Test

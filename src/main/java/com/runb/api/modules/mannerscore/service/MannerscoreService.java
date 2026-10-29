@@ -30,6 +30,6 @@ public class MannerscoreService {
         int score = mannerscoreRepository.findByMemberId(memberId)
                 .map(Mannerscore::getScore)
                 .orElse(Mannerscore.BASE_SCORE);
-        return MyMannerscoreResponse.of(score);
+        return new MyMannerscoreResponse(score);
     }
 }
