@@ -7,6 +7,7 @@ export const PATHS = {
   COURSE_GPS_RECORD: '/courses/new/gps/record', // GPS 코스 생성 — 코스 기록
   COURSE_GPS_RESULT: '/courses/new/gps/result', // GPS 코스 생성 — 러닝 기록 (저장 방법 선택)
   COURSE_CONFIRM: '/courses/new/confirm', // 코스 확인·정보 입력 ?method=draw | gps
+  RUN_SHARE: '/runs/share', // 러닝 기록 공유 이미지 만들기 (기록은 화면 이동 state로 받음)
   COURSE_LIST: '/courses',
   COURSE_DETAIL: '/courses/:id',
   MEETING_LIST: '/meetings',

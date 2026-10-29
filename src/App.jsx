@@ -23,6 +23,7 @@ import BlockListPage from '@/pages/mypage/BlockListPage'
 import MyPage from '@/pages/mypage/MyPage'
 import MyRecordsPage from '@/pages/mypage/MyRecordsPage'
 import PasswordChangePage from '@/pages/mypage/PasswordChangePage'
+import RunSharePage from '@/pages/run/RunSharePage'
 import WithdrawPage from '@/pages/mypage/WithdrawPage'
 import FaqPage from '@/pages/support/FaqPage'
 import InquiryCreatePage from '@/pages/support/InquiryCreatePage'
@@ -73,6 +74,9 @@ export default function App() {
           <Route path={PATHS.INQUIRY_CREATE} element={<InquiryCreatePage />} />
           <Route path={PATHS.FAQ} element={<FaqPage />} />
         </Route>
+
+        {/* 전체 화면: 헤더·하단 탭 없음 (사진 위 스티커를 손가락으로 옮기는 화면이라 하단 탭과 겹치지 않게) */}
+        <Route path={PATHS.RUN_SHARE} element={<RunSharePage />} />
 
         <Route path="*" element={<Navigate to={PATHS.HOME} replace />} />
       </Routes>

@@ -1,0 +1,130 @@
+/* 공유 이미지 만들기 (전체 화면) */
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  padding: 0 var(--page-padding-x) calc(var(--safe-bottom) + var(--space-5));
+  background: var(--color-bg);
+}
+
+/* 미리보기: 4:5 (최종 이미지와 같은 비율). 버튼까지 한 화면에 보이도록 화면 높이에 맞춰 줄어요 */
+.preview {
+  position: relative;
+  width: min(100%, calc((100dvh - 360px) * 0.8));
+  aspect-ratio: 4 / 5;
+  margin: var(--space-4) auto 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--color-fill);
+  box-shadow: var(--shadow-card);
+}
+
+/* 미리보기 안 캔버스: 길게 눌러도 저장 메뉴·선택이 뜨지 않게 */
+.card canvas,
+.transparent canvas {
+  display: block;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.card canvas {
+  width: 100%;
+  height: auto;
+}
+
+/* 스티커 모드: 투명한 부분이 보이도록 체크무늬 위에 */
+.transparent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: repeating-conic-gradient(var(--color-border) 0 25%, var(--color-text-disabled) 0 50%) 0 0 / 24px 24px;
+}
+
+.transparent canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* 내 사진 모드: 사진 어디를 잡아도 스티커가 움직여요 */
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* 브라우저 스크롤·확대 대신 제스처를 받아요 */
+  user-select: none;
+  cursor: grab;
+}
+
+.stage:active {
+  cursor: grabbing;
+}
+
+.stickerLayer {
+  position: absolute;
+  pointer-events: none; /* 제스처는 stage가 받아요 */
+  will-change: transform;
+}
+
+.pickPhoto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  border: 2px dashed var(--color-text-disabled);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.pickPhoto strong {
+  font-size: var(--font-size-lg);
+  color: var(--color-text);
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.hint {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+.actions {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column; /* 버튼 1개면 꽉 차게, 2개면 반반 */
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-5);
+}
+
+.message {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+  text-align: center;
+}
