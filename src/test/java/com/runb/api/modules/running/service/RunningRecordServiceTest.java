@@ -344,6 +344,10 @@ class RunningRecordServiceTest {
             assertThat(record.getDistanceMeters()).isEqualTo(5000);
             assertThat(record.isFinished()).isTrue();
             assertThat(record.getDeletedAt()).isNull();
+            // 완주로 판정됐으니 코스 완주 수 +1을 불렀는지 확인
+            // [가는 곳] RunningRecordService.finish -> courseRepository.increaseCompletionCount(코스 id)
+            // [쓰이는 곳] 코스 상세/목록의 "완주 N회" 숫자
+            verify(courseRepository).increaseCompletionCount(COURSE_ID);
         }
 
         @Test
@@ -447,6 +451,25 @@ class RunningRecordServiceTest {
         }
 
         @Test
+        @DisplayName("도착지 30m 안이어도 경로가 코스와 다르면 완주 불인정, 완주 수는 그대로")
+        void arrivedButPathMismatch_incomplete() {
+            givenStartedRecord();
+
+            // [가짜 응답] 경로 판정이 "코스를 안 지나감(false)"이라고 답하게 함
+            // [부르는 곳] RunningRecordService.finish 안의 courseMatchService.isCompleted(코스 id, 경로)
+            given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(false);
+
+            // 도착지 좌표 그대로 (거리 0m)에서 종료 요청
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31), atEnd(1800, 5000));
+
+            // [돌아오는 것] 기록은 저장되지만 결과는 INCOMPLETE
+            assertThat(response.saved()).isTrue();
+            assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
+            // [확인] 완주가 아니니 완주 수 +1은 부르면 안 됨
+            verify(courseRepository, never()).increaseCompletionCount(any());
+        }
+
+        @Test
         @DisplayName("도착지 30m 경계 밖(30.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
         void justOutsideRadius_incomplete() {
             givenStartedRecord();
@@ -457,6 +480,16 @@ class RunningRecordServiceTest {
             assertThat(response.saved()).isTrue();
             assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
             assertThat(record.getAveragePaceSeconds()).isEqualTo(360);
+
+            // 도착 반경 밖이면 경로 판정은 하지 않음
+            // [가는 곳] RunningRecordService.finish의 arrivedAtEnd && courseMatchService.isCompleted(...)
+            // verify: 가짜 객체가 기억해 둔 "불린 기록"을 확인
+            // never: 한 번도 안 불림
+            // any(), anyList(): 어떤 값으로든 (코스 번호가 뭐든, 경로가 뭐든)
+            // => isCompleted()가 어떤 값으로도 단 한번도 불리지 않았는지 확인
+            verify(courseMatchService, never()).isCompleted(any(), anyList());
+            // 완주가 아니니 완주 수 +1도 안 함
+            verify(courseRepository, never()).increaseCompletionCount(any());
         }
 
         @Test
