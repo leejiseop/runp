@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { getMyCourses } from '@/api/courses'
 import { getMyMannerscore } from '@/api/mannerscores'
+import { getMyReviews } from '@/api/reviews'
 import { Avatar, Button, Card, ListItem, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import MannerGauge from '@/components/mypage/MannerGauge'
@@ -14,8 +15,10 @@ import styles from './MyPage.module.css'
 export default function MyPage() {
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
-  const { runs, reviews } = useMyRecords()
-  const myCourseCount = useMyCourseCount(user !== null)
+  const { runs } = useMyRecords()
+  const isLoggedIn = user !== null
+  const myCourseCount = useMyCount(isLoggedIn, fetchMyCourseCount)
+  const myReviewCount = useMyCount(isLoggedIn, fetchMyReviewCount)
 
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
@@ -50,7 +53,12 @@ export default function MyPage() {
             description={myCourseCount === null ? undefined : `${myCourseCount}개`}
             to={myRecordsPath('courses')}
           />
-          <ListItem icon="message" title="내가 쓴 후기" description={`${reviews.length}개`} to={myRecordsPath('reviews')} />
+          <ListItem
+            icon="message"
+            title="내가 쓴 후기"
+            description={myReviewCount === null ? undefined : `${myReviewCount}개`}
+            to={myRecordsPath('reviews')}
+          />
         </Card>
       </section>
 
@@ -117,24 +125,29 @@ function MannerScoreCard() {
   )
 }
 
+// 개수만 필요해서 1개만 요청하고 전체 개수만 꺼내요
+const fetchMyCourseCount = () => getMyCourses({ size: 1 }).then((data) => data.totalElements)
+const fetchMyReviewCount = () => getMyReviews({ size: 1 }).then((data) => data.totalCount)
+
 /**
- * 내가 만든 코스 수 — 목록은 필요 없어서 1개만 요청하고 전체 개수(totalElements)만 써요
+ * 마이페이지 "N개" 표시용 개수 (내가 만든 코스 · 내가 쓴 후기)
  * 불러오기 전이거나 실패하면 null (개수를 표시하지 않아요)
- * @param enabled  로그인했을 때만 요청해요 (로그아웃 직후 화면이 바뀌기 전에 요청하지 않게)
+ * @param enabled     로그인했을 때만 요청해요 (로그아웃 직후 화면이 바뀌기 전에 요청하지 않게)
+ * @param fetchCount  개수를 돌려주는 요청 함수 (위의 fetchMyCourseCount 등)
  */
-function useMyCourseCount(enabled) {
+function useMyCount(enabled, fetchCount) {
   const [count, setCount] = useState(null)
 
   useEffect(() => {
     if (!enabled) return
     let ignore = false
-    getMyCourses({ size: 1 })
-      .then((data) => !ignore && setCount(data.totalElements))
+    fetchCount()
+      .then((value) => !ignore && setCount(value))
       .catch(() => {})
     return () => {
       ignore = true
     }
-  }, [enabled])
+  }, [enabled, fetchCount])
 
   return count
 }

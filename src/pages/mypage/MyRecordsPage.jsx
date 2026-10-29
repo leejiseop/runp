@@ -1,12 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { getMyCourses } from '@/api/courses'
-import { Button, Card, EmptyState, ListItem, Tabs } from '@/components/common'
+import { getMyReviews } from '@/api/reviews'
+import { Badge, Button, Card, EmptyState, ListItem, Tabs } from '@/components/common'
+import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import { courseDetailPath, PATHS } from '@/constants/navigation'
 import useMyRecords from '@/hooks/useMyRecords'
-import { getCourse } from '@/stores/useCourseStore'
 import { formatDistance, formatDotDate } from '@/utils/format'
+import { formatReviewDate } from '@/utils/review'
 import styles from './MyRecordsPage.module.css'
 
 const TABS = [
@@ -19,7 +21,7 @@ const TABS = [
 export default function MyRecordsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = TABS.find((t) => t.value === searchParams.get('tab'))?.value ?? 'runs'
-  const { runs, reviews } = useMyRecords()
+  const { runs } = useMyRecords()
 
   return (
     <>
@@ -41,21 +43,7 @@ export default function MyRecordsPage() {
 
       {tab === 'courses' && <MyCourseList />}
 
-      {tab === 'reviews' &&
-        (reviews.length === 0 ? (
-          <EmptyState icon="message" title="아직 쓴 후기가 없어요" description="달려본 코스에 후기를 남겨보세요." />
-        ) : (
-          <Card padding="none">
-            {reviews.map((review) => (
-              <ListItem
-                key={review.id}
-                title={getCourse(review.courseId).title}
-                description={review.content}
-                to={courseDetailPath(review.courseId)}
-              />
-            ))}
-          </Card>
-        ))}
+      {tab === 'reviews' && <MyReviewList />}
     </>
   )
 }
@@ -158,6 +146,122 @@ function MyCourseList() {
             to={courseDetailPath(course.courseId)}
           />
         ))}
+      </Card>
+
+      {hasNext && <div ref={sentinelRef} className={styles.sentinel} />}
+      {status === 'loadingMore' && <p className={styles.status}>더 불러오는 중이에요…</p>}
+      {status === 'moreError' && (
+        <div className={styles.status}>
+          <Button variant="outline" size="sm" onClick={loadMore}>
+            다시 불러오기
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * 내가 쓴 후기 (무한 스크롤) — GET /api/members/me/reviews, 최신순, cursor 방식
+ * 코스 후기 목록(ReviewModal)과 같은 모양으로 보여주고, 맨 위의 코스 이름을 누르면 그 코스로 이동해요
+ */
+function MyReviewList() {
+  const [reviews, setReviews] = useState([])
+  const [hasNext, setHasNext] = useState(false)
+  const [nextCursor, setNextCursor] = useState(null)
+  const [status, setStatus] = useState('loading') // loading | idle | error | loadingMore | moreError
+  const sentinelRef = useRef(null)
+
+  const applyPage = (data, { append }) => {
+    setReviews((prev) => (append ? [...prev, ...data.reviews] : data.reviews))
+    setHasNext(data.hasNext)
+    setNextCursor(data.nextCursor)
+    setStatus('idle')
+  }
+
+  // 첫 페이지 (StrictMode 에서 두 번 실행돼도 먼저 보낸 응답은 버려요)
+  useEffect(() => {
+    let ignore = false
+    getMyReviews()
+      .then((data) => !ignore && applyPage(data, { append: false }))
+      .catch(() => !ignore && setStatus('error'))
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  const retryFirstPage = () => {
+    setStatus('loading')
+    getMyReviews()
+      .then((data) => applyPage(data, { append: false }))
+      .catch(() => setStatus('error'))
+  }
+
+  const loadMore = () => {
+    setStatus('loadingMore')
+    getMyReviews({ cursor: nextCursor })
+      .then((data) => applyPage(data, { append: true }))
+      .catch(() => setStatus('moreError'))
+  }
+
+  // 불러오는 중이 아닐 때만 맨 아래를 지켜봐요
+  const onSentinelVisible = useEffectEvent(loadMore)
+  useEffect(() => {
+    if (!hasNext || status !== 'idle' || !sentinelRef.current) return
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && onSentinelVisible())
+    observer.observe(sentinelRef.current)
+    return () => observer.disconnect()
+  }, [hasNext, status])
+
+  if (status === 'loading') return <p className={styles.status}>쓴 후기를 불러오는 중이에요…</p>
+
+  if (status === 'error') {
+    return (
+      <EmptyState
+        icon="message"
+        title="쓴 후기를 불러오지 못했어요"
+        action={
+          <Button variant="outline" size="sm" onClick={retryFirstPage}>
+            다시 시도
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (reviews.length === 0) {
+    return <EmptyState icon="message" title="아직 쓴 후기가 없어요" description="달려본 코스에 후기를 남겨보세요." />
+  }
+
+  return (
+    <>
+      <Card>
+        <ul>
+          {reviews.map((review) => (
+            <li key={review.reviewId} className={styles.review}>
+              <div className={styles.reviewHead}>
+                <Link to={courseDetailPath(review.courseId)} className={styles.reviewCourse}>
+                  <Icon name="route" size={14} />
+                  {review.courseName}
+                </Link>
+                <span className={styles.reviewDate}>{formatReviewDate(review.createdAt)}</span>
+              </div>
+              {review.imageUrl && <img src={review.imageUrl} alt="후기 사진" loading="lazy" className={styles.reviewPhoto} />}
+              <p className={styles.reviewContent}>{review.content}</p>
+              {review.tags.length > 0 && (
+                <ul className={styles.reviewTags}>
+                  {review.tags.map((tag) => (
+                    <li key={tag.tagId}>
+                      <Badge variant="soft" tone="gray">
+                        {tag.name}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
       </Card>
 
       {hasNext && <div ref={sentinelRef} className={styles.sentinel} />}

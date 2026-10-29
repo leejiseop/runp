@@ -9,7 +9,7 @@ import { formatMeetingDate } from '@/utils/meeting'
 /**
  * 내 러닝 기록 모음 (마이페이지 · 내 러닝 기록 화면에서 같이 사용)
  * runs는 화면에 바로 쓰기 좋게 { key, title, description, to } 모양으로 맞춰서 돌려줘요.
- * 내가 만든 코스는 서버 API(GET /api/members/me/courses)로 따로 불러와요 — api/courses.js 의 getMyCourses
+ * 내가 만든 코스·내가 쓴 후기는 서버 API로 따로 불러와요 — api/courses.js 의 getMyCourses, api/reviews.js 의 getMyReviews
  * TODO: API 연동 시 GET /api/me/records 로 교체
  */
 export default function useMyRecords() {
@@ -42,8 +42,5 @@ export default function useMyRecords() {
 
   return {
     runs: [...soloRuns, ...meetingRuns],
-    // 내가 쓴 후기 [{ id, courseId, content }]
-    // TODO: "내가 쓴 후기" API가 생기면 연동 (리뷰 API는 코스별 목록만 있어서 지금은 비어 있어요)
-    reviews: [],
   }
 }
