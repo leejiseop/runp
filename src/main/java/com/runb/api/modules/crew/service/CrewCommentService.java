@@ -44,7 +44,7 @@ public class CrewCommentService {
         long startCursor = (cursor == null) ? 0L : cursor;
 
         // 다음 페이지 여부를 알기 위해 한 건 더 조회
-        List<CrewComment> comments = crewCommentRepository.findByCrew_IdAndIdGreaterThanOrderByIdAsc(
+        List<CrewComment> comments = crewCommentRepository.findByCrew_IdAndIdGreaterThanAndDeletedAtIsNullOrderByIdAsc(
                 crewId, startCursor, PageRequest.of(0, pageSize + 1));
 
         boolean hasNext = comments.size() > pageSize;
@@ -90,11 +90,12 @@ public class CrewCommentService {
         return CrewCommentResponse.from(comment, participant.getRandomNickname(), memberId);
     }
 
+    // soft delete: 행은 남기고 삭제 시각만 기록한다 (변경 감지로 UPDATE). 이후 조회·수정·삭제에서 제외된다
     @Transactional
     public void deleteComment(Long crewId, Long commentId, Long memberId) {
         validateParticipant(findCrew(crewId), memberId);
 
-        crewCommentRepository.delete(findMyComment(crewId, commentId, memberId));
+        findMyComment(crewId, commentId, memberId).delete();
     }
 
     private Crew findCrew(Long crewId) {
@@ -128,7 +129,7 @@ public class CrewCommentService {
     }
 
     private CrewComment findMyComment(Long crewId, Long commentId, Long memberId) {
-        CrewComment comment = crewCommentRepository.findByIdAndCrew_Id(commentId, crewId)
+        CrewComment comment = crewCommentRepository.findByIdAndCrew_IdAndDeletedAtIsNull(commentId, crewId)
                 .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
 
         if (!comment.isWrittenBy(memberId)) {
