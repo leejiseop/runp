@@ -89,4 +89,38 @@
 
 .reviewButton {
   margin-top: var(--space-4);
+
+
+  /* 코스를 불러오는 중 안내 */
+  .status {
+    padding: var(--space-8) 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-sub);
+    text-align: center;
+  }
+
+  /* 최신 후기 3개 */
+  .reviews {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .review {
+    padding: var(--space-3) 0;
+  }
+
+  .review + .review {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .reviewDate {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-sub);
+  }
+
+  .reviewContent {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-sm);
+    line-height: 1.6;
+  }
 }
