@@ -17,6 +17,14 @@ export const getCourses = ({ keyword, locationCode, sort, page = 0, size = COURS
         params: { keyword: keyword || undefined, locationCode: locationCode || undefined, sort, page, size },
     })
 /**
+ * 내가 만든 코스 (로그인 필요, 최신 등록순, page 방식) — runp-api MyCourseController
+ * @param page  0부터 시작
+ * @returns 코스 목록(getCourses)과 같은 모양 { courses: [...], page, size, totalElements, hasNext }
+ */
+export const getMyCourses = ({ page = 0, size = COURSE_PAGE_SIZE } = {}) =>
+    client.get('/api/members/me/courses', { params: { page, size } })
+
+/**
  * 코스 상세
  * @returns { courseId, coursename, description, photoUrl, courseTumbnail, courseType,
  * locationName, distanceM,

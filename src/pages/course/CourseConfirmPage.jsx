@@ -37,7 +37,7 @@ import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftS
 import useCourseStore from '@/stores/useCourseStore'
 import useRunRecordStore from '@/stores/useRunRecordStore'
 import {getTotalDistanceKm} from '@/utils/geo'
-import {createRouteThumbnailFile, getCourseType} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 순환/편도 판정
+import {createRouteThumbnailFile, getCourseType, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 순환/편도 판정, 좌표 정제
 import {getDistrictName} from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
 
@@ -126,16 +126,22 @@ export default function CourseConfirmPage() {
             const endedAt = new Date()
             const startedAt = new Date(endedAt.getTime() - elapsedSec * 1000)
 
-            // 4. 트랙 등록 API 호출 -> 서버 응답이 course로 들어옴
+            // 4. 보낼 경로 정제 (튄 점 제거 + 20m 간격 + 2000개 이하)
+            // 서버는 이 경로로 잰 길이가 distanceM의 90~101%여야 통과 (GpsCourseService.validateDistance)
+            //  -> 원본으로 잰 거리를 보내면 정제로 짧아진 경로와 차이가 커질 수 있어서, 거리도 정제한 경로로 계산
+            const path = refineRunPath(points)
+            const pathDistanceKm = getTotalDistanceKm(
+              path.map(({latitude, longitude}) => ({lat: latitude, lng: longitude})), // getTotalDistanceKm은 { lat, lng }를 받음
+            )
+
+            // 5. 트랙 등록 API 호출 -> 서버 응답이 course로 들어옴
             const course = await createGpsCourse({
                 courseName: title.trim(),
                 description: description.trim() || null,  // 비어있으면 보내지 않음
                 photoKey,
                 courseType: getCourseType(points), // 출발점/도착점 30m 이내면 LOOP
-                distanceM: Math.round(distanceKm * 1000),  // km -> m
-                path: points.map(({lat, lng}) => ({
-                    latitude: lat, longitude: lng
-                })), // 서버 좌표 이름으로 바꿈
+                distanceM: Math.round(pathDistanceKm * 1000),  // 정제한 경로의 거리, km -> m
+                path,
                 thumbnailKey,
                 startedAt: startedAt.toISOString(),  // 예: "2026-10-28T01:00:00.000Z" (서버 OffsetDateTime)
                 endedAt: endedAt.toISOString(),

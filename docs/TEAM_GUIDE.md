@@ -57,7 +57,8 @@ src/
 │  ├─ icons/Icon.jsx        ← 모든 아이콘
 │  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, CourseTagPicker, KakaoRouteMap)
 │  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap, MeetingPointPicker)
-│  └─ mypage/               ← 마이페이지 전용 (MannerGauge — 매너점수 반원 게이지)
+│  ├─ mypage/               ← 마이페이지 전용 (MannerGauge — 매너점수 반원 게이지)
+│  └─ terms/                ← 약관 본문 (TermsDocument — 약관 화면 · 회원가입 약관 모달 공용)
 │
 ├─ constants/               ← 바뀌지 않는 값
 │  ├─ navigation.js         화면 주소(PATHS) · 하단 탭 · 더보기 메뉴 ★
@@ -68,7 +69,8 @@ src/
 │  ├─ courseTags.js         코스·리뷰 태그 규칙 (기타 10자 · 요청 칸 이름). 태그 목록은 GET /api/tags
 │  ├─ courseDraw.js         코스 직접 그리기 규칙 (순환 30m · 구간 최대 1km · 총 1km~30km) · 경로 에러 문구
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
-│  └─ guide.js, terms.js    이용안내 · 약관 본문
+│  ├─ inquiry.js            민원 글자 수 규칙 (제목 50자 · 내용 1000자) · 상태 뱃지
+│  └─ guide.js, terms.js    이용안내 본문 · 약관 4종 주소 key ↔ 서버 TermsType (약관 본문은 API)
 │
 ├─ mocks/                   ← 임시 데이터 (API 연동하면 삭제)
 ├─ stores/                  ← zustand 전역 상태 (모임, 찜)
@@ -101,10 +103,14 @@ src/
 | `/mypage/blocks` | 차단 목록 (당시 닉네임 · 함께 뛴 코스 · 함께 뛴 날 · 차단한 날 · 차단 해제). 마이페이지 [차단 목록 관리]에서 들어와요. `api/blocks.js` (GET·DELETE `/api/members/me/blocks`) | `pages/mypage/BlockListPage` | 뒤로가기 |
 | `/mypage/withdraw` | 회원 탈퇴 (안내 · 확인 체크 · 비밀번호 → 확인 창 → 완료 후 로그아웃·홈). 마이페이지 [회원 탈퇴]에서 들어와요. `api/members.js` (DELETE `/api/members/me`) | `pages/mypage/WithdrawPage` | 뒤로가기 |
 | `/mypage/password` | 비밀번호 변경 (현재 비밀번호 · 새 비밀번호 · 확인). 마이페이지 [사용자 정보 수정]에서 들어와요 | `pages/mypage/PasswordChangePage` | 뒤로가기 |
+| `/mypage/terms` | 약관 동의 관리 (약관별 필수/선택 · 동의 상태 · 동의하기 · 선택 약관 동의 철회). 새 버전이 나오면 다시 동의해야 해요. 마이페이지 [약관 동의 관리]에서 들어와요. `api/terms.js` (GET `/api/members/me/terms`, POST·DELETE `/api/users/me/consents`) | `pages/mypage/MyTermsPage` | 뒤로가기 |
 | `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
-| `/terms/:type` | 약관 4종 | `pages/info/TermsPage` | 뒤로가기 |
-| `/support/...` | 공지사항 · 나의 민원 · 민원 작성 · FAQ | `pages/support/*` | 뒤로가기 |
+| `/terms/:type` | 약관 4종 (최신 버전 본문을 `GET /api/terms/{TermsType}`로 불러와요. 회원가입 약관 모달도 같은 `components/terms/TermsDocument`) | `pages/info/TermsPage` | 뒤로가기 |
+| `/support/notices` · `/support/notices/:id` | 공지사항 목록(최신순 무한 스크롤) · 상세. 로그인 없이 봐요. `api/notices.js` | `pages/support/NoticeListPage` · `NoticeDetailPage` | 뒤로가기 |
+| `/support/inquiries` · `/support/inquiries/:id` | 나의 민원 목록(최신순 무한 스크롤 · 답변대기/답변완료) · 상세(내용 + 운영진 답변). 로그인 필요. `api/inquiries.js` | `pages/support/InquiryListPage` · `InquiryDetailPage` | 뒤로가기 |
+| `/support/inquiries/new` | 민원 작성 (제목 50자 · 내용 1000자). 등록하면 그 민원 상세로 이동해요 | `pages/support/InquiryCreatePage` | 뒤로가기 |
+| `/support/faq` | 자주 묻는 질문 | `pages/support/FaqPage` | 뒤로가기 |
 
 ### 핵심 흐름: 코스 → 모임 → 러닝
 ```

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Checkbox, Modal } from '@/components/common'
+import TermsDocument from '@/components/terms/TermsDocument'
 import { TERMS, TERMS_KEYS } from '@/constants/terms'
 import styles from './TermsAgreement.module.css'
 
@@ -37,17 +38,7 @@ export default function TermsAgreement({ agreed, onChange }) {
       </ul>
 
       <Modal open={Boolean(opened)} onClose={() => setOpenKey(null)} title={opened?.title} size="full">
-        {opened && (
-          <div className={styles.document}>
-            <p className={styles.meta}>시행일 {opened.effectiveDate}</p>
-            {opened.sections.map((section) => (
-              <section key={section.heading}>
-                <h3 className={styles.heading}>{section.heading}</h3>
-                <p className={styles.body}>{section.body}</p>
-              </section>
-            ))}
-          </div>
-        )}
+        {opened && <TermsDocument key={opened.type} type={opened.type} />}
       </Modal>
     </div>
   )
