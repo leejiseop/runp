@@ -1,9 +1,10 @@
+import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { Avatar, Card, ListItem, SectionHeader } from '@/components/common'
+import { getMyMannerscore } from '@/api/mannerscores'
+import { Avatar, Button, Card, ListItem, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import MannerGauge from '@/components/mypage/MannerGauge'
 import { guidePath, myRecordsPath, PATHS } from '@/constants/navigation'
-import { INITIAL_MANNER_SCORE } from '@/constants/user'
 import useMyRecords from '@/hooks/useMyRecords'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './MyPage.module.css'
@@ -17,10 +18,7 @@ export default function MyPage() {
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
 
-  // 로그인 응답(user)에는 id·loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아직 API가 없어요.
-  // TODO: 매너점수 API(GET) 연동 후 user.mannerScore 대신 그 값을 사용
-  const mannerScore = user.mannerScore ?? INITIAL_MANNER_SCORE
-
+  // 로그인 응답(user)에는 id·loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아래 MannerScoreCard 가 따로 불러와요.
   return (
     <div className={styles.page}>
       {/* 계정정보 */}
@@ -36,14 +34,7 @@ export default function MyPage() {
       {/* 매너점수 */}
       <section>
         <SectionHeader title="매너점수" />
-        <Card className={styles.manner}>
-          <MannerGauge score={mannerScore} />
-          <p className={styles.mannerCaption}>함께 뛴 러너들의 평가로 만들어져요</p>
-          <Link to={guidePath('manner')} className={styles.mannerLink}>
-            매너점수 평가 방식 보기
-            <Icon name="chevronRight" size={14} />
-          </Link>
-        </Card>
+        <MannerScoreCard />
       </section>
 
       {/* 러닝 기록 */}
@@ -67,5 +58,54 @@ export default function MyPage() {
         </Card>
       </section>
     </div>
+  )
+}
+
+/** 매너점수 카드: 화면에 생길 때 GET /api/mannerscores/me 로 내 점수를 불러와 게이지로 보여줘요 */
+function MannerScoreCard() {
+  const [score, setScore] = useState(null)
+  const [status, setStatus] = useState('loading') // loading | idle | error
+
+  const applyScore = (data) => {
+    setScore(data.score)
+    setStatus('idle')
+  }
+
+  // StrictMode 에서 두 번 실행돼도 먼저 보낸 응답은 버려요
+  useEffect(() => {
+    let ignore = false
+    getMyMannerscore()
+      .then((data) => !ignore && applyScore(data))
+      .catch(() => !ignore && setStatus('error'))
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  const retry = () => {
+    setStatus('loading')
+    getMyMannerscore()
+      .then(applyScore)
+      .catch(() => setStatus('error'))
+  }
+
+  return (
+    <Card className={styles.manner}>
+      {status === 'loading' && <p className={styles.mannerStatus}>매너점수를 불러오는 중이에요…</p>}
+      {status === 'error' && (
+        <div className={styles.mannerStatus}>
+          <p>매너점수를 불러오지 못했어요</p>
+          <Button variant="outline" size="sm" onClick={retry}>
+            다시 시도
+          </Button>
+        </div>
+      )}
+      {status === 'idle' && <MannerGauge score={score} />}
+      <p className={styles.mannerCaption}>함께 뛴 러너들의 평가로 만들어져요</p>
+      <Link to={guidePath('manner')} className={styles.mannerLink}>
+        매너점수 평가 방식 보기
+        <Icon name="chevronRight" size={14} />
+      </Link>
+    </Card>
   )
 }

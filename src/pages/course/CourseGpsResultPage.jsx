@@ -167,6 +167,25 @@ export default function CourseGpsResultPage() {
   // 결과 창 닫기 / [내 러닝 기록 보기] -> 마이페이지 내 러닝 기록
   const goToMyRecords = () => navigate(myRecordsPath('runs'), {replace: true})
 
+  /**
+   * ==== [이미지 생성하기] 버튼 ====
+   * 공유 이미지 화면(RunSharePage)으로 이 기록을 넘겨요 (뒤로 가기로 이 화면에 돌아올 수 있게 push)
+   * 새 코스는 아직 이름이 없어서 courseName 없이 날짜만 들어가요
+   */
+  const goToShareImage = () => {
+    navigate(PATHS.RUN_SHARE, {
+      state: {
+        run: {
+          courseName: isSameCourse ? matchedCourse.courseName : null,
+          endedAt: new Date().toISOString(), // TODO: 기록 화면에서 endedAt을 넘겨주면 그 값으로 교체 (저장할 때와 같음)
+          distanceKm,
+          elapsedSec,
+          points,
+        },
+      },
+    })
+  }
+
   return (
     <>
       <SubHeader title="러닝 기록" />
@@ -213,8 +232,7 @@ export default function CourseGpsResultPage() {
       {/* 저장 실패 문구 (submitCourseRecord의 catch에서 채움) */}
       {errorMessage && <Notice title="완주 기록을 저장하지 못했어요">{errorMessage}</Notice>}
       <div className={styles.buttons}>
-        {/* TODO: 공유용 기록 이미지 만들기 */}
-        <Button variant="outline" size="lg" fullWidth disabled>
+        <Button variant="outline" size="lg" fullWidth onClick={goToShareImage}>
           이미지 생성하기
         </Button>
         {/* 비교 중이거나 저장 중이면 잠금 */}
@@ -222,7 +240,6 @@ export default function CourseGpsResultPage() {
           {saving ? '저장하는 중...' : '저장하기'}
         </Button>
       </div>
-      <p className={styles.hint}>이미지 생성은 준비 중이에요.</p>
 
     {/* 결과 창: 서버 응답 CourseRecordCreateResponse를 보여주는 곳 (record가 있으면 열림)
     후기 모달이 열려 있는 동안은 잠깐 숨김 -> 후기를 닫으면 다시 보임 */}
