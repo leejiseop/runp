@@ -24,7 +24,10 @@ import com.runb.api.modules.tag.dto.TagItemResponse;
 import com.runb.api.modules.tag.entity.Tag;
 import com.runb.api.modules.tag.entity.TagCategory;
 import com.runb.api.modules.tag.repository.TagRepository;
+import jakarta.persistence.EntityManager;
 import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.MultiPolygon;
@@ -40,7 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 회원 두 명이 후기를 쓰고, 한 사람 것만 최신순으로 코스 이름·태그와 함께 나오는지 본다. 테스트가 끝나면 롤백
  * 자치구 코드는 실제 서울 코드와 겹치지 않게 99로 시작
  */
-@SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
+// generate_statistics: N+1 이 없는지 실행한 SQL 수를 세려고 켠다 (이 테스트 클래스만)
+@SpringBootTest(properties = {"aws.cloudfront.domain=cdn.test", "spring.jpa.properties.hibernate.generate_statistics=true"})
 @ActiveProfiles("test") // 일회용 PostGIS 컨테이너 사용 (src/test/resources/application-test.yml)
 @Transactional
 class MyReviewServiceTest {
@@ -64,6 +68,8 @@ class MyReviewServiceTest {
     private MemberRepository memberRepository;
     @Autowired
     private LocationRepository locationRepository;
+    @Autowired
+    private EntityManager entityManager;
 
     private Long meId;
     private Long firstId;     // 내가 먼저 쓴 후기 (태그 없음)
@@ -122,7 +128,34 @@ class MyReviewServiceTest {
         assertThat(second.imageUrl()).isEqualTo("https://cdn.test/review/a.jpg");
         assertThat(second.tags()).extracting(TagItemResponse::name).containsExactly("평지", "야경");
 
-        assertThat(response.reviews().getLast().tags()).isEmpty();
+        MyReviewResponse first = response.reviews().getLast();
+        assertThat(first.courseName()).isEqualTo("공원 코스");
+        assertThat(first.tags()).isEmpty();
+    }
+
+    @Test
+    void 후기와_코스가_많아도_SQL_은_정해진_수만_실행한다_N_플러스_1_없음() {
+        // 코스 3개에 후기를 더 써서 내 후기 7개(코스 4곳)로 만든다
+        Member me = memberRepository.findById(meId).orElseThrow();
+        Location gu = locationRepository.findAll().stream()
+                .filter(location -> "99103".equals(location.getCode())).findFirst().orElseThrow();
+        for (int i = 1; i <= 3; i++) {
+            Course course = saveCourse(me, gu, "추가 코스 " + i);
+            saveReview(me, course, "추가 후기 " + i + "-1", null, false);
+            saveReview(me, course, "추가 후기 " + i + "-2", null, false);
+        }
+        // 저장 SQL 이 섞이지 않게 DB 로 보내고, 1차 캐시를 비워 실제 조회처럼 만든 뒤 세기 시작
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        MyReviewListResponse response = reviewService.getMyReviews(meId, null, 10);
+
+        assertThat(response.reviews()).hasSize(8);
+        assertThat(response.reviews()).extracting(MyReviewResponse::courseName).doesNotContainNull();
+        // 후기 목록 1 + 코스 이름 1 + 태그 1 + 전체 수 1 (후기·코스 수와 상관없이 4번)
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(4);
     }
 
     @Test

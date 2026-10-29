@@ -18,16 +18,4 @@ public record MyReviewResponse(
         OffsetDateTime createdAt,   // 작성일시
         List<TagItemResponse> tags  // 작성할 때 고른 태그 (지형 → 노면 → 화장실 → 기타 순). 없으면 빈 목록
 ) {
-
-    /**
-     * ReviewRepository 의 JPQL(SELECT new ...)이 쓰는 생성자 — 태그는 쿼리 뒤에 따로 한 번에 채운다 (withTags)
-     */
-    public MyReviewResponse(Long reviewId, Long courseId, String courseName, String content,
-                            String imageUrl, OffsetDateTime createdAt) {
-        this(reviewId, courseId, courseName, content, imageUrl, createdAt, List.of());
-    }
-
-    public MyReviewResponse withTags(List<TagItemResponse> tags) {
-        return new MyReviewResponse(reviewId, courseId, courseName, content, imageUrl, createdAt, tags);
-    }
 }

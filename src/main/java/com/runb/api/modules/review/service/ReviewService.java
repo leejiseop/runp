@@ -5,6 +5,7 @@ import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.course.entity.Course;
+import com.runb.api.modules.course.repository.CourseNameView;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.image.service.ImageDeleteService;
 import com.runb.api.modules.image.service.ImageKeyValidator;
@@ -29,6 +30,8 @@ import com.runb.api.modules.running.repository.RunningRecordRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -110,22 +113,52 @@ public class ReviewService {
         }
 
         Limit limit = Limit.of(size + 1);
-        List<MyReviewResponse> reviews = cursor == null
-                ? reviewRepository.findMyReviews(memberId, limit)
-                : reviewRepository.findMyReviewsBefore(memberId, cursor, limit);
+        List<Review> reviews = cursor == null
+                ? reviewRepository.findByMemberIdAndDeletedAtIsNullOrderByIdDesc(memberId, limit)
+                : reviewRepository.findByMemberIdAndIdLessThanAndDeletedAtIsNullOrderByIdDesc(memberId, cursor, limit);
 
         boolean hasNext = reviews.size() > size;
-        List<MyReviewResponse> page = hasNext ? reviews.subList(0, size) : reviews;
-        Long nextCursor = hasNext ? page.getLast().reviewId() : null;
+        List<Review> page = hasNext ? reviews.subList(0, size) : reviews;
+        Long nextCursor = hasNext ? page.getLast().getId() : null;
 
+        Map<Long, String> courseNameById = findCourseNames(page);
         Map<Long, List<TagItemResponse>> tagsByReviewId =
-                reviewTagService.findTagsByReviewId(page.stream().map(MyReviewResponse::reviewId).toList());
+                reviewTagService.findTagsByReviewId(page.stream().map(Review::getId).toList());
+
         List<MyReviewResponse> items = page.stream()
-                .map(review -> review.withTags(tagsByReviewId.getOrDefault(review.reviewId(), List.of())))
+                .map(review -> {
+                    // getCourse().getId() 는 지연 로딩 프록시에서도 코스를 조회하지 않고 ID만 꺼낸다
+                    Long courseId = review.getCourse().getId();
+                    return new MyReviewResponse(
+                            review.getId(),
+                            courseId,
+                            courseNameById.get(courseId),
+                            review.getContent(),
+                            review.getImageUrl(),
+                            review.getCreatedAt(),
+                            tagsByReviewId.getOrDefault(review.getId(), List.of())
+                    );
+                })
                 .toList();
 
         long totalCount = reviewRepository.countByMemberIdAndDeletedAtIsNull(memberId);
         return new MyReviewListResponse(items, hasNext, nextCursor, totalCount);
+    }
+
+    /**
+     * 후기들이 달린 코스의 이름을 한 번에 조회해서 코스 ID → 이름으로 돌려준다
+     * 후기마다 코스를 조회하면 N+1 이 되므로 코스 ID 를 모아 IN 으로 한 번만 조회하고,
+     * 코스 엔티티 대신 ID·이름만 가져온다 (엔티티는 경로 path 까지 읽어서 무겁다)
+     */
+    private Map<Long, String> findCourseNames(List<Review> reviews) {
+        Set<Long> courseIds = reviews.stream()
+                .map(review -> review.getCourse().getId())
+                .collect(Collectors.toSet());
+        if (courseIds.isEmpty()) {
+            return Map.of();
+        }
+        return courseRepository.findNamesByIdIn(courseIds).stream()
+                .collect(Collectors.toMap(CourseNameView::getId, CourseNameView::getName));
     }
 
     /**
