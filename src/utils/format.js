@@ -52,3 +52,9 @@ export const formatDotDate = (iso) => {
   const d = new Date(iso)
   return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`
 }
+
+/** 일시(ISO) → "2026. 10. 28 (수)" (공유 이미지용) */
+export const formatDotDateWithDay = (iso) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}. ${pad(d.getMonth() + 1)}. ${pad(d.getDate())} (${DAYS[d.getDay()]})`
+}
