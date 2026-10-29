@@ -90,6 +90,11 @@ cors:
   # 쉼표로 구분한 origin 목록 (예: https://front.example.com,http://localhost:5173)
   allowed-origins: ${CORS_ALLOWED_ORIGINS}
 
+admin:
+  # 관리자 API(민원 답변, 약관 생성·개정)를 호출할 수 있는 회원 id. 쉼표로 구분 (예: 1,2)
+  # 비워 두면 아무도 호출할 수 없다 (403).
+  member-ids: ${ADMIN_MEMBER_IDS:}
+
 jwt:
   secret: ${JWT_SECRET}
   # java.time.Duration 형식 (30m, 14d 등)
