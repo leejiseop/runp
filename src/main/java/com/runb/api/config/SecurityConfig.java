@@ -53,6 +53,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/tags").permitAll()
                         // 공지 목록·상세는 로그인 없이 조회 가능
                         .requestMatchers(HttpMethod.GET, "/api/notices", "/api/notices/*").permitAll()
+                        // 약관 상세(GET /api/terms/{termsType})는 회원가입 화면에서도 보여줘야 해서 로그인 없이 조회 가능
+                        .requestMatchers(HttpMethod.GET, "/api/terms/*").permitAll()
 
                         .anyRequest().authenticated()
                 )

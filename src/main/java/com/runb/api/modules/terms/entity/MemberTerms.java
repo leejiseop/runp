@@ -37,4 +37,22 @@ public class MemberTerms extends BaseEntity {
 
     @Column(name = "revoked_at")
     private OffsetDateTime revokedAt;
+
+    // 철회한 뒤 다시 동의하면 기존 행을 되살리지 않고 새 행을 만든다 (동의·철회 이력을 모두 남긴다).
+    public static MemberTerms agree(Member member, TermsRevision termsRevision, OffsetDateTime agreedAt) {
+        return MemberTerms.builder()
+                .member(member)
+                .termsRevision(termsRevision)
+                .agreedAt(agreedAt)
+                .build();
+    }
+
+    public boolean isActive() {
+        return revokedAt == null;
+    }
+
+    // 동의 취소: 행을 지우지 않고 철회 시각만 남긴다 (증빙용 이력).
+    public void revoke(OffsetDateTime revokedAt) {
+        this.revokedAt = revokedAt;
+    }
 }
