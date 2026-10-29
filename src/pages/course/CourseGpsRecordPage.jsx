@@ -1,14 +1,18 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useBlocker, useNavigate } from 'react-router-dom'
 import { Button, Modal, Notice, StatGrid } from '@/components/common'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
+import SlideToUnlock from '@/components/course/SlideToUnlock'
 import SubHeader from '@/components/layout/SubHeader'
 import { PATHS } from '@/constants/navigation'
 import useGpsCourseRecorder, { MIN_COURSE_KM, RESUME_RADIUS_M } from '@/hooks/useGpsCourseRecorder'
 import useWakeLock from '@/hooks/useWakeLock'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
+import useScreenLockStore from '@/stores/useScreenLockStore'
 import { formatElapsed } from '@/utils/format'
 import styles from './CourseGpsRecordPage.module.css'
+
+const RELOCK_MS = 5000 // 잠금을 풀고 이 시간 동안 버튼을 안 누르면 다시 잠겨요
 
 // GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
 const NO_MARKERS = []
@@ -17,6 +21,10 @@ const NO_MARKERS = []
  * GPS 코스 생성 2단계: 코스 기록 (3초마다 지점 기록 · 일시정지/재시작)
  * - [기록 완료]: 500m 이상 기록하면 눌려요 → 러닝 기록 화면으로
  * - [기록 그만두기]: 기록을 버리고 나가요 (확인창)
+ * - 그 밖에 화면을 벗어나면(하단 탭·뒤로 가기 등) 코스 생성이 취소된다고 확인받아요 (useBlocker)
+ * - 화면 잠금: 기록하는 동안 화면이 켜져 있어서 오작동을 막으려고 처음부터 잠겨 있어요.
+ *   잠겨 있으면 버튼 자리에 [밀어서 잠금 해제]만 보이고, 하단 탭·상단 [<] 버튼은 숨겨지고, 지도는 손으로 움직일 수 없어요.
+ *   풀고 5초 동안 버튼을 안 누르면 다시 잠겨요 (버튼을 누를 때마다 5초가 다시 시작돼요)
  */
 export default function CourseGpsRecordPage() {
   const navigate = useNavigate()
@@ -25,10 +33,35 @@ export default function CourseGpsRecordPage() {
   const setDraftElapsedSec = useCourseDraftStore((state) => state.setElapsedSec)
   const [modal, setModal] = useState(null) // null | 'tooFar' | 'quit'
 
+  // 화면 잠금 — 하단 탭(BottomNav)도 같이 보도록 store 에 둬요
+  const isLocked = useScreenLockStore((state) => state.isLocked)
+  const lock = useScreenLockStore((state) => state.lock)
+  const unlock = useScreenLockStore((state) => state.unlock)
+  const [lastActionAt, setLastActionAt] = useState(0) // 마지막으로 버튼을 누른 때 — 다시 잠기는 5초를 새로 시작
+  const keepUnlocked = () => setLastActionAt(Date.now())
+
+  // 들어오면 잠그고, 벗어나면 풀어요 (다른 화면의 하단 탭이 잠긴 채로 남지 않게)
+  useEffect(() => {
+    lock()
+    return unlock
+  }, [lock, unlock])
+
+  // 풀린 뒤 5초 동안 버튼을 안 누르면 다시 잠가요
+  useEffect(() => {
+    if (isLocked) return
+    const timer = setTimeout(lock, RELOCK_MS)
+    return () => clearTimeout(timer)
+  }, [isLocked, lastActionAt, lock])
+
+  // [기록 완료]·[기록 그만두기]로 나갈 때는 확인창을 띄우지 않아요 (그만두기는 이미 확인했으니까)
+  const allowLeaveRef = useRef(false)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowLeaveRef.current && currentLocation.pathname !== nextLocation.pathname)
+
   const remainingM = Math.max(0, Math.round((MIN_COURSE_KM - recorder.distanceKm) * 1000)) // 500m까지 남은 거리
 
   // [재시작]: 마지막 지점에서 50m 안이면 바로 재시작, 벗어났으면 안내
   const handleResume = () => {
+    keepUnlocked()
     if (recorder.canResume) recorder.resume()
     else setModal('tooFar')
   }
@@ -36,16 +69,20 @@ export default function CourseGpsRecordPage() {
   // 기록 완료 → 걸린 시간도 넘겨서 러닝 기록 화면으로
   const complete = () => {
     setDraftElapsedSec(recorder.elapsedSec)
+    allowLeaveRef.current = true
     navigate(PATHS.COURSE_GPS_RESULT, { replace: true })
   }
-  const quit = () => navigate(PATHS.COURSE_CREATE, { replace: true })
+  const quit = () => {
+    allowLeaveRef.current = true
+    navigate(PATHS.COURSE_CREATE, { replace: true })
+  }
 
   return (
     <>
-      <SubHeader title="코스 기록" />
+      <SubHeader title="코스 기록" hideBack={isLocked} />
 
       <div className={styles.map}>
-        <KakaoRouteMap points={recorder.points} markers={NO_MARKERS} currentPosition={recorder.position} />
+        <KakaoRouteMap points={recorder.points} markers={NO_MARKERS} currentPosition={recorder.position} locked={isLocked} />
         <span className={`${styles.status} ${recorder.isPaused ? styles.paused : ''}`}>
           {recorder.isPaused ? '일시정지' : '기록 중'}
         </span>
@@ -63,25 +100,42 @@ export default function CourseGpsRecordPage() {
       {!wakeLockSupported && <Notice title="화면 꺼짐 방지를 지원하지 않는 브라우저예요">기록하는 동안 화면을 켜 두세요.</Notice>}
 
       <div className={styles.buttons}>
-        {recorder.isPaused ? (
-          <Button size="lg" fullWidth variant="outline" leftIcon="play" onClick={handleResume}>
-            재시작
-          </Button>
+        {isLocked ? (
+          <SlideToUnlock onUnlock={unlock} />
         ) : (
-          <Button size="lg" fullWidth variant="outline" onClick={recorder.pause}>
-            일시정지
-          </Button>
+          <>
+            {recorder.isPaused ? (
+              <Button size="lg" fullWidth variant="outline" leftIcon="play" onClick={handleResume}>
+                재시작
+              </Button>
+            ) : (
+              <Button
+                size="lg"
+                fullWidth
+                variant="outline"
+                onClick={() => {
+                  keepUnlocked()
+                  recorder.pause()
+                }}
+              >
+                일시정지
+              </Button>
+            )}
+            <Button size="lg" fullWidth onClick={complete} disabled={!recorder.isLongEnough}>
+              기록 완료
+            </Button>
+          </>
         )}
-        <Button size="lg" fullWidth onClick={complete} disabled={!recorder.isLongEnough}>
-          기록 완료
-        </Button>
       </div>
       <p className={styles.hint}>
         {recorder.isLongEnough ? '코스로 만들 수 있는 거리를 채웠어요!' : `${MIN_COURSE_KM * 1000}m 이상 기록하면 완료할 수 있어요 (${remainingM}m 남음)`}
       </p>
-      <Button variant="ghost" size="sm" fullWidth onClick={() => setModal('quit')} className={styles.quitButton}>
-        기록 그만두기
-      </Button>
+      {/* 잠겨 있으면 숨겨요 (실수로 눌러 기록을 버리지 않게) */}
+      {!isLocked && (
+        <Button variant="ghost" size="sm" fullWidth onClick={() => setModal('quit')} className={styles.quitButton}>
+          기록 그만두기
+        </Button>
+      )}
 
       {/* 재시작하려는데 50m 넘게 벗어난 경우 */}
       <Modal
@@ -129,6 +183,25 @@ export default function CourseGpsRecordPage() {
         }
       >
         <p className={styles.modalText}>지금까지 기록한 경로({recorder.distanceKm.toFixed(2)}km)는 저장되지 않아요.</p>
+      </Modal>
+
+      {/* 하단 탭·뒤로 가기 등으로 화면을 벗어나려 할 때 */}
+      <Modal
+        open={blocker.state === 'blocked'}
+        onClose={() => blocker.reset()}
+        title="코스 기록을 그만둘까요?"
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={() => blocker.reset()}>
+              계속 기록
+            </Button>
+            <Button variant="danger" fullWidth onClick={() => blocker.proceed()}>
+              이동
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.modalText}>현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?</p>
       </Modal>
     </>
   )

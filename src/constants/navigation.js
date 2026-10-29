@@ -51,6 +51,9 @@ export const BOTTOM_TABS = [
   { path: PATHS.MYPAGE, label: '마이페이지', icon: 'user', guest: { path: PATHS.LOGIN, label: '로그인', icon: 'login' } },
 ]
 
+// 하단 탭 첫 화면 주소 (로그인 전 [로그인] 포함) — 이 화면들끼리는 TabPanels가 화면을 유지하며 슬라이드로 전환해요
+export const TAB_ROOT_PATHS = BOTTOM_TABS.flatMap((tab) => (tab.guest ? [tab.path, tab.guest.path] : [tab.path]))
+
 // 더보기(햄버거) 메뉴: 이용안내 → 고객센터 → 약관상세 순서
 export const MORE_MENU = [
   {
