@@ -20,6 +20,8 @@ public class Mannerscore extends BaseEntity {
 
     // 점수 기준 (명세: 기본 100, 0 ~ 200)
     public static final int BASE_SCORE = 100;
+    public static final int MIN_SCORE = 0;
+    public static final int MAX_SCORE = 200;
     // 좋아요·싫어요 초기값 (명세: 20/20). 투표가 없을 때 0으로 나누지 않으려는 가상 표
     public static final int INITIAL_VOTES = 20;
 
