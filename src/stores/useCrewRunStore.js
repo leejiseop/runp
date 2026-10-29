@@ -13,6 +13,7 @@ const now = () => Date.now()
  *
  * run: {
  *   crewId, runningRecordId, startedAt, finishDeadlineAt  ← 서버 시작 응답
+ *   startPosition    시작 요청에 보낸 내 위치 (경로가 2개 미만일 때 path 를 채우는 데 써요)
  *   localStartMs     시작 응답을 받은 기기 시각. 운동 시간은 이 값으로 재요
  *                    (기기 시계가 서버와 달라도 서버의 "경과 시간 + 60초" 검사에 걸리지 않게)
  *   pausedTotalMs    지금까지 멈춰 있던 시간 합
@@ -29,7 +30,8 @@ const useCrewRunStore = create(
       run: null,
       result: null,
 
-      startRun: (response) =>
+      // startPosition: 시작 요청에 보낸 내 위치 { lat, lng } — 경로 좌표가 2개보다 적을 때 종료 요청의 path 를 채우는 데 써요
+      startRun: (response, startPosition) =>
         set({
           result: null,
           run: {
@@ -37,6 +39,7 @@ const useCrewRunStore = create(
             runningRecordId: response.runningRecordId,
             startedAt: response.startedAt,
             finishDeadlineAt: response.finishDeadlineAt,
+            startPosition,
             localStartMs: now(),
             pausedTotalMs: 0,
             pausedAtMs: null,

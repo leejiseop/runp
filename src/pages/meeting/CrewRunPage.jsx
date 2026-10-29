@@ -16,7 +16,7 @@ import useCrewRunStore, { getRunElapsedSec } from '@/stores/useCrewRunStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatElapsed, formatPace } from '@/utils/format'
 import { formatMeetingDate } from '@/utils/meeting'
-import { getDistanceM, getFinishMode, getStartAvailability, toFinishBody } from '@/utils/running'
+import { getDistanceM, getFinishMode, getStartAvailability, toFinishBody, toPathBody } from '@/utils/running'
 import styles from './CrewRunPage.module.css'
 
 /**
@@ -84,15 +84,16 @@ function RunReady({ meeting, runningCrewId }) {
     submittingRef.current = true
     setSubmitting(true)
     setError('')
+    const startPosition = position // 요청 중에 위치가 바뀌어도 보낸 값을 시작 위치로 저장
     try {
       const response = await startRunning(meeting.id, {
-        latitude: position.lat,
-        longitude: position.lng,
-        // TODO: 모임 좌표를 서버가 직접 읽게 되면 빼요
+        latitude: startPosition.lat,
+        longitude: startPosition.lng,
+        // TODO: 백엔드 refactor/#27 머지 후 좌표 필드 제거 (서버가 모임 출발지를 DB에서 읽어요. 지금 dev 백엔드는 아직 필수)
         startLatitude: meeting.startPoint.lat,
         startLongitude: meeting.startPoint.lng,
       })
-      startRun(response)
+      startRun(response, startPosition)
     } catch (e) {
       setError(getErrorMessage(e, null, '러닝을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.'))
     } finally {
@@ -176,16 +177,18 @@ function RunInProgress({ meeting, run }) {
     setFinishing(true)
     setError('')
     const latest = useCrewRunStore.getState().run ?? run
+    // 지금 위치를 모르면 마지막으로 기록한 위치 → 시작 위치 → 출발지 (뒤로 갈수록 거리 0에 가까워 저장되지 않아요)
+    const finishPosition = position ?? latest.lastPoint ?? latest.positions.at(-1) ?? latest.startPosition ?? meeting.startPoint
     try {
       const response = await finishRunning(
         latest.crewId,
         latest.runningRecordId,
         toFinishBody({
-          // 지금 위치를 모르면 마지막으로 기록한 위치, 그것도 없으면 출발지 (이 경우 거리 0이라 저장되지 않아요)
-          position: position ?? latest.lastPoint ?? latest.positions.at(-1) ?? meeting.startPoint,
+          position: finishPosition,
           endPoint: meeting.endPoint,
           elapsedSec: getRunElapsedSec(latest, Date.now()),
           distanceKm: latest.distanceKm,
+          path: toPathBody(latest.positions, { startPosition: latest.startPosition, currentPosition: finishPosition }),
         }),
       )
       finishRun(response)
@@ -251,7 +254,7 @@ function RunInProgress({ meeting, run }) {
         onClose={() => setConfirmOpen(false)}
         title={finishText.title}
         footer={
-          <div className={styles.buttons}>
+          <div className={styles.modalButtons}>
             <Button variant="outline" fullWidth onClick={() => setConfirmOpen(false)}>
               계속 달리기
             </Button>
@@ -273,7 +276,7 @@ function RunInProgress({ meeting, run }) {
           지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
           <br />
           {finishMode === 'DISCARD' && '1km 미만이라 기록이 저장되지 않아요.'}
-          {finishMode === 'COMPLETE' && '도착지에 도착해서 완주로 기록돼요.'}
+          {finishMode === 'COMPLETE' && '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'}
           {finishMode === 'OUTSIDE' && `도착지 ${RUN_ALLOWED_RADIUS_M}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
         </p>
       </Modal>
@@ -329,7 +332,14 @@ function RunResult({ crewId, result }) {
         <Card className={styles.info}>
           <Badge tone={completed ? 'success' : 'gray'}>{completed ? '완주' : '완주 불인정'}</Badge>
           <h2 className={styles.title}>{completed ? '완주를 축하해요!' : '러닝 기록이 저장됐어요'}</h2>
-          {!completed && <p className={styles.meta}>도착지에서 {result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.</p>}
+          {/* 완주 여부는 서버 판정(completionStatus)을 그대로 따르고, 이유 문구만 도착지 거리로 나눠요 */}
+          {!completed && (
+            <p className={styles.meta}>
+              {result.distanceToEndMeters > RUN_ALLOWED_RADIUS_M
+                ? `도착지에서 ${result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.`
+                : '달린 경로가 코스와 달라 완주로 인정되지 않았어요.'}
+            </p>
+          )}
         </Card>
         <StatGrid items={stats} />
       </div>

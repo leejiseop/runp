@@ -1,10 +1,15 @@
 // 모임 러닝 규칙 — 서버(runp-api RunningRecordService)와 같은 값. 화면은 버튼을 켜고 끄는 데만 쓰고, 최종 판단은 서버가 해요.
 
 // 출발지에서 이 거리 안이어야 시작, 도착지에서 이 거리 안이어야 완주 인정 (m)
-export const RUN_ALLOWED_RADIUS_M = 50
+export const RUN_ALLOWED_RADIUS_M = 30
 
 // 약속 시간 이만큼 전부터 시작 가능 (분)
 export const RUN_START_OPEN_BEFORE_MIN = 5
 
 // 이보다 짧게 달리고 끝내면 기록이 저장되지 않아요 (m)
 export const RUN_MIN_SAVE_DISTANCE_M = 1000
+
+// 종료 요청에 담는 경로(path): 이 간격(m)으로 줄여서 보내요. 서버는 2~2000개만 받아요
+export const RUN_PATH_STEP_M = 20
+export const RUN_PATH_MIN_POINTS = 2
+export const RUN_PATH_MAX_POINTS = 2000

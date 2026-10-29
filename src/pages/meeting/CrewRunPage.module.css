@@ -73,8 +73,15 @@
   gap: var(--space-2);
 }
 
+/* 하단 버튼 줄: [일시정지]는 글자 폭만큼, 종료 버튼이 남은 폭을 써요 */
 .buttons > :first-child {
   flex-shrink: 0;
+}
+
+/* 확인창 버튼 줄: 두 버튼이 같은 폭 */
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
 }
 
 .summary {

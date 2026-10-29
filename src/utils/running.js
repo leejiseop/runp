@@ -1,4 +1,11 @@
-import { RUN_ALLOWED_RADIUS_M, RUN_MIN_SAVE_DISTANCE_M, RUN_START_OPEN_BEFORE_MIN } from '@/constants/running'
+import {
+  RUN_ALLOWED_RADIUS_M,
+  RUN_MIN_SAVE_DISTANCE_M,
+  RUN_PATH_MAX_POINTS,
+  RUN_PATH_MIN_POINTS,
+  RUN_PATH_STEP_M,
+  RUN_START_OPEN_BEFORE_MIN,
+} from '@/constants/running'
 import { getDistanceKm } from '@/utils/geo'
 
 // 모임 러닝 계산 함수 모음 (화면 표시용 — 최종 판단은 서버가 해요)
@@ -36,8 +43,8 @@ export const getStartAvailability = ({ meeting, position, now }) => {
 /**
  * 종료 버튼 종류
  * - DISCARD: 1km 미만 → 기록이 저장되지 않아요
- * - COMPLETE: 도착지 50m 안 → 완주
- * - OUTSIDE: 도착지 50m 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
+ * - COMPLETE: 도착지 30m 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
+ * - OUTSIDE: 도착지 30m 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
  */
 export const getFinishMode = ({ distanceKm, position, endPoint }) => {
   if (distanceKm * 1000 < RUN_MIN_SAVE_DISTANCE_M) return 'DISCARD'
@@ -45,16 +52,50 @@ export const getFinishMode = ({ distanceKm, position, endPoint }) => {
   return 'OUTSIDE'
 }
 
+const toCoordinate = (point) => ({ latitude: point.lat, longitude: point.lng })
+
+/**
+ * 종료 요청의 경로(path) — 서버가 코스를 실제로 달렸는지(경로 80% 일치) 판정할 때 써요
+ * 1. 기록한 순서(시간 순서) 그대로, 처음 점은 항상 넣고 이후엔 마지막으로 넣은 점에서 20m 이상 떨어진 점만 넣어요
+ * 2. 마지막 점은 항상 넣어요 (도착 위치가 빠지지 않게)
+ * 3. 그래도 2000개를 넘으면 처음·마지막을 포함해 고르게 2000개를 뽑아요
+ * 4. 2개보다 적으면(거의 안 움직임·1km 미만 종료) 시작 위치 + 지금 위치로 채워요 — 서버는 2개 이상만 받아요
+ * @returns [{ latitude, longitude }]
+ */
+export const toPathBody = (positions, { startPosition, currentPosition }) => {
+  const thinned = []
+  positions.forEach((point, index) => {
+    const isLast = index === positions.length - 1
+    const last = thinned[thinned.length - 1]
+    if (!last || isLast || getDistanceM(last, point) >= RUN_PATH_STEP_M) thinned.push(point)
+  })
+
+  let path = thinned
+  if (path.length > RUN_PATH_MAX_POINTS) {
+    const step = (path.length - 1) / (RUN_PATH_MAX_POINTS - 1)
+    path = Array.from({ length: RUN_PATH_MAX_POINTS }, (_, i) => thinned[Math.round(i * step)])
+  }
+
+  if (path.length < RUN_PATH_MIN_POINTS) {
+    const first = path[0] ?? startPosition ?? currentPosition
+    const last = currentPosition ?? path[0] ?? startPosition
+    path = [first, last]
+  }
+  return path.map(toCoordinate)
+}
+
 /**
  * 종료 요청 본문 — 서버 단위에 맞춰요 (거리: 정수 m, 시간: 정수 초)
  * @param position  지금 위치. 모르면 fallback(마지막으로 기록한 위치 등)을 써요
+ * @param path      toPathBody 결과
  */
-export const toFinishBody = ({ position, endPoint, elapsedSec, distanceKm }) => ({
+export const toFinishBody = ({ position, endPoint, elapsedSec, distanceKm, path }) => ({
   latitude: position.lat,
   longitude: position.lng,
-  // TODO: 모임 좌표를 서버가 직접 읽게 되면 endLatitude·endLongitude 는 빼요
+  // TODO: 백엔드 refactor/#27 머지 후 좌표 필드 제거 (서버가 모임 도착지를 DB에서 읽어요. 지금 dev 백엔드는 아직 이 값을 써요)
   endLatitude: endPoint.lat,
   endLongitude: endPoint.lng,
   elapsedSeconds: Math.max(1, Math.floor(elapsedSec)), // 서버는 1초 이상만 받아요
   distanceMeters: Math.round(distanceKm * 1000),
+  path,
 })
