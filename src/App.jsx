@@ -27,6 +27,7 @@ import RunSharePage from '@/pages/run/RunSharePage'
 import WithdrawPage from '@/pages/mypage/WithdrawPage'
 import FaqPage from '@/pages/support/FaqPage'
 import InquiryCreatePage from '@/pages/support/InquiryCreatePage'
+import InquiryDetailPage from '@/pages/support/InquiryDetailPage'
 import InquiryListPage from '@/pages/support/InquiryListPage'
 import NoticeDetailPage from '@/pages/support/NoticeDetailPage'
 import NoticeListPage from '@/pages/support/NoticeListPage'
@@ -74,6 +75,7 @@ export default function App() {
           <Route path={PATHS.NOTICE_DETAIL} element={<NoticeDetailPage />} />
           <Route path={PATHS.INQUIRIES} element={<InquiryListPage />} />
           <Route path={PATHS.INQUIRY_CREATE} element={<InquiryCreatePage />} />
+          <Route path={PATHS.INQUIRY_DETAIL} element={<InquiryDetailPage />} />
           <Route path={PATHS.FAQ} element={<FaqPage />} />
         </Route>
 

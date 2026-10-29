@@ -1,11 +1,3 @@
-// status: WAITING(답변대기) | ANSWERED(답변완료)
-export const INQUIRIES = [
-  { id: 4, title: '이 코스 이상해요', createdAt: '2026.10.21', status: 'WAITING' },
-  { id: 3, title: '모임 참여 취소가 안 돼요', createdAt: '2026.10.18', status: 'WAITING' },
-  { id: 2, title: '프로필 사진 변경 문의', createdAt: '2026.10.12', status: 'WAITING' },
-  { id: 1, title: '코스 거리가 실제와 달라요', createdAt: '2026.10.02', status: 'ANSWERED' },
-]
-
 export const FAQS = [
   { id: 1, question: '코스는 어떻게 만드나요?', answer: '하단 [코스 생성] 탭에서 지도 위에 경로를 그린 뒤 이름과 설명을 입력하면 등록돼요.' },
   { id: 2, question: '모임 참여를 취소하고 싶어요.', answer: '모임 상세 화면에서 [참여 취소]를 눌러주세요. 시작 3시간 이내에는 취소할 수 없어요.' },
