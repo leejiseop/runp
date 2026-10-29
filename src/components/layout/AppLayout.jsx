@@ -8,8 +8,9 @@ import styles from './AppLayout.module.css'
  * 모든 화면의 공통 틀: [헤더] + [페이지 내용] + [하단 탭] + [더보기 메뉴]
  * - showHeader=true  : 탭 화면 (로고 + 햄버거 버튼)
  * - showHeader=false : 하위 화면 (각 페이지에서 <SubHeader title="..." /> 사용)
+ * - children을 주면 <Outlet /> 대신 그걸 보여줘요 (탭 화면: <TabPanels />)
  */
-export default function AppLayout({ showHeader = true }) {
+export default function AppLayout({ showHeader = true, children }) {
   const navigate = useNavigate()
   const location = useLocation()
   const navigationType = useNavigationType() // 'PUSH'(새로 이동) | 'POP'(뒤로/앞으로 가기) | 'REPLACE'
@@ -32,7 +33,7 @@ export default function AppLayout({ showHeader = true }) {
     <div className={styles.app}>
       {showHeader && <Header onMenuClick={openMenu} />}
       <main className={`${styles.main} ${showHeader ? '' : styles.noHeader}`}>
-        <Outlet />
+        {children ?? <Outlet />}
       </main>
       <BottomNav />
       {/* 뒤로 가기로 메뉴 화면에 돌아온 경우엔 애니메이션 없이 바로 보여줘요 (뒤 화면이 비쳐 보이지 않게) */}

@@ -1,0 +1,71 @@
+/* 하단 탭 화면들: 탭을 바꾸면 좌우로 슬라이드 */
+
+/* main 의 좌우 여백까지 넓혀서 화면 끝에서 슬라이드되게 하고, 각 탭 화면이 여백을 다시 가져요.
+   overflow-x: clip — 옆으로 나간 화면은 잘라내되, 스크롤 영역을 만들지 않아서 sticky(헤더·하단 버튼)가 그대로 동작해요 */
+.viewport {
+  position: relative;
+  margin: 0 calc(var(--page-padding-x) * -1);
+  overflow-x: clip;
+  --tab-slide-duration: 280ms;
+}
+
+.panel {
+  padding: 0 var(--page-padding-x);
+}
+
+/* 떠나는 탭: 들어오는 탭 위에 겹쳐서 밀려 나가요 (top 은 TabPanels.jsx 가 스크롤 차이만큼 맞춰요) */
+.leaving {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.enterFromRight {
+  animation: slideFromRight var(--tab-slide-duration) ease;
+}
+
+.enterFromLeft {
+  animation: slideFromLeft var(--tab-slide-duration) ease;
+}
+
+/* forwards: 다 밀려 나간 뒤 숨겨지기 전까지 제자리로 돌아와 보이지 않게 */
+.exitToLeft {
+  animation: slideToLeft var(--tab-slide-duration) ease forwards;
+}
+
+.exitToRight {
+  animation: slideToRight var(--tab-slide-duration) ease forwards;
+}
+
+/* 움직임 줄이기 설정: 슬라이드 없이 바로 바꿔요 (animationend 로 떠나는 탭을 숨기므로 0 이 아닌 아주 짧은 값) */
+@media (prefers-reduced-motion: reduce) {
+  .viewport {
+    --tab-slide-duration: 1ms;
+  }
+}
+
+@keyframes slideFromRight {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes slideFromLeft {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes slideToLeft {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes slideToRight {
+  to {
+    transform: translateX(100%);
+  }
+}

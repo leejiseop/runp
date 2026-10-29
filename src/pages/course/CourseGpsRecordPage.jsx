@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { useBlocker, useNavigate } from 'react-router-dom'
 import { Button, Modal, Notice, StatGrid } from '@/components/common'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import SubHeader from '@/components/layout/SubHeader'
@@ -17,6 +17,7 @@ const NO_MARKERS = []
  * GPS 코스 생성 2단계: 코스 기록 (3초마다 지점 기록 · 일시정지/재시작)
  * - [기록 완료]: 500m 이상 기록하면 눌려요 → 러닝 기록 화면으로
  * - [기록 그만두기]: 기록을 버리고 나가요 (확인창)
+ * - 그 밖에 화면을 벗어나면(하단 탭·뒤로 가기 등) 코스 생성이 취소된다고 확인받아요 (useBlocker)
  */
 export default function CourseGpsRecordPage() {
   const navigate = useNavigate()
@@ -24,6 +25,10 @@ export default function CourseGpsRecordPage() {
   const wakeLockSupported = useWakeLock() // 기록하는 동안 화면 꺼짐 방지
   const setDraftElapsedSec = useCourseDraftStore((state) => state.setElapsedSec)
   const [modal, setModal] = useState(null) // null | 'tooFar' | 'quit'
+
+  // [기록 완료]·[기록 그만두기]로 나갈 때는 확인창을 띄우지 않아요 (그만두기는 이미 확인했으니까)
+  const allowLeaveRef = useRef(false)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowLeaveRef.current && currentLocation.pathname !== nextLocation.pathname)
 
   const remainingM = Math.max(0, Math.round((MIN_COURSE_KM - recorder.distanceKm) * 1000)) // 500m까지 남은 거리
 
@@ -36,9 +41,13 @@ export default function CourseGpsRecordPage() {
   // 기록 완료 → 걸린 시간도 넘겨서 러닝 기록 화면으로
   const complete = () => {
     setDraftElapsedSec(recorder.elapsedSec)
+    allowLeaveRef.current = true
     navigate(PATHS.COURSE_GPS_RESULT, { replace: true })
   }
-  const quit = () => navigate(PATHS.COURSE_CREATE, { replace: true })
+  const quit = () => {
+    allowLeaveRef.current = true
+    navigate(PATHS.COURSE_CREATE, { replace: true })
+  }
 
   return (
     <>
@@ -129,6 +138,25 @@ export default function CourseGpsRecordPage() {
         }
       >
         <p className={styles.modalText}>지금까지 기록한 경로({recorder.distanceKm.toFixed(2)}km)는 저장되지 않아요.</p>
+      </Modal>
+
+      {/* 하단 탭·뒤로 가기 등으로 화면을 벗어나려 할 때 */}
+      <Modal
+        open={blocker.state === 'blocked'}
+        onClose={() => blocker.reset()}
+        title="코스 기록을 그만둘까요?"
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={() => blocker.reset()}>
+              계속 기록
+            </Button>
+            <Button variant="danger" fullWidth onClick={() => blocker.proceed()}>
+              이동
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.modalText}>현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?</p>
       </Modal>
     </>
   )

@@ -36,7 +36,7 @@ npm run build   # 배포용 빌드
 
 ```
 src/
-├─ App.jsx                  ← 모든 화면 주소(Route) 목록. 새 화면은 여기에 등록
+├─ App.jsx                  ← 모든 화면 주소(Route) 목록. 새 화면은 여기에 등록 (createBrowserRouter — useBlocker 사용 가능)
 ├─ index.css                ← 전체 기본 스타일 (스크롤바 숨김 포함)
 ├─ styles/tokens.css        ← 색상·글자 크기·간격 등 디자인 값 ★
 │
@@ -53,7 +53,7 @@ src/
 │
 ├─ components/
 │  ├─ common/               ← 공통 컴포넌트 (버튼, 카드, 모달…) ★ 먼저 여기서 찾기
-│  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 더보기 메뉴, 하위 화면 헤더)
+│  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 탭 화면 전환(TabPanels), 더보기 메뉴, 하위 화면 헤더)
 │  ├─ icons/Icon.jsx        ← 모든 아이콘
 │  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, CourseTagPicker, KakaoRouteMap)
 │  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap, MeetingPointPicker)
@@ -112,13 +112,19 @@ src/
           ─(방장)[러닝 시작하기]→ 러닝 진행 ─[러닝 종료]→ 모임방("종료된 모임이에요")
 ```
 - 모임방 하단 버튼은 상황마다 하나만 보여요: 방장이면 `러닝 시작하기`, 참가자면 `참가 취소`, 아니면 `참가하기`. 정원이 찼으면 `모집 마감`이에요.
+- **하단 탭 전환** (`components/layout/TabPanels.jsx`): 탭 첫 화면(코스 생성·코스 목록·홈·모임 목록·마이페이지/로그인)끼리는 **하단 탭 순서 방향으로 슬라이드**하며 바뀌어요.
+  - 탭은 **처음 열 때 그려요**(안 연 탭은 API도 안 불러요). 한 번 연 탭은 React `<Activity>`로 숨겨 두기만 해서 **검색어·필터 같은 화면 상태가 그대로 남아요.** 숨겨진 동안은 effect가 멈추고, 다시 보이면 effect가 다시 돌아요(effect에서 불러오는 데이터는 탭을 열 때 새로 받아요).
+  - **스크롤 위치도 탭마다 기억**해요. 그래서 `ScrollToTop`은 탭 첫 화면끼리 이동할 때는 맨 위로 올리지 않아요.
+  - 코스 상세·모임방 같은 **하위 화면으로 들어갔다 돌아오면 탭 상태는 처음부터**예요(탭 영역이 새로 그려져요).
+  - 탭 첫 화면을 추가·변경하면 `BOTTOM_TABS`와 `TabPanels.jsx`의 `TAB_PAGES` 둘 다 고쳐요. `App.jsx`는 `TAB_ROOT_PATHS`로 자동으로 맞춰져요.
+  - 숨겨진 탭 안의 `<Navigate>`는 동작하지 않아요(effect가 멈춰 있어서). 보일 때만 이동해요.
 - **더보기 메뉴(햄버거)가 열려 있는지는 주소 `?menu=open`으로 관리**해요(`AppLayout.jsx`). 메뉴에서 이용안내 등으로 이동했다가 뒤로 가면 메뉴가 열린 화면으로 돌아오고, 메뉴가 열린 상태에서 뒤로 가면 메뉴만 닫혀요.
 - **모임은 한 번에 하나만 참가**할 수 있어요(방장 포함, 모집 중·러닝 중인 모임 기준 — `utils/meeting.js`의 `findMyActiveMeeting`). 참가 중이면 모임 목록 맨 위에 [참가 중]으로 고정되고, 다른 모임의 [참가]·[참가하기]를 누르면 `AlreadyJoinedModal` 안내가 떠요. 모임 개설도 막혀요.
 - **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
-- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
+- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **공유 이미지** (`pages/run/RunSharePage`, 그리기는 `utils/runShareImage.js`): 지도 캡처 대신 Canvas로 직접 그려요(카카오 지도 타일은 다른 출처라 캔버스 저장이 막혀요). 최종 크기는 1080×1920(9:16, 스토리 비율)이에요. 스토리 앱 UI에 가리지 않게 기본 카드의 글자·경로는 위 220px · 아래 280px 안쪽에 둬요.
   - **기본**: 러닝이 끝난 시각으로 배경이 바뀌어요 — 새벽(5~8시) · 낮(8~17시) · 노을(17~20시) · 밤.
@@ -175,7 +181,7 @@ src/
 1. `src/pages/<기능>/NewPage.jsx` + `NewPage.module.css` 만들기
 2. `constants/navigation.js`의 `PATHS`에 주소 추가
 3. `App.jsx`에 `<Route>` 추가
-   - 탭 화면(로고 헤더)이면 첫 번째 `<Route element={<AppLayout />}>` 안에
+   - 하단 탭 첫 화면이면 Route가 아니라 `BOTTOM_TABS`와 `components/layout/TabPanels.jsx`의 `TAB_PAGES`에 추가해요 (주소 등록은 자동)
    - 하위 화면(뒤로가기 헤더)이면 두 번째 `<Route element={<AppLayout showHeader={false} />}>` 안에 넣고, 페이지 맨 위에 `<SubHeader title="..." />`를 둬요.
 4. 하단 탭이나 더보기 메뉴에 넣어야 하면 `BOTTOM_TABS` / `MORE_MENU`에 추가해요. 하단 탭이 어떤 주소에서 선택돼 보일지는 `BottomNav.jsx`의 `isTabActive`에 있어요.
 
@@ -290,7 +296,9 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
-| 목록에서 스크롤한 채 상세로 가면 중간부터 보임 | `BrowserRouter`는 페이지가 바뀌어도 스크롤을 초기화하지 않음 | `components/layout/ScrollToTop.jsx`로 주소가 바뀔 때마다 맨 위로 |
+| 목록에서 스크롤한 채 상세로 가면 중간부터 보임 | `BrowserRouter`는 페이지가 바뀌어도 스크롤을 초기화하지 않음 | `components/layout/ScrollToTop.jsx`로 주소가 바뀔 때마다 맨 위로 (탭 첫 화면끼리는 제외 — TabPanels가 탭별 위치를 되돌려요) |
+| `useBlocker` 에러: *must be used within a data router* | `<BrowserRouter>`에서는 화면 이동 막기를 쓸 수 없음 | `App.jsx`를 `createBrowserRouter` + `RouterProvider`로 바꿨어요. Route 목록은 그대로 JSX로 써요 |
+| 탭 슬라이드 중 탭 안의 모달 위치가 어긋남 | 애니메이션 동안 탭 화면에 `transform`이 걸리면 그 안의 `position: fixed`가 화면이 아니라 탭 기준이 됨 | 슬라이드(280ms) 동안만 생기는 현상이에요. 끝나면 `transform`이 없어져서 정상이에요 |
 | 화면이 좌우로 살짝씩 밀림 | 페이지마다 스크롤바가 생겼다 사라짐 | `index.css`에서 **모든 스크롤바 숨김** (스크롤은 됨) |
 | 날짜·시간 칸에 아이콘이 2개 | 브라우저 기본 달력 아이콘 + 우리 아이콘 | 기본 아이콘을 투명하게 칸 전체에 덮음 (`Field.module.css`) |
 | `npm run lint` 에러: *Compilation Skipped / preserve-manual-memoization* | React Compiler 규칙: `useCallback` 의존성 배열 불일치 | **`useCallback`/`useMemo`를 직접 쓰지 않아도 돼요** (컴파일러가 최적화) |
@@ -315,7 +323,8 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 공지 상세 · 민원 상세 화면
 - [ ] 마이페이지 계정 관리(차단 목록 관리, 사용자 정보 수정, 로그아웃) 화면
 - [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
-- [ ] 러닝 중 다른 화면 이동 시 처리 정책
+- [ ] 러닝 중 다른 화면 이동 시 처리 정책 — 모임 러닝(`RunningPage`)은 아직 그대로. GPS 코스 기록은 이동 확인창으로 결정·적용
+- [x] 하단 탭 슬라이드 전환 · 탭 화면 유지 · 처음 열 때만 로딩
 - [x] 리뷰 API 연동 (목록·작성·수정·삭제, 사진 업로드)
 - [x] 리뷰 지형·노면·화장실·기타 태그 (태그 목록 API 연동)
 - [ ] 마이페이지 "내가 쓴 후기" API 연동
