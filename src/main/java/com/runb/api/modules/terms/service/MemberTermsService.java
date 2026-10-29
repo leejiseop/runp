@@ -47,16 +47,20 @@ public class MemberTermsService {
     /**
      * 회원가입 때 약관 동의를 저장한다.
      * 약관마다 가장 최근 개정본에 동의한 것으로 기록하고, 필수 약관에 동의하지 않았으면 가입을 막는다.
+     * 개인정보 처리방침(PRIVACY_POLICY)은 동의 항목이 아니라 안내 문서라 필수로 보지도, 저장하지도 않는다.
+     * 예전 화면은 개인정보 처리방침도 동의 목록에 넣어 보내므로, 보내도 오류 없이 무시한다.
      */
     @Transactional
     public void agreeOnSignup(Member member, Set<TermsType> agreedTypes) {
-        List<TermsRevision> latestRevisions = termsRevisionRepository.findLatestRevisions();
+        List<TermsRevision> latestRevisions = termsRevisionRepository.findLatestRevisions().stream()
+                .filter(revision -> revision.getTerms().getType() != TermsType.PRIVACY_POLICY)
+                .toList();
 
         Set<TermsType> registeredTypes = latestRevisions.stream()
                 .map(revision -> revision.getTerms().getType())
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(TermsType.class)));
         Set<TermsType> unknownTypes = agreedTypes.stream()
-                .filter(type -> !registeredTypes.contains(type))
+                .filter(type -> type != TermsType.PRIVACY_POLICY && !registeredTypes.contains(type))
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(TermsType.class)));
         if (!unknownTypes.isEmpty()) {
             throw new BadRequestException("등록되지 않은 약관입니다: " + unknownTypes);
