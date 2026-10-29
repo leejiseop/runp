@@ -62,4 +62,23 @@ public class CourseService {
 
         return CourseListResponse.from(courses);
     }
+
+    /**
+     * 내가 만든 코스 목록 (마이페이지 > 내 러닝 기록 > 만든 코스)
+     * 최신 등록순으로 한 페이지만, 코스 목록과 같은 카드 모양으로 돌려줌
+     * page·size 검사 기준은 코스 목록과 같음
+     *
+     * @param memberId 로그인한 회원 (토큰에서 꺼낸 값)
+     */
+    public CourseListResponse getMyCourses(Long memberId, int page, int size) {
+        if (page < 0) {
+            throw new BadRequestException("INVALID_PAGE");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("INVALID_PAGE_SIZE");
+        }
+
+        Pageable pageable = PageRequest.of(page, size, CourseSort.LATEST.toSort());
+        return CourseListResponse.from(courseRepository.findMyCourses(memberId, pageable));
+    }
 }
