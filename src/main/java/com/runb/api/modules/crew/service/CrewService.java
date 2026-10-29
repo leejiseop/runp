@@ -8,6 +8,9 @@ import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.crew.dto.CrewCreateRequest;
 import com.runb.api.modules.crew.dto.CrewCreateResponse;
+import com.runb.api.modules.crew.dto.CrewListResponse;
+import com.runb.api.modules.crew.dto.CrewSort;
+import com.runb.api.modules.crew.dto.CrewSummaryResponse;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
@@ -16,16 +19,21 @@ import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 모임 개설
+ * 모임 개설, 모임 목록 조회
  */
 @Service
 @RequiredArgsConstructor
@@ -41,6 +49,11 @@ public class CrewService {
     private static final int MAX_CREWS_PER_COURSE_AND_TIME = 3;
     private static final int DEFAULT_CONFIRM_MINUTES = 30;
     private static final int CONFIRM_MINUTES_UNIT = 5;
+    // 모임 목록 검색어 길이 (노션: 2~30자)
+    private static final int MIN_KEYWORD_LENGTH = 2;
+    private static final int MAX_KEYWORD_LENGTH = 30;
+    // 모임 목록 한 페이지 최대 개수
+    private static final int MAX_PAGE_SIZE = 20;
 
     private final CrewRepository crewRepository;
     private final CrewParticipantRepository crewParticipantRepository;
@@ -48,6 +61,61 @@ public class CrewService {
     private final MemberRepository memberRepository;
     private final MannerscoreRepository mannerscoreRepository;
     private final CrewNicknameGenerator crewNicknameGenerator;
+    private final Clock clock;
+
+    /**
+     * 모임 목록 조회
+     * 1. 파라미터 검사 (검색어 2~30자, page, size)
+     * 2. courseId 가 있으면 코스가 있는지 확인 (없으면 404)
+     * 3. 조회 시작 시각 = max(현재 시각, startAfter, date 의 0시) -> 이미 출발한 모임은 빠진다
+     *    date 가 있으면 다음 날 0시 전까지만
+     *    참가확정시간(출발 confirmMinute 분 전)이 지난 모임도 모집이 끝났으므로 빠진다 (현재 시각 기준)
+     * 4. DB에서 조건에 맞는 모임을 정렬 기준대로 한 페이지만 가져와서 응답 모양으로 바꿈
+     *
+     * @param memberId    로그인한 회원 (차단한 참가자가 있는지 계산용)
+     * @param includeFull false 면 정원이 찬 모임 제외
+     */
+    public CrewListResponse getCrews(Long memberId, Long courseId, String locationCode, String keyword,
+                                     LocalDate date, LocalDateTime startAfter, CrewSort sort,
+                                     boolean includeFull, int page, int size) {
+        String trimmedKeyword = keyword == null ? "" : keyword.strip();
+        if (!trimmedKeyword.isEmpty()
+                && (trimmedKeyword.length() < MIN_KEYWORD_LENGTH || trimmedKeyword.length() > MAX_KEYWORD_LENGTH)) {
+            throw new BadRequestException("검색어는 " + MIN_KEYWORD_LENGTH + "~" + MAX_KEYWORD_LENGTH + "자로 입력해야 합니다.");
+        }
+        if (page < 0) {
+            throw new BadRequestException("페이지 번호는 0 이상이어야 합니다.");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("페이지 크기는 1~" + MAX_PAGE_SIZE + " 사이여야 합니다.");
+        }
+        if (courseId != null && !courseRepository.existsByIdAndDeletedAtIsNull(courseId)) {
+            throw new NotFoundException("코스를 찾을 수 없습니다.");
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock).atZoneSameInstant(SEOUL).toOffsetDateTime();
+        OffsetDateTime startFrom = now;
+        if (startAfter != null) {
+            startFrom = latest(startFrom, startAfter.atZone(SEOUL).toOffsetDateTime());
+        }
+        OffsetDateTime startTo = null;
+        if (date != null) {
+            startFrom = latest(startFrom, date.atStartOfDay(SEOUL).toOffsetDateTime());
+            startTo = date.plusDays(1).atStartOfDay(SEOUL).toOffsetDateTime();
+        }
+
+        String code = locationCode == null ? "" : locationCode.strip();
+        Pageable pageable = PageRequest.of(page, size, sort.toSort());
+
+        Page<CrewSummaryResponse> crews = crewRepository
+                .searchCrews(memberId, courseId, code, trimmedKeyword, now, startFrom, startTo, includeFull, pageable)
+                .map(CrewSummaryResponse::from);
+        return CrewListResponse.from(crews);
+    }
+
+    private static OffsetDateTime latest(OffsetDateTime a, OffsetDateTime b) {
+        return a.isAfter(b) ? a : b;
+    }
 
     /**
      * 모임을 저장하고 요청자를 방장이자 첫 참가자로 등록한다
