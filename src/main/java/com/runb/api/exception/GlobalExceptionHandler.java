@@ -65,14 +65,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<StatusResponse> handleMessageNotReadable(HttpMessageNotReadableException e) {
         StatusResponse response = StatusResponse.of(400, "Message format is incorrect.");
-        log.error("Message format is incorrect.");
+        log.error("Message format is incorrect: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<StatusResponse> handleUnauthorized(UnauthorizedException e) {
         StatusResponse response = StatusResponse.of(401, e);
-        log.error(String.valueOf(e));
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
 
@@ -102,14 +101,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ServerException.class)
     public ResponseEntity<StatusResponse> handleServer(ServerException e) {
         StatusResponse response = StatusResponse.of(500, e);
-        log.error(String.valueOf(e));
+        log.error("Server exception", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<StatusResponse> handleRuntime(RuntimeException e) {
         StatusResponse response = StatusResponse.of(500, e);
-        log.error(String.valueOf(e));
+        log.error("Unhandled exception", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 
