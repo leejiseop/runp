@@ -51,6 +51,8 @@ public class SecurityConfig {
                         // 태그 목록(GET /api/tags)은 로그인 없이 조회 가능 (코스 상세·코스 등록·후기 작성의 태그 선택용)
                         // 태그 생성(POST /api/tags)은 계속 로그인 필요
                         .requestMatchers(HttpMethod.GET, "/api/tags").permitAll()
+                        // 공지 목록·상세는 로그인 없이 조회 가능
+                        .requestMatchers(HttpMethod.GET, "/api/notices", "/api/notices/*").permitAll()
 
                         .anyRequest().authenticated()
                 )
