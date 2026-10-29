@@ -17,7 +17,7 @@ const clampTransform = ({ x, y, scale, rotation }) => ({
 
 /**
  * 스티커 위치(카드 기준 px) → CSS
- * 위치·너비를 %로 줘서 미리보기 크기가 몇 px이든 최종 이미지(1080×1350)와 같은 자리에 보여요.
+ * 위치·너비를 %로 줘서 미리보기 크기가 몇 px이든 최종 이미지(1080×1920)와 같은 자리에 보여요.
  */
 export const toStickerStyle = ({ x, y, scale, rotation }) => ({
   left: `${(x / CARD_SIZE.width) * 100}%`,
@@ -58,7 +58,7 @@ export default function useStickerGesture({ stageRef, stickerRef, value, onCommi
     let start = null // 기준: 손가락 수가 바뀔 때마다 다시 잡아요 (안 그러면 손가락 하나를 뗄 때 스티커가 튀어요)
     let wheelTimer = null
 
-    // 화면 좌표 → 카드(1080×1350) 기준 좌표
+    // 화면 좌표 → 카드(1080×1920) 기준 좌표
     const toCardPoint = (event) => {
       const rect = stage.getBoundingClientRect()
       return {

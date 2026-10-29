@@ -11,7 +11,10 @@ import { projectToBox } from '@/utils/geo'
  * run: { courseName(없으면 null), endedAt(ISO), distanceKm, elapsedSec, points: [{ lat, lng }] }
  */
 
-export const CARD_SIZE = { width: 1080, height: 1350 } // 4:5 (인스타 피드 비율)
+export const CARD_SIZE = { width: 1080, height: 1920 } // 9:16 (인스타·카톡 스토리 비율)
+// 스토리 화면은 위(프로필·진행 막대)와 아래(답장 칸)를 앱 UI가 가려서, 글자·경로는 이 안쪽에만 둬요
+const STORY_SAFE_TOP = 220
+const STORY_SAFE_BOTTOM = 280
 export const STICKER_SIZE = { width: 900, height: 1180 } // 스티커 설계 크기 (아래 그리기 좌표의 기준)
 export const STICKER_BASE_WIDTH = 560 // 사진 위 스티커의 기본 너비 (카드 기준 px, 배율 1일 때)
 const STICKER_PIXEL_RATIO = 1.2 // 실제 픽셀 = 설계 크기 × 1.2 → 사진 위에서 2배로 키워도 덜 흐려요
@@ -67,7 +70,7 @@ export const prepareShareAssets = async (run) => {
 }
 
 /**
- * 고른 사진 → 카드 크기(1080×1350)로 가운데를 잘라 그린 캔버스
+ * 고른 사진 → 카드 크기(1080×1920)로 가운데를 잘라 그린 캔버스
  * 휴대폰 원본(수천만 화소)을 그대로 들고 있으면 iOS에서 메모리가 부족해서, 처음에 한 번 줄여 둬요.
  * imageOrientation: 'from-image' → 세로로 찍은 사진이 눕지 않게 (EXIF 회전 정보 반영)
  */
@@ -309,7 +312,7 @@ function drawStatsRow(ctx, run, x0, x1, top) {
 
 // ---------- 기본: 시간대 그라데이션 카드 ----------
 
-/** 기본 카드 1080×1350: 로고·시간대·날짜 / 가운데 큰 경로 / 아래 기록 3칸 */
+/** 기본 카드 1080×1920: 로고·시간대·날짜 / 가운데 큰 경로 / 아래 기록 3칸 (스토리 안전 영역 안) */
 export function drawGradientCard(run, logo) {
   const { width: W, height: H } = CARD_SIZE
   const [canvas, ctx] = createCanvas(W, H)
@@ -359,7 +362,7 @@ export function drawGradientCard(run, logo) {
   }
   ctx.restore()
 
-  drawLogo(ctx, tintLogo(logo, '#fff'), 72, 72, 84)
+  drawLogo(ctx, tintLogo(logo, '#fff'), 72, STORY_SAFE_TOP, 84)
 
   // 시간대 칩: "SUNSET RUN · 18:42"
   ctx.save()
@@ -368,15 +371,15 @@ export function drawGradientCard(run, logo) {
   const chip = `${theme.label} · ${formatClock(run.endedAt)}`
   ctx.fillStyle = 'rgba(255,255,255,0.16)'
   ctx.beginPath()
-  ctx.roundRect(72, 184, ctx.measureText(chip).width + 44, 52, 26)
+  ctx.roundRect(72, STORY_SAFE_TOP + 112, ctx.measureText(chip).width + 44, 52, 26)
   ctx.fill()
   ctx.fillStyle = theme.accent
   ctx.textBaseline = 'middle'
-  ctx.fillText(chip, 94, 211)
+  ctx.fillText(chip, 94, STORY_SAFE_TOP + 139)
   ctx.restore()
 
-  drawMeta(ctx, run, W - 72, 84)
-  drawRoute(ctx, run.points, { x: 90, y: 300, width: 900, height: 720 }, {
+  drawMeta(ctx, run, W - 72, STORY_SAFE_TOP + 12)
+  drawRoute(ctx, run.points, { x: 90, y: STORY_SAFE_TOP + 250, width: 900, height: H - STORY_SAFE_TOP - STORY_SAFE_BOTTOM - 520 }, {
     color: '#fff',
     lineWidth: 14,
     glow: { color: 'rgba(255,255,255,0.75)', blur: 36 },
@@ -385,9 +388,9 @@ export function drawGradientCard(run, logo) {
 
   ctx.fillStyle = 'rgba(10,16,48,0.3)'
   ctx.beginPath()
-  ctx.roundRect(56, 1080, W - 112, 200, 36)
+  ctx.roundRect(56, H - STORY_SAFE_BOTTOM - 200, W - 112, 200, 36)
   ctx.fill()
-  drawStatsRow(ctx, run, 56, W - 56, 1118)
+  drawStatsRow(ctx, run, 56, W - 56, H - STORY_SAFE_BOTTOM - 162)
   return canvas
 }
 
@@ -455,7 +458,7 @@ export function drawSticker(run, logo, tone = 'light') {
 }
 
 /**
- * 내 사진 + 스티커 → 최종 이미지 (1080×1350)
+ * 내 사진 + 스티커 → 최종 이미지 (1080×1920)
  * transform: { x, y, scale, rotation } — 스티커 가운데 위치(카드 기준 px)·배율·회전(라디안)
  */
 export function composePhotoImage(background, sticker, transform) {
