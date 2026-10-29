@@ -84,11 +84,23 @@
   appearance: none;
 }
 
-/* 날짜·시간 입력: 브라우저 기본 아이콘을 투명하게 펼쳐서 칸 어디를 눌러도 선택창이 열리게 */
+/* 날짜·시간 입력: 브라우저 기본 아이콘을 투명하게 펼쳐서 칸 어디를 눌러도 선택창이 열리게
+   iOS Safari: 기본 모양(appearance)에 자체 최소 너비가 있어서 width: 100% 를 줘도 칸 밖(오른쪽)으로 튀어나와요
+   → 기본 모양을 끄고 최소 너비를 0으로. 선택창(날짜·시간 휠)은 그대로 열려요 */
 .control[type='date'],
 .control[type='time'] {
   position: relative;
+  display: block;
+  min-width: 0;
   min-height: 50px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* iOS Safari: 선택한 값이 가운데 정렬되고 자체 너비를 가져서, 다른 입력칸처럼 왼쪽 정렬 + 칸에 맞게 */
+.control::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
 }
 
 .control::-webkit-calendar-picker-indicator {
