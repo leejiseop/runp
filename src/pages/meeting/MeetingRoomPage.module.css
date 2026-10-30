@@ -132,3 +132,28 @@
   border-radius: var(--radius-full);
   color: var(--color-text-disabled);
 }
+
+/* 모임 나가기 */
+.leaveHint {
+  font-size: var(--font-size-sm);
+  text-align: center;
+  color: var(--color-text-sub);
+}
+
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
+
+.formError {
+  padding-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
