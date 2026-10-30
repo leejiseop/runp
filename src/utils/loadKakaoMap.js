@@ -28,6 +28,26 @@ export default function loadKakaoMap() {
 }
 
 /**
+ * 좌표 → 시군구 코드 5자리 (예: { lat, lng } → '11680' 강남구)
+ * 법정동 코드(10자리) 앞 5자리라서 서버 자치구 코드(locationCode)와 같아요. 이름과 달리 다른 시·도의 같은 이름 구(부산 중구 등)와 겹치지 않아요.
+ * 지도 키가 없거나 찾지 못하면 null
+ */
+export async function getDistrictCode({ lat, lng }) {
+  try {
+    const kakao = await loadKakaoMap()
+    const geocoder = new kakao.maps.services.Geocoder()
+    return await new Promise((resolve) => {
+      geocoder.coord2RegionCode(lng, lat, (result, status) => {
+        const legal = status === kakao.maps.services.Status.OK && result.find((region) => region.region_type === 'B')
+        resolve(legal ? legal.code.slice(0, 5) : null)
+      })
+    })
+  } catch {
+    return null
+  }
+}
+
+/**
  * 좌표 → 구 이름 (예: { lat, lng } → '영등포구')
  * 지도 키가 없거나 찾지 못하면 null
  */

@@ -16,7 +16,7 @@ export const CREW_PAGE_SIZE = 10 // 목록 한 번에 불러오는 개수 (서�
 export const createCrew = (body) => client.post('/api/crews', body)
 
 /**
- * 모임 목록 (로그인 필요, page 방식)
+ * 모임 목록 (로그인 없이 조회 가능, page 방식)
  * 이미 출발했거나 참가확정시간이 지난 모임은 서버가 빼고 보내요.
  * @param courseId      이 코스의 모임만. 빈 값이면 전체
  * @param locationCode  자치구 코드 (예: "11680"). 빈 값이면 서울 전체
@@ -28,7 +28,7 @@ export const createCrew = (body) => client.post('/api/crews', body)
  *            crewDate("2026-10-25T07:30:00"), mannerLimit, maxParticipants, currentParticipants,
  *            goalPace("05:30" | null), hasBlockedParticipant, recruitmentStatus(RECRUITING | FULL) }],
  *            page, size, totalElements, hasNext }
- * 실패: 400(검색어·정렬·페이지 값 오류) · 401(로그인 필요) · 404(코스 없음)
+ * 실패: 400(검색어·정렬·페이지 값 오류) · 404(코스 없음)
  */
 export const getCrews = ({ courseId, locationCode, keyword, sort, includeFull = true, page = 0, size = CREW_PAGE_SIZE }) =>
   client.get('/api/crews/crewsList', {
