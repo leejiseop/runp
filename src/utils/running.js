@@ -21,7 +21,7 @@ export const getDistanceM = (a, b) => getDistanceKm(a, b) * 1000
 export const getMeetingStartAt = (meeting) => new Date(`${meeting.date}T${meeting.time}:00`)
 
 /**
- * 지금 시작할 수 있는지 — 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 출발지 30m 안
+ * 지금 시작할 수 있는지 — 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 출발지 15m 안
  * 늦게 와도 마감 전이면 시작할 수 있고, 종료 마감은 누가 언제 시작했든 같은 시각(약속 + 4시간)이에요
  * @returns { canStart, closed(마감이 지났는지), reason(못 하는 이유 문구, 할 수 있으면 null), distanceToStartM(위치를 모르면 null) }
  */
@@ -50,8 +50,8 @@ export const getStartAvailability = ({ meeting, position, now }) => {
 /**
  * 종료 버튼 종류
  * - DISCARD: 1km 미만 → 기록이 저장되지 않아요
- * - COMPLETE: 도착지 30m 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
- * - OUTSIDE: 도착지 30m 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
+ * - COMPLETE: 도착지 15m 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
+ * - OUTSIDE: 도착지 15m 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
  */
 export const getFinishMode = ({ distanceKm, position, endPoint }) => {
   if (distanceKm * 1000 < RUN_MIN_SAVE_DISTANCE_M) return 'DISCARD'

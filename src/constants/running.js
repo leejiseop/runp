@@ -1,7 +1,7 @@
 // 모임 러닝 규칙 — 서버(runp-api RunningRecordService)와 같은 값. 화면은 버튼을 켜고 끄는 데만 쓰고, 최종 판단은 서버가 해요.
 
 // 출발지에서 이 거리 안이어야 시작, 도착지에서 이 거리 안이어야 완주 인정 (m)
-export const RUN_ALLOWED_RADIUS_M = 30
+export const RUN_ALLOWED_RADIUS_M = 15
 
 // 약속 시간 이만큼 전부터 시작 가능 (분)
 export const RUN_START_OPEN_BEFORE_MIN = 5

@@ -41,7 +41,7 @@ export default function CrewRunPage() {
     )
   }
 
-  // 30m 판정·출발/도착 마커는 서버와 같은 모임 좌표로 해요 (모임 좌표는 코스 출발·도착점과 다를 수 있어요 — 순환 코스 등)
+  // 15m 판정·출발/도착 마커는 서버와 같은 모임 좌표로 해요 (모임 좌표는 코스 출발·도착점과 다를 수 있어요 — 순환 코스 등)
   // 모임 좌표가 없을 때만 코스의 출발·도착점으로 대신해요
   // TODO: 모임 상세 API(Tarantoss)가 생기면 mock 모임 대신 서버의 모임 좌표를 써요
   const meeting = {
@@ -67,7 +67,7 @@ export default function CrewRunPage() {
 
 const NO_POINTS = [] // 코스 경로·지나온 경로가 없을 때 (매번 새 배열을 만들지 않아 지도를 다시 그리지 않게)
 
-/** 준비: 약속 5분 전 이후 + 출발지 30m 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버) */
+/** 준비: 약속 5분 전 이후 + 출발지 15m 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버) */
 function RunReady({ meeting, course, runningCrewId }) {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)

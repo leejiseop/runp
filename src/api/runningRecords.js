@@ -3,7 +3,7 @@ import client from './client'
 
 /**
  * 모임 러닝 시작 (로그인 필요) — 모임 참가자 개인별로 시작해요
- * 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 모임 출발지 30m 안에서만 돼요 (서버가 모임에 저장된 출발지로 다시 검사해요)
+ * 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 모임 출발지 15m 안에서만 돼요 (서버가 모임에 저장된 출발지로 다시 검사해요)
  * @param body  { latitude, longitude (내 위치), startLatitude, startLongitude (모임 출발지) }
  *              TODO: 백엔드 refactor/#27 머지 후 좌표 필드 제거 — 그 뒤 서버는 startLatitude·startLongitude 를 받아도 무시해요
  *              (지금 dev 백엔드는 아직 필수라 계속 보내요)
@@ -21,7 +21,7 @@ export const startRunning = (crewId, body) => client.post(`/api/crews/${crewId}/
  * @returns { saved, runningRecordId, crewId, startedAt, endedAt, elapsedSeconds, distanceMeters,
  *            averagePaceSeconds (초/km), completionStatus ('COMPLETED' | 'INCOMPLETE'), distanceToEndMeters }
  *          saved=false 면 1km 미만이라 저장하지 않은 것 (runningRecordId·averagePaceSeconds·completionStatus 는 null)
- *          COMPLETED = 도착지 30m 안에서 종료 + 경로가 코스와 80% 이상 일치 (둘 중 하나라도 아니면 INCOMPLETE)
+ *          COMPLETED = 도착지 15m 안에서 종료 + 경로가 코스와 80% 이상 일치 (둘 중 하나라도 아니면 INCOMPLETE)
  * 실패: 400(운동 시간이 너무 김, 경로 개수·형식, 이 모임 기록이 아님) · 403(본인 기록 아님) · 404(기록 없음·정리됨) · 409(이미 종료)
  */
 export const finishRunning = (crewId, runningRecordId, body) =>
