@@ -4,7 +4,7 @@ import { getMyCourses } from '@/api/courses'
 import { getMyMannerscore } from '@/api/mannerscores'
 import { getMyReviews } from '@/api/reviews'
 import { getMyRunningRecords } from '@/api/runningRecords'
-import { Avatar, Button, Card, ListItem, SectionHeader } from '@/components/common'
+import { Avatar, Button, Card, ListItem, Modal, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import MannerGauge from '@/components/mypage/MannerGauge'
 import { guidePath, myRecordsPath, PATHS } from '@/constants/navigation'
@@ -15,6 +15,8 @@ import styles from './MyPage.module.css'
 export default function MyPage() {
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
+  const [logoutOpen, setLogoutOpen] = useState(false) // "로그아웃할까요?" 확인 창
+  const [loggingOut, setLoggingOut] = useState(false)
   const isLoggedIn = user !== null
   const myRunCount = useMyCount(isLoggedIn, fetchMyRunCount)
   const myCourseCount = useMyCount(isLoggedIn, fetchMyCourseCount)
@@ -22,6 +24,12 @@ export default function MyPage() {
 
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
+
+  // logout 은 실패해도 던지지 않고 user 를 지워요 → 위의 Navigate 로 로그인 화면에 가요
+  const confirmLogout = async () => {
+    setLoggingOut(true)
+    await logout()
+  }
 
   // 로그인 응답(user)에는 id·loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아래 MannerScoreCard 가 따로 불러와요.
   return (
@@ -74,10 +82,28 @@ export default function MyPage() {
           <ListItem icon="close" title="차단 목록 관리" to={PATHS.BLOCK_LIST} />
           <ListItem icon="edit" title="사용자 정보 수정" description="비밀번호 변경" to={PATHS.PASSWORD_CHANGE} />
           <ListItem icon="file" title="약관 동의 관리" to={PATHS.MY_TERMS} />
-          <ListItem icon="logout" title="로그아웃" onClick={logout} />
+          <ListItem icon="logout" title="로그아웃" onClick={() => setLogoutOpen(true)} />
           <ListItem icon="user" title="회원 탈퇴" to={PATHS.WITHDRAW} />
         </Card>
       </section>
+
+      <Modal
+        open={logoutOpen}
+        onClose={() => !loggingOut && setLogoutOpen(false)}
+        title="로그아웃할까요?"
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={() => setLogoutOpen(false)} disabled={loggingOut}>
+              취소
+            </Button>
+            <Button fullWidth onClick={confirmLogout} disabled={loggingOut}>
+              {loggingOut ? '로그아웃 중…' : '로그아웃'}
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.modalText}>다시 이용하려면 아이디와 비밀번호로 로그인해야 해요.</p>
+      </Modal>
     </div>
   )
 }

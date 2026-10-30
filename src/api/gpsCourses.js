@@ -2,7 +2,7 @@ import client from "./client"
 // client: 공통 통신 도구
 //  - 서버 주소(.env.local의 VITE_API_BASE_URL = http://localhost:8080)를 앞에 붙여 줌
 //  - 서버 응답 봉투 { code, message, data }에서 data만 꺼내서 돌려줌
-import { refineRunPath } from "@/utils/gpsCourse" // 좌표 정제 -> 2000개 이하 + 서버 형식 { latitude, longitude }
+import { refineRunPath } from "@/utils/gpsCourse" // 좌표 정제 -> 2000개 이하 + 서버 형식 { latitude, longitude, time }
 
 /**
  * 유사 코스 조회: 뛴 경로와 같은 코스가 이미 있는지 서버에 확인
@@ -21,7 +21,7 @@ import { refineRunPath } from "@/utils/gpsCourse" // 좌표 정제 -> 2000개 �
 export const findSimilarCourse = (points) => client
   .post('/api/gps/courses/similar',
     {
-      // 서버 CourseSimilarRequest의 path 칸 <- 정제한 좌표 (2000개 이하, { latitude, longitude })
+      // 서버 CourseSimilarRequest의 path 칸 <- 정제한 좌표 (2000개 이하, { latitude, longitude, time })
       path: refineRunPath(points),
     })
 

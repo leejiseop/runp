@@ -1,9 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { getErrorMessage } from '@/api/client'
+import { joinCrew } from '@/api/crewParticipants'
 import { getCrews } from '@/api/crews'
 import { getLocations } from '@/api/locations'
 import { Button, Checkbox, EmptyState, Input, Notice, PageTitle, SelectSheet } from '@/components/common'
 import Icon from '@/components/icons/Icon'
+import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
+import { CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE } from '@/constants/meeting'
+import { meetingRoomPath, PATHS } from '@/constants/navigation'
+import useAuthStore from '@/stores/useAuthStore'
 import styles from './MeetingListPage.module.css'
 
 // 정렬 값은 서버 CrewSort 와 같은 이름. 버튼을 누를 때마다 이 순서대로 바뀜
@@ -27,7 +34,16 @@ const SEARCH_DELAY_MS = 300 // 입력이 멈추고 이만큼 지나면 검색
 // "한ㄱ"처럼 자음·모음만 친 글자로 끝나면 아직 입력 중이라 검색하지 않음
 const endsWithJamo = (text) => /[ㄱ-ㅎㅏ-ㅣ]$/.test(text)
 
+// 참가에 실패하면 목록이 실제 상태와 달라진 것이라(삭제·마감·정원 참) 목록을 다시 불러와요
+const STALE_LIST_ERRORS = ['CREW_NOT_FOUND', 'RECRUITMENT_CLOSED', 'CREW_FULL']
+
 export default function MeetingListPage() {
+  const navigate = useNavigate()
+  const isLoggedIn = useAuthStore((state) => state.user !== null)
+  const [joiningId, setJoiningId] = useState(null) // 참가 요청을 보내는 중인 모임
+  const [joinError, setJoinError] = useState(null) // 참가 실패 안내 문구
+  const [alreadyInOtherCrew, setAlreadyInOtherCrew] = useState(false)
+
   const [keyword, setKeyword] = useState('') // 입력창에 보이는 글자
   const [searchKeyword, setSearchKeyword] = useState('') // 실제로 서버에 보내는 검색어
   const [locationCode, setLocationCode] = useState(ALL_LOCATIONS)
@@ -179,6 +195,35 @@ export default function MeetingListPage() {
     fetchCrews(page + 1)
   }
 
+  // [참가] → POST /api/crews/:crewId/participants → 성공하면 대기화면으로 이동
+  const join = (crew) => {
+    if (!isLoggedIn) {
+      navigate(`${PATHS.LOGIN}?tab=login`)
+      return
+    }
+    setJoiningId(crew.crewId)
+    joinCrew(crew.crewId)
+      .then(() => navigate(meetingRoomPath(crew.crewId)))
+      .catch((error) => {
+        setJoiningId(null)
+        // 이미 이 모임에 참가 중이면 대기화면으로 가면 돼요
+        if (error.serverMessage === 'ALREADY_JOINED') {
+          navigate(meetingRoomPath(crew.crewId))
+          return
+        }
+        if (error.serverMessage === 'ALREADY_IN_OTHER_CREW') {
+          setAlreadyInOtherCrew(true)
+          return
+        }
+        if (error.status === 401) {
+          setJoinError('로그인이 필요해요. 다시 로그인해 주세요.')
+          return
+        }
+        setJoinError(getErrorMessage(error, CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE))
+        if (STALE_LIST_ERRORS.includes(error.serverMessage)) refresh()
+      })
+  }
+
   // 불러오는 중이 아닐 때만 맨 아래를 지켜봄. 맨 아래가 보이면 다음 페이지를 불러옴
   const onSentinelVisible = useEffectEvent(loadMore)
   useEffect(() => {
@@ -279,7 +324,12 @@ export default function MeetingListPage() {
         <ul className={`${styles.list} ${status === 'refreshing' ? styles.refreshing : ''}`}>
           {crews.map((crew) => (
             <li key={crew.crewId}>
-              <MeetingListCard crew={crew} />
+              <MeetingListCard
+                crew={crew}
+                onJoin={join}
+                joining={joiningId === crew.crewId}
+                disabled={joiningId !== null}
+              />
             </li>
           ))}
         </ul>
@@ -292,6 +342,20 @@ export default function MeetingListPage() {
           더 불러오지 못했어요. 다시 시도
         </Button>
       )}
+
+      <Modal
+        open={joinError !== null}
+        onClose={() => setJoinError(null)}
+        title="모임에 참가하지 못했어요"
+        footer={
+          <Button fullWidth onClick={() => setJoinError(null)}>
+            확인
+          </Button>
+        }
+      >
+        <p className={styles.modalText}>{joinError}</p>
+      </Modal>
+      <AlreadyJoinedModal open={alreadyInOtherCrew} onClose={() => setAlreadyInOtherCrew(false)} />
     </>
   )
 }

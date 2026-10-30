@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { getCourse } from '@/api/courses'
+import { getCourse, likeCourse, unlikeCourse } from '@/api/courses'
 import { getReviews } from '@/api/reviews'
+import LoginRequiredModal from '@/components/auth/LoginRequiredModal'
 import { Badge, BottomCTA, Button, EmptyState, IconButton, SectionHeader, StatGrid } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import CourseRouteMap from '@/components/course/CourseRouteMap'
@@ -9,6 +10,7 @@ import ReviewModal from '@/components/course/ReviewModal'
 import SubHeader from '@/components/layout/SubHeader'
 import MeetingRow from '@/components/meeting/MeetingRow'
 import { meetingCreatePath, PATHS } from '@/constants/navigation'
+import useAuthStore from '@/stores/useAuthStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatNumber } from '@/utils/format'
 import { isRecruiting } from '@/utils/meeting'
@@ -34,6 +36,9 @@ export default function CourseDetailPage() {
     const [courseVersion, setCourseVersion] = useState(0) // 바뀌면 코스를 다시 불러옴 (다시 시도, 리뷰 모달 닫기)
     const [latestReviews, setLatestReviews] = useState([]) // 최신 후기 3개
     const [reviewOpen, setReviewOpen] = useState(false)
+    const isLoggedIn = useAuthStore((state) => state.user !== null) // 로그인했는지
+    const [liking, setLiking] = useState(false) // 좋아요 요청 중 (응답이 올 때까지 하트를 다시 못 누르게)
+    const [loginOpen, setLoginOpen] = useState(false) // 로그인 안내 창 열림 여부, 처음엔 flase 창 닫혀 있음
 
     // TODO: 모임 목록 API 가 나오면 서버에서 이 코스의 모집 중인 모임을 불러오도록 교체 (지금은 임시 데이터)
     const meetings = useMeetingStore((state) => state.meetings)
@@ -78,6 +83,40 @@ export default function CourseDetailPage() {
     const closeReview = () => {
         setReviewOpen(false)
         setCourseVersion((version) => version + 1)
+    }
+
+    // 하트 누르기: 안 눌렀으면 좋아요 등록, 눌렀으면 취소
+    const toggleLike = async () => {
+        // 비로그인이면 서버에 보내지 않고 로그인 안내 창만 띄움
+        if (!isLoggedIn) { // 로그인 안했으면
+            setLoginOpen(true) // 창 엶
+            return // 여기서 끝냄
+        }
+        if (liking) return // 응답을 기다리는 중이면 무시 (연속 클릭 방지)
+
+        setLiking(true) //요청 시작: 하트 잠금
+        try {
+            // 지금 눌려 있으면 취소, 아니면 등록
+            // result 예: {courseId: 5, liked: true, likeCount: 91}
+            const result = course.liked ? await unlikeCourse(course.courseId) : await likeCourse(course.courseId)
+            // 서버가 돌려준 최신 값으로 하트 모양과 좋아요 수를 바로 바꿈
+            // ...prev: 원래 코스 정보(이름, 거리, 태그 등)는 그대로 복사하고,
+            //          liked(하트 모양)·likeCount(좋아요 수) 두 값만 서버가 준 값으로 바꿈
+            // 화면에서 직접 +1/-1 하지 않고 서버가 준 likeCount 를 쓰는 이유
+            //   - 화면을 연 뒤 다른 사람이 눌렀을 수 있음 (예: 화면 90 -> 그사이 2명 -> 내가 누르면 실제는 93)
+            //   - 서버(CourseLikeService)가 DB 에서 바로 +1/-1 하고(동시에 눌러도 안 틀어짐),
+            //     같은 사람이 빠르게 두 번 누르면 잠금(@Lock)으로 한 번만 반영한 뒤, 최신 좋아요 수를 다시 읽어서 돌려줌
+            setCourse((prev) => ({ ...prev, liked: result.liked, likeCount: result.likeCount }))
+        } catch (error) {
+            if (error.status === 401) {
+                setLoginOpen(true) // 로그인이 만료된 경우
+            } else {
+                // 409(이미 누름)·404(이미 취소됨) 등: 화면 상태가 서버와 달라서 코스를 다시 불러와 맞춤
+                setCourseVersion((version) => version + 1)
+            }
+        } finally {
+            setLiking(false)
+        }
     }
 
     if (status === 'loading') {
@@ -133,11 +172,17 @@ export default function CourseDetailPage() {
                         <Icon name="mapPin" size={14} />
                         서울 · {course.locationName}
                     </p>
-                    {/* TODO: 좋아요 API 가 나오면 눌러서 좋아요·취소 연결 (지금은 내가 누른 상태와 개수만 보여줌) */}
-                    <span className={styles.likeChip}>
+                    {/* 하트를 누르면 좋아요 등록·취소 (비로그인이면 로그인 안내 창) */}
+                    <button
+                        type="button"
+                        className={styles.likeChip}
+                        onClick={toggleLike}
+                        disabled={liking}
+                        aria-pressed={course.liked}
+                    >
                         <Icon name="heart" size={14} filled={course.liked} className={course.liked ? styles.liked : ''} />
                         좋아요 {formatNumber(course.likeCount)}
-                    </span>
+                    </button>
                 </div>
                 {course.tags.length > 0 && (
                     <ul className={styles.tags}>
@@ -215,6 +260,13 @@ export default function CourseDetailPage() {
             </BottomCTA>
 
             <ReviewModal open={reviewOpen} onClose={closeReview} courseId={course.courseId} />
+
+            {/* 비로그인으로 하트를 눌렀을 때 뜨는 로그인 안내 창 */}
+            <LoginRequiredModal
+                open={loginOpen}
+                onClose={() => setLoginOpen(false)}
+                description="좋아요를 누르려면 먼저 로그인해 주세요."
+            />
         </>
     )
 }
