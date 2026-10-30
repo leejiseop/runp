@@ -31,7 +31,7 @@ export default function CourseDetailPage() {
     const courseId = Number(useParams().id)
     const [course, setCourse] = useState(null) // 코스 상세 API 응답
     const [status, setStatus] = useState('loading') // loading | idle | notFound | error
-    const [courseVersion, setCourseVersion] = useState(0) // 바뀌면 코스를 다시 불러와요 (다시 시도, 리뷰 모달 닫기)
+    const [courseVersion, setCourseVersion] = useState(0) // 바뀌면 코스를 다시 불러옴 (다시 시도, 리뷰 모달 닫기)
     const [latestReviews, setLatestReviews] = useState([]) // 최신 후기 3개
     const [reviewOpen, setReviewOpen] = useState(false)
 
@@ -119,20 +119,7 @@ export default function CourseDetailPage() {
         <>
             <SubHeader
                 title="코스 상세"
-                right={
-                    <>
-                        <IconButton icon="share" label="공유하기" size={22} onClick={() => shareCourse(course.courseName)} />
-                        {/* TODO: 좋아요 API 가 나오면 누르기·취소 연결 (지금은 내가 누른 상태만 보여줘요) */}
-                        <IconButton
-                            icon="heart"
-                            label={course.liked ? '좋아요 누름' : '좋아요'}
-                            size={22}
-                            filled={course.liked}
-                            aria-pressed={course.liked}
-                            className={course.liked ? styles.liked : ''}
-                        />
-                    </>
-                }
+                right={<IconButton icon="share" label="공유하기" size={22} onClick={() => shareCourse(course.courseName)} />}
             />
 
             <div className={styles.map}>
@@ -141,12 +128,17 @@ export default function CourseDetailPage() {
 
             <section className={styles.info}>
                 <h2 className={styles.title}>{course.courseName}</h2>
-                <p className={styles.address}>
-                    <Icon name="mapPin" size={14} />
-                    서울 · {course.locationName}
-                </p>
-                {course.description && <p className={styles.description}>{course.description}</p>}
-                {course.photoUrl && <img src={course.photoUrl} alt={`${course.courseName} 사진`} className={styles.image} />}
+                <div className={styles.meta}>
+                    <p className={styles.address}>
+                        <Icon name="mapPin" size={14} />
+                        서울 · {course.locationName}
+                    </p>
+                    {/* TODO: 좋아요 API 가 나오면 눌러서 좋아요·취소 연결 (지금은 내가 누른 상태와 개수만 보여줌) */}
+                    <span className={styles.likeChip}>
+                        <Icon name="heart" size={14} filled={course.liked} className={course.liked ? styles.liked : ''} />
+                        좋아요 {formatNumber(course.likeCount)}
+                    </span>
+                </div>
                 {course.tags.length > 0 && (
                     <ul className={styles.tags}>
                         {course.tags.map((tag) => (
@@ -158,13 +150,14 @@ export default function CourseDetailPage() {
                         ))}
                     </ul>
                 )}
+                {course.description && <p className={styles.description}>{course.description}</p>}
+                {course.photoUrl && <img src={course.photoUrl} alt={`${course.courseName} 사진`} className={styles.image} />}
             </section>
 
             <StatGrid
                 items={[
-                    { label: '거리', value: formatDistance(course.distanceM / 1000) },
-                    { label: '완주', value: `${formatNumber(course.completionCount)}명` },
-                    { label: '좋아요', value: formatNumber(course.likeCount) },
+                    { label: '거리', icon: 'route', value: formatDistance(course.distanceM / 1000) },
+                    { label: '완주', icon: 'run', value: `${formatNumber(course.completionCount)}명` },
                 ]}
             />
 

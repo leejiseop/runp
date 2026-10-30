@@ -41,6 +41,13 @@ const PATHS = {
       <path d="M19 19a3 3 0 0 1-3 2h-2" />
     </>
   ),
+  // 달리는 사람 (Tabler Icons "run", MIT 라이선스)
+  run: (
+    <>
+      <circle cx="13" cy="4" r="1" />
+      <path d="M4 17l5 1l.75-1.5M15 21v-4l-4-3l1-6M7 12V9l5-1l3 3l3 1" />
+    </>
+  ),
   route: (
     <>
       <circle cx="6" cy="19" r="2" />
