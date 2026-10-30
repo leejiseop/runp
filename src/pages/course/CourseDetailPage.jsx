@@ -1,23 +1,30 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import { getErrorMessage } from '@/api/client'
+import { joinCrew } from '@/api/crewParticipants'
+import { getCrews } from '@/api/crews'
 import { getCourse, likeCourse, unlikeCourse } from '@/api/courses'
 import { getReviews } from '@/api/reviews'
 import LoginRequiredModal from '@/components/auth/LoginRequiredModal'
-import { Badge, BottomCTA, Button, EmptyState, IconButton, SectionHeader, StatGrid } from '@/components/common'
+import { Badge, BottomCTA, Button, EmptyState, IconButton, Modal, SectionHeader, StatGrid } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import CourseRouteMap from '@/components/course/CourseRouteMap'
 import ReviewModal from '@/components/course/ReviewModal'
 import SubHeader from '@/components/layout/SubHeader'
-import MeetingRow from '@/components/meeting/MeetingRow'
-import { meetingCreatePath, PATHS } from '@/constants/navigation'
+import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
+import MeetingListCard from '@/components/meeting/MeetingListCard'
+import { CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE } from '@/constants/meeting'
+import { meetingCreatePath, meetingRoomPath, PATHS } from '@/constants/navigation'
 import useAuthStore from '@/stores/useAuthStore'
-import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatNumber } from '@/utils/format'
-import { isRecruiting } from '@/utils/meeting'
 import { formatReviewDate } from '@/utils/review'
 import styles from './CourseDetailPage.module.css'
 
 const LATEST_REVIEW_COUNT = 3 // 상세 화면에 보여줄 최신 후기 개수 (명세 3.3)
+const OPEN_CREW_COUNT = 3 // 상세 화면에 보여줄 모집 중인 모임 개수
+
+// 참가 실패 중 "목록이 바뀌었다"는 뜻인 에러 -> 모임 목록을 다시 불러옴 (모임 목록 화면과 같은 기준)
+const STALE_CREW_ERRORS = ['CREW_NOT_FOUND', 'RECRUITMENT_CLOSED', 'CREW_FULL']
 
 const shareCourse = async (title) => {
     const url = window.location.href
@@ -31,6 +38,7 @@ const shareCourse = async (title) => {
 
 export default function CourseDetailPage() {
     const courseId = Number(useParams().id)
+    const navigate = useNavigate()
     const [course, setCourse] = useState(null) // 코스 상세 API 응답
     const [status, setStatus] = useState('loading') // loading | idle | notFound | error
     const [courseVersion, setCourseVersion] = useState(0) // 바뀌면 코스를 다시 불러옴 (다시 시도, 리뷰 모달 닫기)
@@ -38,11 +46,15 @@ export default function CourseDetailPage() {
     const [reviewOpen, setReviewOpen] = useState(false)
     const isLoggedIn = useAuthStore((state) => state.user !== null) // 로그인했는지
     const [liking, setLiking] = useState(false) // 좋아요 요청 중 (응답이 올 때까지 하트를 다시 못 누르게)
-    const [loginOpen, setLoginOpen] = useState(false) // 로그인 안내 창 열림 여부, 처음엔 flase 창 닫혀 있음
+    const [loginDescription, setLoginDescription] = useState(null) // 로그인 안내 창 문구 (null 이면 창 닫힘)
 
-    // TODO: 모임 목록 API 가 나오면 서버에서 이 코스의 모집 중인 모임을 불러오도록 교체 (지금은 임시 데이터)
-    const meetings = useMeetingStore((state) => state.meetings)
-    const openMeetings = meetings.filter((m) => m.courseId === courseId && isRecruiting(m))
+    // 이 코스에서 모집 중인 모임
+    const [crews, setCrews] = useState([]) // 화면에 보여줄 모임 (최대 3개)
+    const [crewCount, setCrewCount] = useState(0) // 이 코스의 모집 중인 모임 전체 수 (제목 옆 숫자)
+    const [crewVersion, setCrewVersion] = useState(0) // 바뀌면 모임 목록을 다시 불러옴 (참가 실패로 목록이 바뀐 경우)
+    const [joiningId, setJoiningId] = useState(null) // 참가 요청을 보내는 중인 모임
+    const [joinError, setJoinError] = useState(null) // 참가 실패 안내 문구
+    const [alreadyInOtherCrew, setAlreadyInOtherCrew] = useState(false) // 다른 모임에 이미 참가 중
 
     // 코스 상세 불러오기 (화면이 열릴 때, courseVersion 이 바뀔 때)
     useEffect(() => {
@@ -74,6 +86,27 @@ export default function CourseDetailPage() {
         }
     }, [courseId, courseVersion])
 
+    // 이 코스에서 모집 중인 모임 (서버가 출발했거나 참가 확정 시간이 지난 모임은 빼고 줌)
+    // - courseId: 이 코스의 모임만 / includeFull: false 면 정원이 찬 모임은 뺌
+    useEffect(() => {
+        let ignore = false
+        getCrews({ courseId, includeFull: false, size: OPEN_CREW_COUNT })
+            .then((data) => {
+                if (ignore) return
+                setCrews(data.crews)
+                setCrewCount(data.totalElements)
+            })
+            .catch(() => {
+                // 불러오지 못하면 모임이 없는 것처럼 보여줌 (코스 정보는 그대로 볼 수 있게)
+                if (ignore) return
+                setCrews([])
+                setCrewCount(0)
+            })
+        return () => {
+            ignore = true
+        }
+    }, [courseId, crewVersion])
+
     const retry = () => {
         setStatus('loading')
         setCourseVersion((version) => version + 1)
@@ -88,13 +121,13 @@ export default function CourseDetailPage() {
     // 하트 누르기: 안 눌렀으면 좋아요 등록, 눌렀으면 취소
     const toggleLike = async () => {
         // 비로그인이면 서버에 보내지 않고 로그인 안내 창만 띄움
-        if (!isLoggedIn) { // 로그인 안했으면
-            setLoginOpen(true) // 창 엶
-            return // 여기서 끝냄
+        if (!isLoggedIn) {
+            setLoginDescription('좋아요를 누르려면 먼저 로그인해 주세요.')
+            return
         }
         if (liking) return // 응답을 기다리는 중이면 무시 (연속 클릭 방지)
 
-        setLiking(true) //요청 시작: 하트 잠금
+        setLiking(true) // 요청 시작: 하트 잠금
         try {
             // 지금 눌려 있으면 취소, 아니면 등록
             // result 예: {courseId: 5, liked: true, likeCount: 91}
@@ -109,7 +142,7 @@ export default function CourseDetailPage() {
             setCourse((prev) => ({ ...prev, liked: result.liked, likeCount: result.likeCount }))
         } catch (error) {
             if (error.status === 401) {
-                setLoginOpen(true) // 로그인이 만료된 경우
+                setLoginDescription('로그인이 만료됐어요. 다시 로그인해 주세요.')
             } else {
                 // 409(이미 누름)·404(이미 취소됨) 등: 화면 상태가 서버와 달라서 코스를 다시 불러와 맞춤
                 setCourseVersion((version) => version + 1)
@@ -117,6 +150,39 @@ export default function CourseDetailPage() {
         } finally {
             setLiking(false)
         }
+    }
+
+    // 모임 참가 (모임 목록 화면의 참가와 같은 방식)
+    const join = (crew) => {
+        // 비로그인이면 서버에 보내지 않고 로그인 안내 창만 띄움
+        if (!isLoggedIn) {
+            setLoginDescription('모임에 참가하려면 먼저 로그인해 주세요.')
+            return
+        }
+        setJoiningId(crew.crewId)
+        joinCrew(crew.crewId)
+            .then(() => navigate(meetingRoomPath(crew.crewId))) // 참가 성공 -> 대기화면
+            .catch((error) => {
+                setJoiningId(null)
+                // 이미 이 모임에 참가 중이면 대기화면으로 가면 됨
+                if (error.serverMessage === 'ALREADY_JOINED') {
+                    navigate(meetingRoomPath(crew.crewId))
+                    return
+                }
+                // 출발 전인 다른 모임에 이미 참가 중 -> 안내 창
+                if (error.serverMessage === 'ALREADY_IN_OTHER_CREW') {
+                    setAlreadyInOtherCrew(true)
+                    return
+                }
+                if (error.status === 401) {
+                    setLoginDescription('로그인이 만료됐어요. 다시 로그인해 주세요.')
+                    return
+                }
+                // 정원 참·모집 마감·매너점수 부족 등 -> 실패 문구
+                setJoinError(getErrorMessage(error, CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE))
+                // 그사이 모임이 마감되거나 없어졌으면 목록을 다시 불러옴
+                if (STALE_CREW_ERRORS.includes(error.serverMessage)) setCrewVersion((version) => version + 1)
+            })
     }
 
     if (status === 'loading') {
@@ -235,18 +301,25 @@ export default function CourseDetailPage() {
                 <SectionHeader
                     title={
                         <>
-                            이 코스에서 모집중 <span className={styles.highlight}>{openMeetings.length}</span>
+                            이 코스에서 모집중 <span className={styles.highlight}>{crewCount}</span>
                         </>
                     }
-                    moreTo={PATHS.MEETING_LIST}
+                    // 전체보기: 모임 목록으로 이동하면서 이 코스 번호를 넘김 (모임 목록이 courseId 로 거르는 건 모임 담당 작업)
+                    moreTo={`${PATHS.MEETING_LIST}?courseId=${course.courseId}`}
                 />
-                {openMeetings.length === 0 ? (
+                {crews.length === 0 ? (
                     <p className={styles.emptyText}>아직 모집 중인 모임이 없어요. 첫 모임을 열어보세요!</p>
                 ) : (
                     <ul className={styles.meetings}>
-                        {openMeetings.map((meeting) => (
-                            <li key={meeting.id}>
-                                <MeetingRow meeting={meeting} />
+                        {crews.map((crew) => (
+                            <li key={crew.crewId}>
+                                {/* 모임 목록 화면과 같은 카드 (참가 버튼, 차단한 러너 표시 포함) */}
+                                <MeetingListCard
+                                    crew={crew}
+                                    onJoin={join}
+                                    joining={joiningId === crew.crewId}
+                                    disabled={joiningId !== null}
+                                />
                             </li>
                         ))}
                     </ul>
@@ -261,12 +334,27 @@ export default function CourseDetailPage() {
 
             <ReviewModal open={reviewOpen} onClose={closeReview} courseId={course.courseId} />
 
-            {/* 비로그인으로 하트를 눌렀을 때 뜨는 로그인 안내 창 */}
+            {/* 비로그인으로 하트·참가를 눌렀을 때 뜨는 로그인 안내 창 (문구는 누른 버튼에 따라 다름) */}
             <LoginRequiredModal
-                open={loginOpen}
-                onClose={() => setLoginOpen(false)}
-                description="좋아요를 누르려면 먼저 로그인해 주세요."
+                open={loginDescription !== null}
+                onClose={() => setLoginDescription(null)}
+                description={loginDescription}
             />
+
+            {/* 모임 참가 실패 안내 (모임 목록 화면과 같은 창) */}
+            <Modal
+                open={joinError !== null}
+                onClose={() => setJoinError(null)}
+                title="모임에 참가하지 못했어요"
+                footer={
+                    <Button fullWidth onClick={() => setJoinError(null)}>
+                        확인
+                    </Button>
+                }
+            >
+                <p className={styles.modalText}>{joinError}</p>
+            </Modal>
+            <AlreadyJoinedModal open={alreadyInOtherCrew} onClose={() => setAlreadyInOtherCrew(false)} />
         </>
     )
 }
