@@ -257,7 +257,7 @@ src/
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(`points`)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유. 직접 그리기는 찍은 지점(`anchors`)·구간(`segments`)·순환 여부(`isLoop`)도 갖고, `points`는 구간들을 합쳐 자동으로 채워요 | 메모리 (새로 만들기 시작할 때 초기화) |
 | `useScreenLockStore.js` | 화면 잠금 여부 — GPS 코스 기록 화면이 잠그고 풀어요. 잠겨 있으면 하단 탭을 배경색으로 가림 | 메모리 (기록 화면을 벗어나면 풀림) |
-| `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
+| `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | `user`만 **localStorage** (탭을 닫아도 로그인 유지). access token은 메모리, refresh token은 서버가 HttpOnly 쿠키로 관리 |
 
 ```jsx
 // 꺼내 쓰는 법
@@ -282,6 +282,8 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
   ```
 - 실패하면 `ApiError`(`status`, `serverMessage`)를 던져요. 화면 문구는 `getErrorMessage(error, 문구표, 기본문구)`로 바꿔요 (예: `constants/review.js`의 `REVIEW_ERROR_MESSAGES`). 서버 message가 이미 화면 문구인 로그인·회원가입은 문구표 자리에 `null`을 넣어 그대로 보여줘요.
 - **로그인 토큰**: 로그인하면 `api/authInterceptor.js`가 요청마다 `Authorization: Bearer {accessToken}`을 붙이고, 401이 오면 refresh token으로 재발급해서 한 번 다시 보내요. 각 API 파일에서 따로 할 일은 없어요.
+  - access token은 **메모리에만** 있어요(저장소에 안 써요). 새로고침·탭을 다시 열어 사라지면, 첫 요청 전에 자동으로 다시 받아요.
+  - refresh token은 서버가 **HttpOnly 쿠키**(`refresh_token`, `Path=/api/auth`)로 내려줘요. JS로는 읽을 수 없고, 브라우저가 재발급·로그아웃 요청에 알아서 실어 보내요(`client.js`의 `withCredentials: true`).
 - **이미지**는 `api/images.js`의 `uploadImage(file, IMAGE_PURPOSE.REVIEW)`로 S3에 바로 올리고, 받은 `imageKey`만 각 API에 넘겨요. (S3 버킷 CORS에 프론트 주소의 PUT 허용이 필요해요)
 - **보행자 경로(ORS)** 는 `api/courses.js`의 `getWalkingRoute({ from, to }, signal)`로 우리 서버(`POST /api/courses/ors`)를 거쳐 받아요. ORS 키는 브라우저에 노출되면 누구나 호출 한도를 써버릴 수 있어서 **서버에만 두고, 프론트 `.env`에 넣지 않아요.** (카카오맵 JS 키는 등록한 도메인에서만 동작해서 프론트에 둬도 돼요)
 - 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
