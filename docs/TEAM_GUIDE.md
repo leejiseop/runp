@@ -94,9 +94,9 @@ src/
 | `/courses/new/confirm?method=draw` | 코스 확인 (경로 썸네일·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
 | `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
-| `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
+| `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외). [참가]는 `api/crewParticipants.js` (POST `/api/crews/{crewId}/participants`) → 성공하면 모임방으로 이동, 실패하면 안내창(정원 참·모집 종료·매너점수 미달 등). 로그인 전이면 로그인 화면으로 | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
 | `/meetings/new?courseId=1` | 모임 개설 | `pages/meeting/MeetingCreatePage` | 뒤로가기 |
-| `/meetings/:id` | 모임방 (참가자·댓글) | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
+| `/meetings/:id` | 모임방 (참가자·댓글). [모임 나가기] → 안내창 [예] → DELETE `/api/crews/{crewId}/participants/me` → 모임 목록으로. 방장 위임·마지막 사람이면 모임 삭제는 서버가 해요. 참가 확정 시간이 지나면 버튼 대신 안내만 보여요 | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
 | `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
 | `/mypage` | 마이페이지 (계정정보 · 매너점수 · 러닝 기록 · 계정 관리) | `pages/mypage/MyPage` | 로고 + 햄버거 |
 | `/mypage/records?tab=runs` | 내 러닝 기록 (runs / courses / reviews) | `pages/mypage/MyRecordsPage` | 뒤로가기 |
@@ -137,6 +137,15 @@ src/
 - 주소로 바로 들어오는 경우는 `components/layout/RequireLocationConsent`(GPS 코스 준비·기록, 모임 러닝 Route)가 막아요. 동의 전에는 화면을 그리지 않아 위치도 읽지 않아요.
 - **홈 추천 코스·모집 중 모임** (`hooks/useMyDistrict.js`): 동의한 회원만 내 위치를 한 번 읽어서 자치구를 찾아요(카카오 좌표 → 법정동 코드 앞 5자리 = 서버 `locationCode`). 로그인 전·미동의·위치 권한 거부·서울 밖이면 서울 전체에서 골라요. 미동의 회원에게는 [내 위치로 보기]가 보이고, 누르면 동의 모달이 떠요.
 - **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(1km 이상일 때만 활성, `MIN_COURSE_KM` — 직접 그리기와 같은 최소 거리)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
+- **GPS 순환(LOOP) 판정** (`hooks/useGpsCourseRecorder.js`): 기록 중에 출발점(경로 첫 지점) **15m 이내**로 돌아오면 순환 코스로 판정해서(`isLoop`, `useCourseDraftStore`) 등록할 때 `courseType: 'LOOP'`로 보내요. 아니면 `'ONE_WAY'`. 서버는 이 값을 다시 판정하지 않고 저장해요.
+  - **출발점 보정:** 처음 받은 위치는 부정확한 경우가 많아서, 기록 시작 후 **5초** 동안 더 정확한(오차가 작은) 위치가 오면 첫 지점을 그 위치로 바꿔요.
+  - **판정 조건:** 기록 거리 **1km 이상** + **일시정지가 아닐 때** + **오차 15m 이하 위치만**. 기록은 오차 50m까지 받지만(`useCurrentPosition`), 그 정도 오차로는 15m 판정을 믿을 수 없어서 판정에만 기준을 높였어요. 오차가 큰 위치는 판정에서 무시해요(연속 횟수에도 영향 없음).
+  - **확정:** 반경 안 위치가 **2번 연속**이면 순환, 반경 밖 위치가 **2번 연속**이면 해제(출발점을 지나쳐 계속 달리는 경우). 판정이 깜빡이지 않게 하려는 거예요.
+  - 신호가 나쁜 곳에서는 출발점에 돌아와도 순환으로 안 잡힐 수 있어요(그러면 편도로 등록). 숫자는 파일 맨 위 상수(`START_PICK_MS`, `LOOP_ACCURACY_M`, `LOOP_CONFIRM_COUNT`)와 `utils/gpsCourse.js`의 `LOOP_RADIUS_M`에 있어요.
+  - 기록 훅이 `isLoop`·`distanceFromStartM`(출발점까지 거리)을 돌려줘요 — 지도 표시·경로 닫기 같은 시각화는 아직 없어요(TODO).
+- **GPS 지점 시각:** GPS 기록 지점은 `{ lat, lng, time }`이에요. `time`은 브라우저가 위치를 잰 시각(ms, `useCurrentPosition`의 `position.time`)이에요. 서버로 보낼 때 `refineRunPath`(`utils/gpsCourse.js`)가 `{ latitude, longitude, time }`으로 바꿔요 — `time`은 ISO 문자열(예: `"2026-10-30T06:00:00.000Z"`, 서버 `OffsetDateTime`), 시각이 없는 점(지도 그리기)은 `null`. 유사 코스 조회·코스 등록·완주 기록 세 API가 모두 이 함수를 거쳐요.
+  - 러닝 `startedAt`/`endedAt`은 첫·마지막 지점의 시각이에요(`getRunTimes`). 시각이 없으면 "지금 − 운동 시간"으로 계산해요.
+  - 서버 `CoordinateRequest`에 `time` 필드가 있어야 저장돼요(백엔드).
 - **GPS 기록 중 화면 잠금** (오작동 방지, 기록하는 동안 화면이 계속 켜져 있어서): 기록 화면은 **처음부터 잠겨 있어요.** 잠겨 있으면 지도 아래 버튼 자리에 **[밀어서 잠금 해제]**(손잡이 72px)(`components/course/SlideToUnlock.jsx`)만 보이고, [기록 그만두기]와 상단 [<] 버튼은 숨겨지고(`SubHeader`의 `hideBack`), 지도는 손으로 끌거나 확대·축소할 수 없고(`KakaoRouteMap`의 `locked`, 내 위치 따라가기는 그대로), **하단 탭은 페이지 배경색으로 가려져서 안 보이고 누를 수 없어요**(자리는 그대로라 풀릴 때 화면이 안 움직여요). 끝까지(90% 이상) 밀어야 풀리고 덜 밀면 제자리로 돌아가요. 풀면 [일시정지]/[재시작]·[기록 완료]·[기록 그만두기]·[<]가 보이고 지도도 움직일 수 있고, **5초 동안 버튼을 안 누르면 다시 잠겨요**(버튼을 누를 때마다 5초가 다시 시작). 잠금 상태는 하단 탭도 봐야 해서 `stores/useScreenLockStore.js`에 있고, 기록 화면을 벗어나면 항상 풀려요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **공유 이미지** (`pages/run/RunSharePage`, 그리기는 `utils/runShareImage.js`): 지도 캡처 대신 Canvas로 직접 그려요(카카오 지도 타일은 다른 출처라 캔버스 저장이 막혀요). 최종 크기는 1080×1920(9:16, 스토리 비율)이에요. 스토리 앱 UI에 가리지 않게 기본 카드의 글자·경로는 위 220px · 아래 280px 안쪽에 둬요.
