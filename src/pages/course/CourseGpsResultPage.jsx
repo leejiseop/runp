@@ -30,10 +30,10 @@ import SubHeader from '@/components/layout/SubHeader'
 import { GPS_COURSE_ERROR_MESSAGES } from "@/constants/gpsCourse"
 import { courseConfirmPath, myRecordsPath, PATHS } from '@/constants/navigation'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
-import useRunRecordStore from '@/stores/useRunRecordStore'
 import { formatElapsed, formatPace } from '@/utils/format'
 import { getTotalDistanceKm } from '@/utils/geo'
 import { getTodayDotString } from '@/utils/review'
+import { refineRunPath } from "@/utils/gpsCourse" // 좌표 정제
 import styles from './CourseGpsResultPage.module.css'
 
 // GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
@@ -52,9 +52,6 @@ export default function CourseGpsResultPage() {
   // 코스 기록 화면에서 넘어온 값
   const points = useCourseDraftStore((state) => state.points)
   const elapsedSec = useCourseDraftStore((state) => state.elapsedSec)
-
-  // 가짜 러닝 기록 저장소 (마이페이지 목업이 읽음) — TODO: 내 기록 API 연결 후 삭제
-  const addRecord = useRunRecordStore((state) => state.addRecord)
 
   // 이 화면이 기억하는 값
   const [matchedCourse, setMatchedCourse] = useState(null)  // 서버가 찾은 같은 코스, 없으면 null
@@ -127,15 +124,12 @@ export default function CourseGpsResultPage() {
       const startedAt = new Date(endedAt.getTime() - elapsedSec * 1000)
 
       const result = await createCourseRecord(matchedCourse.courseId, {
-        path: points.map(({ lat, lng }) => ({
-          latitude: lat, longitude: lng })), // 서버 좌표 이름으로
+        // [가는 곳] 서버 CourseRecordCreateRequest.path -> 서버가 이 경로로 완주 재판정 + 거리 다시 계산
+        path: refineRunPath(points),
         startedAt: startedAt.toISOString(),
         endedAt: endedAt.toISOString(),
         elapsedSec,
       })
-
-      // 가짜 러닝 기록에도 넣어 둠 (마이페이지가 아직 목업) - TODO: 내 기록 API 연결 후 삭제
-      addRecord({courseId: matchedCourse.courseId, points, distanceKm, elapsedSec, date: today})
 
       setRecord(result) // 서버 응답을 화면에 보여주는 용도 -> 결과 창이 열림
     } catch (error) {
@@ -158,8 +152,7 @@ export default function CourseGpsResultPage() {
       return
     }
 
-    // 가짜 러닝 코스 기록 (코스 확인 화면에서 코스를 만든 뒤 linkLatestRecord로 연결) - TODO: 내 기록 API 연결 후 삭제
-    addRecord({courseId: null, points, distanceKm, elapsedSec, date: today})
+    // 러닝 기록은 코스 확인 화면에서 [코스 생성]할 때 서버가 첫 기록으로 같이 저장해요
     // 경로는 useCourseDraftStore에 그대로 남아 있어서 코스 확인 화면이 다시 읽음
     navigate(courseConfirmPath('gps'), {replace: true}) // replace: 뒤로 가기로 이 화면에 돌아오지 않게
   }

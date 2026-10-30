@@ -5,12 +5,6 @@
   padding: var(--space-4);
 }
 
-/* 내가 참가 중인 모임 강조 */
-.joined {
-  border: 1.5px solid var(--color-primary);
-  background: var(--color-primary-light);
-}
-
 /* 왼쪽: 날짜 + 시간 */
 .when {
   display: flex;
@@ -51,9 +45,28 @@
   white-space: nowrap;
 }
 
+.course {
+  margin-top: 2px;
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .meta {
   font-size: var(--font-size-xs);
   color: var(--color-text-sub);
+}
+
+.metaItem {
+  white-space: nowrap;
+}
+
+.blocked {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 
 .count {

@@ -11,6 +11,16 @@ export const getReviews = ({ courseId, cursor, size = REVIEW_PAGE_SIZE }) =>
   client.get('/api/reviews', { params: { courseId, cursor, size } }) // cursor 가 없으면 axios 가 빼고 보내요
 
 /**
+ * 내가 쓴 리뷰 (로그인 필요, 최신순, cursor 방식) — runp-api MyReviewController
+ * @param cursor  이전 응답의 nextCursor. 첫 페이지는 생략
+ * @returns { reviews: [{ reviewId, courseId, courseName, content, imageUrl, createdAt, tags }],
+ *            hasNext, nextCursor, totalCount }
+ *          totalCount: 내가 쓴 리뷰 전체 수 (마이페이지 "내가 쓴 후기 N개")
+ */
+export const getMyReviews = ({ cursor, size = REVIEW_PAGE_SIZE } = {}) =>
+  client.get('/api/members/me/reviews', { params: { cursor, size } })
+
+/**
  * 리뷰 작성
  * @param body  { courseId, content, etcTag?, imageKey?, terrainTagId?, surfaceTagId?, restroomTagId? }
  * @returns { reviewId, courseId, content, imageUrl, createdAt }

@@ -6,7 +6,7 @@ import useCurrentPosition from './useCurrentPosition'
 const RECORD_INTERVAL_MS = 3 * 1000 // 3초마다 지점 기록
 const MIN_MOVE_KM = 0.003 // 마지막 지점에서 3m 미만 이동이면 기록 안 함 (제자리에서 점이 쌓이는 것 방지)
 export const RESUME_RADIUS_M = 50 // 재시작 가능 범위: 마지막 지점에서 50m 이내
-export const MIN_COURSE_KM = 0.5 // 코스로 만들 수 있는 최소 거리 (500m)
+export const MIN_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리 (직접 그리기와 같은 1km)
 
 /**
  * GPS로 코스 기록하기

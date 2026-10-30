@@ -36,7 +36,7 @@ npm run build   # 배포용 빌드
 
 ```
 src/
-├─ App.jsx                  ← 모든 화면 주소(Route) 목록. 새 화면은 여기에 등록
+├─ App.jsx                  ← 모든 화면 주소(Route) 목록. 새 화면은 여기에 등록 (createBrowserRouter — useBlocker 사용 가능)
 ├─ index.css                ← 전체 기본 스타일 (스크롤바 숨김 포함)
 ├─ styles/tokens.css        ← 색상·글자 크기·간격 등 디자인 값 ★
 │
@@ -53,9 +53,9 @@ src/
 │
 ├─ components/
 │  ├─ common/               ← 공통 컴포넌트 (버튼, 카드, 모달…) ★ 먼저 여기서 찾기
-│  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 더보기 메뉴, 하위 화면 헤더)
+│  ├─ layout/               ← 화면 틀 (헤더, 하단 탭, 탭 화면 전환(TabPanels), 더보기 메뉴, 하위 화면 헤더)
 │  ├─ icons/Icon.jsx        ← 모든 아이콘
-│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, CourseTagPicker, KakaoRouteMap)
+│  ├─ course/               ← 코스 전용 (CourseCard, ReviewModal, ReviewForm, CourseTagPicker, KakaoRouteMap, SlideToUnlock)
 │  ├─ meeting/              ← 모임 전용 (MeetingCard, MeetingListCard, MeetingRow, CommentSection, LiveRouteMap, MeetingPointPicker)
 │  ├─ mypage/               ← 마이페이지 전용 (MannerGauge — 매너점수 반원 게이지)
 │  └─ terms/                ← 약관 본문 (TermsDocument — 약관 화면 · 회원가입 약관 모달 공용)
@@ -118,6 +118,14 @@ src/
           ─(방장)[러닝 시작하기]→ 러닝 진행 ─[러닝 종료]→ 모임방("종료된 모임이에요")
 ```
 - 모임방 하단 버튼은 상황마다 하나만 보여요: 방장이면 `러닝 시작하기`, 참가자면 `참가 취소`, 아니면 `참가하기`. 정원이 찼으면 `모집 마감`이에요.
+- **하단 탭 전환** (`components/layout/TabPanels.jsx`): 탭 첫 화면(코스 생성·코스 목록·홈·모임 목록·마이페이지/로그인)끼리는 **하단 탭 순서 방향으로 슬라이드**하며 바뀌어요.
+  - 탭은 **처음 열 때 그려요**(안 연 탭은 API도 안 불러요). 한 번 연 탭은 React `<Activity>`로 숨겨 두기만 해서 **검색어·필터 같은 화면 상태가 그대로 남아요.** 숨겨진 동안은 effect가 멈추고, 다시 보이면 effect가 다시 돌아요(effect에서 불러오는 데이터는 탭을 열 때 새로 받아요).
+  - **탭 화면마다 스크롤 영역이 따로**예요. 탭 화면에서는 페이지 전체(window)가 스크롤되지 않고 화면 높이에 고정돼서(`AppLayout`의 `.tabLayout`), 탭을 바꿔도 위아래로 움직이지 않고 좌우 슬라이드만 보여요. 스크롤 위치도 탭마다 기억했다가 돌아오면 되돌려요.
+  - 그래서 탭 화면 안에서는 `window.scrollY`·`window.scrollTo`가 의미 없어요. 스크롤을 다뤄야 하면 가장 가까운 스크롤 영역(탭 화면 div)을 써요. (`IntersectionObserver`는 그대로 동작해요)
+  - iOS Safari에서 상태바를 눌러 맨 위로 가기, 스크롤할 때 주소창 접힘은 탭 화면에서는 동작하지 않아요(하위 화면은 그대로).
+  - 코스 상세·모임방 같은 **하위 화면으로 들어갔다 돌아오면 탭 상태는 처음부터**예요(탭 영역이 새로 그려져요).
+  - 탭 첫 화면을 추가·변경하면 `BOTTOM_TABS`와 `TabPanels.jsx`의 `TAB_PAGES` 둘 다 고쳐요. `App.jsx`는 `TAB_ROOT_PATHS`로 자동으로 맞춰져요.
+  - 숨겨진 탭 안의 `<Navigate>`는 동작하지 않아요(effect가 멈춰 있어서). 보일 때만 이동해요.
 - **더보기 메뉴(햄버거)가 열려 있는지는 주소 `?menu=open`으로 관리**해요(`AppLayout.jsx`). 메뉴에서 이용안내 등으로 이동했다가 뒤로 가면 메뉴가 열린 화면으로 돌아오고, 메뉴가 열린 상태에서 뒤로 가면 메뉴만 닫혀요.
 - **모임은 한 번에 하나만 참가**할 수 있어요(방장 포함, 모집 중·러닝 중인 모임 기준 — `utils/meeting.js`의 `findMyActiveMeeting`). 참가 중이면 모임 목록 맨 위에 [참가 중]으로 고정되고, 다른 모임의 [참가]·[참가하기]를 누르면 `AlreadyJoinedModal` 안내가 떠요. 모임 개설도 막혀요.
 - **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
@@ -125,9 +133,10 @@ src/
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
 - **위치기반서비스 이용약관 동의** (`hooks/useLocationConsent.js`, `components/terms/LocationConsentModal.jsx`): 브라우저의 위치 권한 허용은 약관 동의가 아니라서, 위치를 쓰는 기능은 우리 약관 동의를 **먼저** 받고 그다음에 위치를 읽어요(그래야 브라우저 권한 요청이 동의 뒤에 떠요).
-  - [GPS 기반 코스 생성]·[러닝 시작하기]·[러닝 화면으로 이동]을 누르면, 동의하지 않은 회원에게는 그 화면 위에 동의 모달이 떠요. 동의하면 하려던 동작을 이어서 해요.
-  - 주소로 바로 들어오는 경우는 `components/layout/RequireLocationConsent`(GPS 코스 준비·기록, 모임 러닝 Route)가 막아요. 동의 전에는 화면을 그리지 않아 위치도 읽지 않아요.
-- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(500m 이상일 때만 활성, `MIN_COURSE_KM`)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요.
+- [GPS 기반 코스 생성]·[러닝 시작하기]·[러닝 화면으로 이동]을 누르면, 동의하지 않은 회원에게는 그 화면 위에 동의 모달이 떠요. 동의하면 하려던 동작을 이어서 해요.
+- 주소로 바로 들어오는 경우는 `components/layout/RequireLocationConsent`(GPS 코스 준비·기록, 모임 러닝 Route)가 막아요. 동의 전에는 화면을 그리지 않아 위치도 읽지 않아요.
+- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(1km 이상일 때만 활성, `MIN_COURSE_KM` — 직접 그리기와 같은 최소 거리)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
+- **GPS 기록 중 화면 잠금** (오작동 방지, 기록하는 동안 화면이 계속 켜져 있어서): 기록 화면은 **처음부터 잠겨 있어요.** 잠겨 있으면 지도 아래 버튼 자리에 **[밀어서 잠금 해제]**(손잡이 72px)(`components/course/SlideToUnlock.jsx`)만 보이고, [기록 그만두기]와 상단 [<] 버튼은 숨겨지고(`SubHeader`의 `hideBack`), 지도는 손으로 끌거나 확대·축소할 수 없고(`KakaoRouteMap`의 `locked`, 내 위치 따라가기는 그대로), **하단 탭은 페이지 배경색으로 가려져서 안 보이고 누를 수 없어요**(자리는 그대로라 풀릴 때 화면이 안 움직여요). 끝까지(90% 이상) 밀어야 풀리고 덜 밀면 제자리로 돌아가요. 풀면 [일시정지]/[재시작]·[기록 완료]·[기록 그만두기]·[<]가 보이고 지도도 움직일 수 있고, **5초 동안 버튼을 안 누르면 다시 잠겨요**(버튼을 누를 때마다 5초가 다시 시작). 잠금 상태는 하단 탭도 봐야 해서 `stores/useScreenLockStore.js`에 있고, 기록 화면을 벗어나면 항상 풀려요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
 - **공유 이미지** (`pages/run/RunSharePage`, 그리기는 `utils/runShareImage.js`): 지도 캡처 대신 Canvas로 직접 그려요(카카오 지도 타일은 다른 출처라 캔버스 저장이 막혀요). 최종 크기는 1080×1920(9:16, 스토리 비율)이에요. 스토리 앱 UI에 가리지 않게 기본 카드의 글자·경로는 위 220px · 아래 280px 안쪽에 둬요.
   - **기본**: 러닝이 끝난 시각으로 배경이 바뀌어요 — 새벽(5~8시) · 낮(8~17시) · 노을(17~20시) · 밤.
@@ -184,7 +193,7 @@ src/
 1. `src/pages/<기능>/NewPage.jsx` + `NewPage.module.css` 만들기
 2. `constants/navigation.js`의 `PATHS`에 주소 추가
 3. `App.jsx`에 `<Route>` 추가
-   - 탭 화면(로고 헤더)이면 첫 번째 `<Route element={<AppLayout />}>` 안에
+   - 하단 탭 첫 화면이면 Route가 아니라 `BOTTOM_TABS`와 `components/layout/TabPanels.jsx`의 `TAB_PAGES`에 추가해요 (주소 등록은 자동)
    - 하위 화면(뒤로가기 헤더)이면 두 번째 `<Route element={<AppLayout showHeader={false} />}>` 안에 넣고, 페이지 맨 위에 `<SubHeader title="..." />`를 둬요.
 4. 하단 탭이나 더보기 메뉴에 넣어야 하면 `BOTTOM_TABS` / `MORE_MENU`에 추가해요. 하단 탭이 어떤 주소에서 선택돼 보일지는 `BottomNav.jsx`의 `isTabActive`에 있어요.
 
@@ -247,7 +256,7 @@ src/
 | `useCourseStore.js` | 코스 목록 + 코스 생성 (`getCourse(id)`도 여기) | **sessionStorage** |
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(`points`)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유. 직접 그리기는 찍은 지점(`anchors`)·구간(`segments`)·순환 여부(`isLoop`)도 갖고, `points`는 구간들을 합쳐 자동으로 채워요 | 메모리 (새로 만들기 시작할 때 초기화) |
-| `useRunRecordStore.js` | 혼자 달린 러닝 기록 (GPS 코스 기록에서 저장) — 마이페이지 '내가 달린 코스'에 표시 | **sessionStorage** |
+| `useScreenLockStore.js` | 화면 잠금 여부 — GPS 코스 기록 화면이 잠그고 풀어요. 잠겨 있으면 하단 탭을 배경색으로 가림 | 메모리 (기록 화면을 벗어나면 풀림) |
 | `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
 
 ```jsx
@@ -261,7 +270,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - **로그인 상태**는 `useAuthStore`에 있어요. 하단 탭은 로그인 전이면 `BOTTOM_TABS`의 `guest` 값([로그인])으로 바뀌고, 로그인 없이 `/mypage`에 들어오면 `/login`으로 보내요. 로그인·회원가입은 API(`/api/auth/login`, `/api/members`)로 연동돼 있지만, 다른 화면(모임·코스)은 아직 `CURRENT_USER.name`으로 '나'를 구분해요.
 - **회원가입 입력값**은 서버 `member` 테이블 기준이에요: `login_id`(로그인 아이디, PK는 `member_id`) · `password` · `email` · `phone`. 닉네임은 받지 않아요. 약관 동의는 `member_terms`에 저장될 값으로, 약관별 필수 여부는 `constants/terms.js`의 `required`에 있어요(서버 `is_mandatory`로 교체 예정). 입력 규칙(정규식)은 `pages/auth/AuthPage.jsx` 맨 위에 있어요.
 - **매너점수**: 용어는 **매너점수**로 통일해요(심박수·매너온도라고 쓰지 않아요). 서버와 같이 0~200점, 처음 100점이에요(`constants/user.js`의 `MIN/MAX/INITIAL_MANNER_SCORE`). 평가 규칙은 이용안내 > 매너점수 탭에 있어요(`constants/guide.js`).
-- **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 `hooks/useMyRecords.js` 한 곳에서 계산해서 마이페이지와 기록 화면이 같이 써요.
+- **내 러닝 기록**(달린 코스·만든 코스·쓴 후기)은 모두 서버 API로 불러와요: `api/runningRecords.js`(GET `/api/members/me/running-records`) · `api/courses.js`의 `getMyCourses` · `api/reviews.js`의 `getMyReviews`. 달린 코스는 모임 러닝 · GPS 코스 등록 · 같은 코스 완주 기록이 모두 들어와요.
 
 ### API 연동
 - 서버 주소는 `VITE_API_BASE_URL`이에요. 배포 빌드는 GitHub Environment 변수로 넣어요.
@@ -299,7 +308,10 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
-| 목록에서 스크롤한 채 상세로 가면 중간부터 보임 | `BrowserRouter`는 페이지가 바뀌어도 스크롤을 초기화하지 않음 | `components/layout/ScrollToTop.jsx`로 주소가 바뀔 때마다 맨 위로 |
+| 목록에서 스크롤한 채 상세로 가면 중간부터 보임 | `BrowserRouter`는 페이지가 바뀌어도 스크롤을 초기화하지 않음 | `components/layout/ScrollToTop.jsx`로 주소가 바뀔 때마다 맨 위로 (탭 화면은 탭마다 스크롤 영역이 따로라 영향 없음) |
+| 탭을 바꿀 때 화면 내용이 위아래로 왔다 갔다 함 | 탭들이 페이지 스크롤 하나를 같이 써서, 탭마다 길이가 다르면 브라우저가 스크롤 위치를 강제로 조정함 | 탭 화면마다 스크롤 영역을 따로 두고 페이지는 화면 높이에 고정 (`TabPanels.module.css`의 `.panel`) |
+| `useBlocker` 에러: *must be used within a data router* | `<BrowserRouter>`에서는 화면 이동 막기를 쓸 수 없음 | `App.jsx`를 `createBrowserRouter` + `RouterProvider`로 바꿨어요. Route 목록은 그대로 JSX로 써요 |
+| 탭 슬라이드 중 탭 안의 모달 위치가 어긋남 | 애니메이션 동안 탭 화면에 `transform`이 걸리면 그 안의 `position: fixed`가 화면이 아니라 탭 기준이 됨 | 슬라이드(280ms) 동안만 생기는 현상이에요. 끝나면 `transform`이 없어져서 정상이에요 |
 | 화면이 좌우로 살짝씩 밀림 | 페이지마다 스크롤바가 생겼다 사라짐 | `index.css`에서 **모든 스크롤바 숨김** (스크롤은 됨) |
 | 날짜·시간 칸에 아이콘이 2개 | 브라우저 기본 달력 아이콘 + 우리 아이콘 | 기본 아이콘을 투명하게 칸 전체에 덮음 (`Field.module.css`) |
 | `npm run lint` 에러: *Compilation Skipped / preserve-manual-memoization* | React Compiler 규칙: `useCallback` 의존성 배열 불일치 | **`useCallback`/`useMemo`를 직접 쓰지 않아도 돼요** (컴파일러가 최적화) |
@@ -316,7 +328,6 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 백엔드 API 연동 (`TODO`로 검색)
 - [ ] 로그인 / 회원가입 → `CURRENT_USER` 교체
 - [ ] 지도 API 연동 (코스 생성 경로 그리기, 썸네일, 러닝 지도)
-- [ ] 러닝 기록 저장 API (지금 "달린 코스"는 GPS 러닝 기록 + 종료된 모임 중 내가 참가한 것)
 - [ ] 러닝 기록 공유 이미지 생성 (러닝 기록 화면의 [이미지 생성하기])
 - [ ] 기존 코스와 경로 유사도 판단 (서버)
 - [ ] 코스 작성자 정보 → "내가 만든 코스" (지금은 임시 데이터에 작성자가 없어 항상 0개)
@@ -324,7 +335,8 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 공지 상세 · 민원 상세 화면
 - [ ] 마이페이지 계정 관리(차단 목록 관리, 사용자 정보 수정, 로그아웃) 화면
 - [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
-- [ ] 러닝 중 다른 화면 이동 시 처리 정책
+- [ ] 러닝 중 다른 화면 이동 시 처리 정책 — 모임 러닝(`RunningPage`)은 아직 그대로. GPS 코스 기록은 이동 확인창으로 결정·적용
+- [x] 하단 탭 슬라이드 전환 · 탭 화면 유지 · 처음 열 때만 로딩
 - [x] 리뷰 API 연동 (목록·작성·수정·삭제, 사진 업로드)
 - [x] 리뷰 지형·노면·화장실·기타 태그 (태그 목록 API 연동)
 - [ ] 마이페이지 "내가 쓴 후기" API 연동

@@ -15,8 +15,15 @@
   text-align: center;
 }
 
+/* 탭 화면 안(TabPanels, children으로 사용): 탭 화면 기준으로 채워요.
+   fixed 로 두면 탭 슬라이드 중(transform)에는 탭 화면 기준으로 바뀌어서 안내가 위아래로 튀어요 */
+.inTab {
+  position: absolute;
+  top: 0;
+}
+
 .title {
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-xl);
   font-weight: 800;
 }
 

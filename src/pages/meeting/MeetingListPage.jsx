@@ -1,118 +1,247 @@
-import { useState } from 'react'
-import { Checkbox, EmptyState, Notice, PageTitle, SelectSheet, Tabs } from '@/components/common'
-import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { getCrews } from '@/api/crews'
+import { getLocations } from '@/api/locations'
+import { Button, Checkbox, EmptyState, Input, PageTitle, SelectSheet } from '@/components/common'
+import Icon from '@/components/icons/Icon'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
-import { ALL_REGIONS, REGION_OPTIONS } from '@/constants/regions'
-import { CURRENT_USER } from '@/constants/user'
-import { getCourse } from '@/stores/useCourseStore'
-import useMeetingStore from '@/stores/useMeetingStore'
-import { getDistanceKm } from '@/utils/geo'
-import { findMyActiveMeeting, isRecruiting } from '@/utils/meeting'
 import styles from './MeetingListPage.module.css'
 
-const SORT_OPTIONS = [
-  { value: 'DISTANCE', label: '거리 가까운순' },
-  { value: 'UPCOMING', label: '출발 예정순' },
-]
-
-/** 출발 일시 문자열 "2026-10-24 06:30" — 문자열 비교만으로 시간 순서가 맞아요 */
-const getStartAt = (meeting) => `${meeting.date} ${meeting.time}`
-
-/** 모임 출발 지점(= 코스 출발 지점)까지의 거리(km) */
-const getDistanceFromMe = (meeting, myPosition) => {
-  const course = getCourse(meeting.courseId)
-  return getDistanceKm(myPosition, { lat: course.startLat, lng: course.startLng })
+// 정렬 값은 서버 CrewSort 와 같은 이름. 버튼을 누를 때마다 서로 바뀜
+const SORT_LABELS = {
+  START_ASC: '출발 예정순',
+  START_DESC: '늦은 출발순',
 }
+const nextSort = (sort) => (sort === 'START_ASC' ? 'START_DESC' : 'START_ASC')
+
+const ALL_LOCATIONS = '' // 서울 전체 (서버에 locationCode 를 보내지 않음)
+const ALL_LOCATIONS_OPTION = { value: ALL_LOCATIONS, label: '서울 전체' }
+const MIN_KEYWORD_LENGTH = 2 // 서버 검색어 길이 2~30자
+const MAX_KEYWORD_LENGTH = 30
+const SEARCH_DELAY_MS = 300 // 입력이 멈추고 이만큼 지나면 검색
+
+// "한ㄱ"처럼 자음·모음만 친 글자로 끝나면 아직 입력 중이라 검색하지 않음
+const endsWithJamo = (text) => /[ㄱ-ㅎㅏ-ㅣ]$/.test(text)
 
 export default function MeetingListPage() {
-  const allMeetings = useMeetingStore((state) => state.meetings)
-  const [region, setRegion] = useState(ALL_REGIONS)
-  const [sort, setSort] = useState('UPCOMING')
-  const [hideClosed, setHideClosed] = useState(false) // 마감된 모임 제외
-  const [myPosition, setMyPosition] = useState(null) // { lat, lng }
-  const [locationError, setLocationError] = useState(null)
-  const [blockedModalOpen, setBlockedModalOpen] = useState(false) // '이미 참가 중' 안내
+  const [keyword, setKeyword] = useState('') // 입력창에 보이는 글자
+  const [searchKeyword, setSearchKeyword] = useState('') // 실제로 서버에 보내는 검색어
+  const [locationCode, setLocationCode] = useState(ALL_LOCATIONS)
+  const [sort, setSort] = useState('START_ASC') // 기본: 출발이 임박한 모임이 맨 위
+  const [hideFull, setHideFull] = useState(false) // 마감된 모임 제외
+  const [locationOptions, setLocationOptions] = useState([ALL_LOCATIONS_OPTION])
 
-  const myMeeting = findMyActiveMeeting(allMeetings, CURRENT_USER.name)
+  const [crews, setCrews] = useState([])
+  const [totalElements, setTotalElements] = useState(0)
+  const [hasNext, setHasNext] = useState(false)
+  const [page, setPage] = useState(0) // 마지막으로 불러온 페이지 번호
+  const [status, setStatus] = useState('loading') // loading | refreshing | idle | error | loadingMore | moreError
+  const sentinelRef = useRef(null) // 무한 스크롤 감시용 요소
+  const requestIdRef = useRef(0) // 조건이 바뀔 때마다 +1 → 이전 조건으로 보낸 요청의 응답은 버림
 
-  // 내 위치는 '거리 가까운순'을 처음 눌렀을 때 한 번만 가져와요
-  const requestMyPosition = () => {
-    if (!navigator.geolocation) {
-      setLocationError('이 브라우저는 위치 정보를 지원하지 않아요.')
-      return
+  // 자치구 목록은 처음 한 번만 불러옴 (못 불러오면 '서울 전체'만 보임)
+  useEffect(() => {
+    let ignore = false
+    getLocations()
+      .then(({ locations }) => {
+        if (ignore) return
+        const options = locations.map((location) => ({ value: location.locationCode, label: location.locationName }))
+        setLocationOptions([ALL_LOCATIONS_OPTION, ...options])
+      })
+      .catch(() => {})
+    return () => {
+      ignore = true
     }
-    setLocationError(null)
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => setMyPosition({ lat: coords.latitude, lng: coords.longitude }),
-      () => setLocationError('위치 권한을 허용하면 가까운 모임부터 볼 수 있어요.'),
-      { timeout: 10000 },
-    )
+  }, [])
+
+  // 모임 목록 요청. page 0 이면 목록을 새로 바꾸고, 아니면 아래에 이어 붙임
+  const fetchCrews = (nextPage) => {
+    const requestId = nextPage === 0 ? ++requestIdRef.current : requestIdRef.current
+    const isLatest = () => requestId === requestIdRef.current
+
+    getCrews({ keyword: searchKeyword, locationCode, sort, includeFull: !hideFull, page: nextPage })
+      .then((data) => {
+        if (!isLatest()) return
+        setCrews((prev) => {
+          if (nextPage === 0) return data.crews
+          // 스크롤하는 사이 새 모임이 생기면 같은 모임이 한 번 더 올 수 있어서 뺌
+          const loadedIds = new Set(prev.map((crew) => crew.crewId))
+          return [...prev, ...data.crews.filter((crew) => !loadedIds.has(crew.crewId))]
+        })
+        setTotalElements(data.totalElements)
+        setHasNext(data.hasNext)
+        setPage(data.page)
+        setStatus('idle')
+      })
+      .catch(() => isLatest() && setStatus(nextPage === 0 ? 'error' : 'moreError'))
   }
 
-  const handleSortChange = (value) => {
-    setSort(value)
-    if (value === 'DISTANCE' && !myPosition) requestMyPosition()
+  // 검색어·자치구·정렬·마감 제외가 바뀌면 첫 페이지부터 다시 불러옴
+  const fetchFirstPage = useEffectEvent(() => fetchCrews(0))
+  useEffect(() => {
+    fetchFirstPage()
+  }, [searchKeyword, locationCode, sort, hideFull])
+
+  // 검색어는 입력이 0.3초 멈추면 반영. 1글자는 서버가 받지 않아서 2글자부터 검색
+  useEffect(() => {
+    const next = keyword.trim()
+    if (next.length > 0 && next.length < MIN_KEYWORD_LENGTH) return
+    if (next === searchKeyword || endsWithJamo(next)) return
+    const timer = setTimeout(() => {
+      setSearchKeyword(next)
+      setStatus('refreshing')
+    }, SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [keyword, searchKeyword])
+
+  // 조건을 바꾸면 새 결과가 올 때까지 이전 목록을 흐리게 보여줌
+  const changeLocation = (value) => {
+    if (value === locationCode) return
+    setLocationCode(value)
+    setStatus('refreshing')
   }
 
-  // TODO: API 연동 시 GET /api/meetings?region=&sort=&lat=&lng= 로 교체
-  // 1) 거르기: 내 모임(맨 위에 따로 보여줌) · 종료된 모임 제외 → 지역 → (체크 시) 마감된 모임 제외
-  const filtered = allMeetings.filter((meeting) => {
-    if (meeting === myMeeting) return false
-    if (meeting.status === 'FINISHED') return false
-    if (region !== ALL_REGIONS && getCourse(meeting.courseId).district !== region) return false
-    if (hideClosed && !isRecruiting(meeting)) return false
-    return true
-  })
+  const toggleSort = () => {
+    setSort(nextSort)
+    setStatus('refreshing')
+  }
 
-  // 2) 정렬: 출발 예정순 = 출발이 임박한(빠른) 모임이 맨 위
-  //    거리 가까운순인데 아직 내 위치를 모르면 출발 예정순으로 보여줘요
-  const sortByDistance = sort === 'DISTANCE' && myPosition
-  const sorted = [...filtered].sort((a, b) => {
-    if (sortByDistance) return getDistanceFromMe(a, myPosition) - getDistanceFromMe(b, myPosition)
-    return getStartAt(a).localeCompare(getStartAt(b))
-  })
+  const changeHideFull = (checked) => {
+    setHideFull(checked)
+    setStatus('refreshing')
+  }
 
-  // 3) 내가 참가 중인 모임은 필터와 상관없이 맨 위에
-  const meetings = myMeeting ? [myMeeting, ...sorted] : sorted
+  const resetFilters = () => {
+    setKeyword('')
+    if (!searchKeyword && locationCode === ALL_LOCATIONS && !hideFull) return
+    setSearchKeyword('')
+    setLocationCode(ALL_LOCATIONS)
+    setHideFull(false)
+    setStatus('refreshing')
+  }
+
+  // 지금 조건 그대로 첫 페이지부터 다시 불러옴 (그사이 마감·인원 변화 반영)
+  const refresh = () => {
+    // 오류 화면에서 누르면 처음 불러올 때처럼 '불러오는 중'을 보여줌
+    setStatus(status === 'error' ? 'loading' : 'refreshing')
+    fetchCrews(0)
+  }
+
+  const retryFirstPage = () => {
+    setStatus('loading')
+    fetchCrews(0)
+  }
+
+  const loadMore = () => {
+    setStatus('loadingMore')
+    fetchCrews(page + 1)
+  }
+
+  // 불러오는 중이 아닐 때만 맨 아래를 지켜봄. 맨 아래가 보이면 다음 페이지를 불러옴
+  const onSentinelVisible = useEffectEvent(loadMore)
+  useEffect(() => {
+    if (!hasNext || status !== 'idle' || !sentinelRef.current) return
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && onSentinelVisible())
+    observer.observe(sentinelRef.current)
+    return () => observer.disconnect()
+  }, [hasNext, status])
+
+  const showList = status !== 'loading' && status !== 'error'
+  const isFetching = status === 'loading' || status === 'refreshing' || status === 'loadingMore'
 
   return (
     <>
       <PageTitle title="개설된 모임 목록" description="함께 달릴 러닝메이트를 찾아보세요." />
 
-      <div className={styles.filters}>
-        <SelectSheet title="지역 선택" options={REGION_OPTIONS} value={region} onChange={setRegion} className={styles.region} />
-        <Tabs variant="chip" items={SORT_OPTIONS} value={sort} onChange={handleSortChange} ariaLabel="정렬" />
+      <div className={styles.controls}>
+        <Input
+          type="search"
+          leftIcon="search"
+          placeholder="모임·코스 이름 검색 (2자 이상)"
+          aria-label="모임·코스 이름 검색"
+          maxLength={MAX_KEYWORD_LENGTH}
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+        <div className={styles.filters}>
+          <SelectSheet
+            title="지역 선택"
+            options={locationOptions}
+            value={locationCode}
+            onChange={changeLocation}
+            className={styles.region}
+          />
+          <button
+            type="button"
+            className={styles.sort}
+            onClick={toggleSort}
+            aria-label={`정렬: ${SORT_LABELS[sort]} (누르면 ${SORT_LABELS[nextSort(sort)]})`}
+          >
+            {SORT_LABELS[sort]}
+            <Icon name="chevronDown" size={16} strokeWidth={2.4} className={sort === 'START_DESC' ? styles.flipped : ''} />
+          </button>
+        </div>
       </div>
 
       <div className={styles.listHeader}>
-        <span>
-          모임 <strong>{meetings.length}</strong>개
-        </span>
-        <Checkbox label="마감된 모임 제외" checked={hideClosed} onChange={setHideClosed} />
+        <span>{showList && <>모임 <strong>{totalElements}</strong>개</>}</span>
+        <div className={styles.listActions}>
+          <Checkbox label="마감된 모임 제외" checked={hideFull} onChange={changeHideFull} />
+          {/* 아이콘은 글자 크기(1em)와 같게. 불러오는 동안은 돌면서 다시 누를 수 없음 */}
+          <button
+            type="button"
+            className={styles.refresh}
+            onClick={refresh}
+            disabled={isFetching}
+            aria-label="모임 목록 새로고침"
+          >
+            <Icon name="refresh" size="1em" strokeWidth={2.2} className={isFetching ? styles.spinning : ''} />
+          </button>
+        </div>
       </div>
 
-      {sort === 'DISTANCE' && locationError && <Notice title="내 위치를 확인할 수 없어요">{locationError}</Notice>}
-      {sort === 'DISTANCE' && !myPosition && !locationError && <p className={styles.status}>내 위치를 확인하고 있어요…</p>}
+      {status === 'loading' && <p className={styles.status}>모임을 불러오는 중이에요…</p>}
 
-      {meetings.length === 0 ? (
-        <EmptyState icon="users" title="조건에 맞는 모임이 없어요" description="다른 지역을 선택하거나 필터를 바꿔보세요." />
-      ) : (
-        <ul className={styles.list}>
-          {meetings.map((meeting) => (
-            <li key={meeting.id}>
-              <MeetingListCard
-                meeting={meeting}
-                distanceFromMe={sortByDistance ? getDistanceFromMe(meeting, myPosition) : undefined}
-                joined={meeting === myMeeting}
-                onBlockedJoin={myMeeting ? () => setBlockedModalOpen(true) : undefined}
-              />
+      {status === 'error' && (
+        <EmptyState
+          icon="users"
+          title="모임을 불러오지 못했어요"
+          action={
+            <Button variant="outline" size="sm" onClick={retryFirstPage}>
+              다시 시도
+            </Button>
+          }
+        />
+      )}
+
+      {showList && crews.length === 0 && status !== 'refreshing' && (
+        <EmptyState
+          icon="users"
+          title="조건에 맞는 모임이 없어요"
+          description="다른 지역을 선택하거나 필터를 바꿔보세요."
+          action={
+            <Button variant="outline" size="sm" onClick={resetFilters}>
+              필터 초기화
+            </Button>
+          }
+        />
+      )}
+
+      {showList && crews.length > 0 && (
+        <ul className={`${styles.list} ${status === 'refreshing' ? styles.refreshing : ''}`}>
+          {crews.map((crew) => (
+            <li key={crew.crewId}>
+              <MeetingListCard crew={crew} />
             </li>
           ))}
         </ul>
       )}
 
-      {myMeeting && (
-        <AlreadyJoinedModal open={blockedModalOpen} onClose={() => setBlockedModalOpen(false)} myMeetingId={myMeeting.id} />
+      {hasNext && <div ref={sentinelRef} className={styles.sentinel} />}
+      {status === 'loadingMore' && <p className={styles.status}>더 불러오는 중이에요…</p>}
+      {status === 'moreError' && (
+        <Button variant="ghost" fullWidth onClick={loadMore}>
+          더 불러오지 못했어요. 다시 시도
+        </Button>
       )}
     </>
   )
