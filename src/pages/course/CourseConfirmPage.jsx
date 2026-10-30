@@ -137,7 +137,7 @@ export default function CourseConfirmPage() {
                 courseName: title.trim(),
                 description: description.trim() || null,  // 비어있으면 보내지 않음
                 photoKey,
-                courseType: getCourseType(points), // 출발점/도착점 30m 이내면 LOOP
+                courseType: getCourseType(points), // 출발점/도착점 15m 이내면 LOOP
                 distanceM: Math.round(pathDistanceKm * 1000),  // 정제한 경로의 거리, km -> m
                 path,
                 thumbnailKey,
