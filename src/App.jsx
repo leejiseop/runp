@@ -3,9 +3,11 @@ import AppLayout from '@/components/layout/AppLayout'
 import RequireLocationConsent from '@/components/layout/RequireLocationConsent'
 import RequireLogin from '@/components/layout/RequireLogin'
 import ScrollToTop from '@/components/layout/ScrollToTop'
-import { PATHS } from '@/constants/navigation'
-import AuthPage from '@/pages/auth/AuthPage'
-import CourseCreatePage from '@/pages/course/CourseCreatePage'
+// 하단 탭 화면들(홈, 코스 목록 등)을 그리는 컴포넌트 (dev 병합 중 빠져서 다시 추가)
+import TabPanels from '@/components/layout/TabPanels'
+// TAB_ROOT_PATHS: 하단 탭 화면 주소 목록 (dev 병합 중 빠져서 다시 추가)
+// AuthPage, CourseCreatePage 는 TabPanels.jsx 에서 불러오므로 여기서는 지움
+import { PATHS, TAB_ROOT_PATHS } from '@/constants/navigation'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
 import CourseGpsReadyPage from '@/pages/course/CourseGpsReadyPage'
