@@ -10,7 +10,8 @@ import org.springframework.data.domain.Sort;
 public enum CrewSort {
 
     START_ASC(Sort.Direction.ASC),   // 출발 일시 빠른 순 (기본)
-    START_DESC(Sort.Direction.DESC); // 출발 일시 늦은 순
+    START_DESC(Sort.Direction.DESC), // 출발 일시 늦은 순
+    DISTANCE(null);                  // 내 위치에서 모임 출발지가 가까운 순 (latitude·longitude 필요, 정렬은 쿼리에 직접 적음)
 
     private final Sort.Direction direction;
 
@@ -18,7 +19,13 @@ public enum CrewSort {
         this.direction = direction;
     }
 
+    /**
+     * 출발 일시순 정렬 -> 스프링 Sort. 거리순은 계산한 거리로 정렬해야 해서 Sort 로 표현하지 않는다 (CrewRepository.searchCrewsByDistance)
+     */
     public Sort toSort() {
+        if (this == DISTANCE) {
+            return Sort.unsorted();
+        }
         return Sort.by(direction, "startAt").and(Sort.by(Sort.Direction.ASC, "id"));
     }
 }
