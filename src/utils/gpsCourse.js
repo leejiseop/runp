@@ -16,6 +16,8 @@ export const LOOP_RADIUS_M = 15
 /**
  * ======== 순환(LOOP) / 편도(ONE_WAY) 판정 ========
  * 서버는 이 값을 판정하지 않고 그대로 저장함 (CourseCreateRequest.courseType)
+ * GPS 코스 등록은 이제 기록 중 판정(hooks/useGpsCourseRecorder.js 의 isLoop)을 써요 — 첫·마지막 지점만 보는 이 함수보다 정확해서.
+ * 이 함수는 기록 중 판정이 없는 곳(예: 이미 있는 경로)을 위해 남겨 둬요.
  *
  * @param {Array<{lat: number, lng: number}>} points 기록한 좌표 (첫 점 = 출발점, 마지막 점 = 도착점)
  * @returns {'LOOP'|'ONE_WAY'}

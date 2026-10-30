@@ -36,7 +36,7 @@ import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftS
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
 import useCourseStore from '@/stores/useCourseStore'
 import {getTotalDistanceKm} from '@/utils/geo'
-import {createRouteThumbnailFile, getCourseType, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 순환/편도 판정, 좌표 정제
+import {createRouteThumbnailFile, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 좌표 정제
 import {getDistrictName} from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
 
@@ -48,6 +48,7 @@ export default function CourseConfirmPage() {
     // ==== 이전 화면에서 넘어온 값 (useCourseDraftStore) ====
     const points = useCourseDraftStore((state) => state.points) // 경로 [{lat, lng}, ...]
     const segments = useCourseDraftStore((state) => state.segments) // 그리기: 구간별 보행자 경로 (leejiseop 님)
+    const isLoop = useCourseDraftStore((state) => state.isLoop) // GPS: 기록 중 출발점 15m 이내로 돌아와 순환으로 판정됐는지 (useGpsCourseRecorder)
     const elapsedSec = useCourseDraftStore((state) => state.elapsedSec) // 운동 시간(초), GPS만 있음
 
     // ==== 가짜 저장소 (목업) - 코스 목록이 이걸 읽어서 같이 넣어둠 ====
@@ -137,7 +138,7 @@ export default function CourseConfirmPage() {
                 courseName: title.trim(),
                 description: description.trim() || null,  // 비어있으면 보내지 않음
                 photoKey,
-                courseType: getCourseType(points), // 출발점/도착점 15m 이내면 LOOP
+                courseType: isLoop ? 'LOOP' : 'ONE_WAY', // 기록 중 순환 판정 결과 (오차 15m 이하 위치로 출발점 15m 이내 2번 연속)
                 distanceM: Math.round(pathDistanceKm * 1000),  // 정제한 경로의 거리, km -> m
                 path,
                 thumbnailKey,
