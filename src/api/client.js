@@ -10,6 +10,8 @@ import axios from 'axios'
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL, //예를 들면 'http://localhost:8080', // 앞으로 모든 요청 앞에 이 주소가 자동으로 붙음
   timeout: 10000,// 10초 동안 서버 응답 없으면 자동 취소
+  // 백엔드가 다른 도메인이어도 refresh token 쿠키(HttpOnly)를 주고받게 해요
+  withCredentials: true,
 })
 
 export class ApiError extends Error {

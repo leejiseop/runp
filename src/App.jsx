@@ -19,6 +19,7 @@ import TermsPage from '@/pages/info/TermsPage'
 import MeetingCreatePage from '@/pages/meeting/MeetingCreatePage'
 import MeetingRoomPage from '@/pages/meeting/MeetingRoomPage'
 import RunningPage from '@/pages/meeting/RunningPage'
+import CrewRunPage from '@/pages/meeting/CrewRunPage'
 import BlockListPage from '@/pages/mypage/BlockListPage'
 import MyRecordsPage from '@/pages/mypage/MyRecordsPage'
 import MyTermsPage from '@/pages/mypage/MyTermsPage'
@@ -78,6 +79,7 @@ const router = createBrowserRouter(
           <Route element={<RequireLogin description="러닝을 시작하려면 먼저 로그인해 주세요." />}>
               <Route element={<RequireLocationConsent />}>
                   <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
+                  <Route path={PATHS.MEETING_CREW_RUN} element={<CrewRunPage />} />
               </Route>
           </Route>
         <Route path={PATHS.MY_RECORDS} element={<MyRecordsPage />} />

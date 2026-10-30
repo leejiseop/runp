@@ -84,7 +84,7 @@ src/
 
 | 주소 | 화면 | 파일 | 헤더 |
 |---|---|---|---|
-| `/` | 홈 | `pages/home/HomePage` | 로고 + 햄버거 |
+| `/` | 홈 (추천 코스: 내 위치 자치구의 좋아요 많은 코스 2개, 위치를 못 쓰면 서울 전체 `api/courses.js` · 지금 모집 중인 러닝메이트: 같은 자치구 기준으로 출발 임박순·마감 제외 2개 `api/crews.js`, 로그인 전에도 보여요) | `pages/home/HomePage` | 로고 + 햄버거 |
 | `/courses/new` | 코스 만들기 — 방법 선택 (GPS / 직접 그리기) | `pages/course/CourseCreatePage` | 로고 + 햄버거 |
 | `/courses/new/draw` | 코스 직접 그리기 (카카오맵 터치 → 보행자 경로로 구간 이어붙이기 · 순환 코스 · 구간 되돌리기 · 1km 이상 그리기 완료) | `pages/course/CourseDrawPage` | 뒤로가기 |
 | `/courses/new/gps` | GPS 코스 생성 — 러닝 시작 안내 (현재 위치 지도 · 안내사항 · 코스 생성 시작) | `pages/course/CourseGpsReadyPage` | 뒤로가기 |
@@ -135,6 +135,7 @@ src/
 - **위치기반서비스 이용약관 동의** (`hooks/useLocationConsent.js`, `components/terms/LocationConsentModal.jsx`): 브라우저의 위치 권한 허용은 약관 동의가 아니라서, 위치를 쓰는 기능은 우리 약관 동의를 **먼저** 받고 그다음에 위치를 읽어요(그래야 브라우저 권한 요청이 동의 뒤에 떠요).
 - [GPS 기반 코스 생성]·[러닝 시작하기]·[러닝 화면으로 이동]을 누르면, 동의하지 않은 회원에게는 그 화면 위에 동의 모달이 떠요. 동의하면 하려던 동작을 이어서 해요.
 - 주소로 바로 들어오는 경우는 `components/layout/RequireLocationConsent`(GPS 코스 준비·기록, 모임 러닝 Route)가 막아요. 동의 전에는 화면을 그리지 않아 위치도 읽지 않아요.
+- **홈 추천 코스·모집 중 모임** (`hooks/useMyDistrict.js`): 동의한 회원만 내 위치를 한 번 읽어서 자치구를 찾아요(카카오 좌표 → 법정동 코드 앞 5자리 = 서버 `locationCode`). 로그인 전·미동의·위치 권한 거부·서울 밖이면 서울 전체에서 골라요. 미동의 회원에게는 [내 위치로 보기]가 보이고, 누르면 동의 모달이 떠요.
 - **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(1km 이상일 때만 활성, `MIN_COURSE_KM` — 직접 그리기와 같은 최소 거리)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
 - **GPS 기록 중 화면 잠금** (오작동 방지, 기록하는 동안 화면이 계속 켜져 있어서): 기록 화면은 **처음부터 잠겨 있어요.** 잠겨 있으면 지도 아래 버튼 자리에 **[밀어서 잠금 해제]**(손잡이 72px)(`components/course/SlideToUnlock.jsx`)만 보이고, [기록 그만두기]와 상단 [<] 버튼은 숨겨지고(`SubHeader`의 `hideBack`), 지도는 손으로 끌거나 확대·축소할 수 없고(`KakaoRouteMap`의 `locked`, 내 위치 따라가기는 그대로), **하단 탭은 페이지 배경색으로 가려져서 안 보이고 누를 수 없어요**(자리는 그대로라 풀릴 때 화면이 안 움직여요). 끝까지(90% 이상) 밀어야 풀리고 덜 밀면 제자리로 돌아가요. 풀면 [일시정지]/[재시작]·[기록 완료]·[기록 그만두기]·[<]가 보이고 지도도 움직일 수 있고, **5초 동안 버튼을 안 누르면 다시 잠겨요**(버튼을 누를 때마다 5초가 다시 시작). 잠금 상태는 하단 탭도 봐야 해서 `stores/useScreenLockStore.js`에 있고, 기록 화면을 벗어나면 항상 풀려요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).
@@ -226,7 +227,7 @@ src/
 | `TagChip` | 눌러서 고르는 태그 버튼 | 리뷰 태그, 코스 태그 |
 | `Avatar` | 프로필 동그라미 (이름 첫 글자) | 참가자, 댓글 |
 | `PageTitle` / `SectionHeader` | 페이지 제목 / 섹션 제목 + 전체보기 | |
-| `ScrollRow` | 화면 끝까지 이어지는 가로 스크롤 | 홈 모집 중 모임 |
+| `ScrollRow` | 화면 끝까지 이어지는 가로 스크롤 | (지금은 쓰는 화면 없음) |
 | `BottomCTA` | 하단 탭 위에 붙는 주요 버튼 영역 | 모집하기, 러닝 시작 |
 | `EmptyState` | 목록이 비었을 때 안내 | 검색 결과 없음 |
 | `MapThumbnail` | **가짜** 지도 썸네일 (지도 API 연동 전) | 코스 카드 |
@@ -257,7 +258,7 @@ src/
 | `useLikeStore.js` | 찜한 코스 id 목록 | 메모리 (새로고침하면 초기화) |
 | `useCourseDraftStore.js` | 만들고 있는 코스의 경로(`points`)·걸린 시간 — 그리기/GPS 기록 ↔ 러닝 기록 ↔ 코스 확인 화면 공유. 직접 그리기는 찍은 지점(`anchors`)·구간(`segments`)·순환 여부(`isLoop`)도 갖고, `points`는 구간들을 합쳐 자동으로 채워요 | 메모리 (새로 만들기 시작할 때 초기화) |
 | `useScreenLockStore.js` | 화면 잠금 여부 — GPS 코스 기록 화면이 잠그고 풀어요. 잠겨 있으면 하단 탭을 배경색으로 가림 | 메모리 (기록 화면을 벗어나면 풀림) |
-| `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | **sessionStorage** (탭을 닫으면 로그아웃) |
+| `useAuthStore.js` | 로그인 상태(`user`, 로그인 전이면 `null`) + 로그인·회원가입·로그아웃 | `user`만 **localStorage** (탭을 닫아도 로그인 유지). access token은 메모리, refresh token은 서버가 HttpOnly 쿠키로 관리 |
 
 ```jsx
 // 꺼내 쓰는 법
@@ -282,6 +283,8 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
   ```
 - 실패하면 `ApiError`(`status`, `serverMessage`)를 던져요. 화면 문구는 `getErrorMessage(error, 문구표, 기본문구)`로 바꿔요 (예: `constants/review.js`의 `REVIEW_ERROR_MESSAGES`). 서버 message가 이미 화면 문구인 로그인·회원가입은 문구표 자리에 `null`을 넣어 그대로 보여줘요.
 - **로그인 토큰**: 로그인하면 `api/authInterceptor.js`가 요청마다 `Authorization: Bearer {accessToken}`을 붙이고, 401이 오면 refresh token으로 재발급해서 한 번 다시 보내요. 각 API 파일에서 따로 할 일은 없어요.
+  - access token은 **메모리에만** 있어요(저장소에 안 써요). 새로고침·탭을 다시 열어 사라지면, 첫 요청 전에 자동으로 다시 받아요.
+  - refresh token은 서버가 **HttpOnly 쿠키**(`refresh_token`, `Path=/api/auth`)로 내려줘요. JS로는 읽을 수 없고, 브라우저가 재발급·로그아웃 요청에 알아서 실어 보내요(`client.js`의 `withCredentials: true`).
 - **이미지**는 `api/images.js`의 `uploadImage(file, IMAGE_PURPOSE.REVIEW)`로 S3에 바로 올리고, 받은 `imageKey`만 각 API에 넘겨요. (S3 버킷 CORS에 프론트 주소의 PUT 허용이 필요해요)
 - **보행자 경로(ORS)** 는 `api/courses.js`의 `getWalkingRoute({ from, to }, signal)`로 우리 서버(`POST /api/courses/ors`)를 거쳐 받아요. ORS 키는 브라우저에 노출되면 누구나 호출 한도를 써버릴 수 있어서 **서버에만 두고, 프론트 `.env`에 넣지 않아요.** (카카오맵 JS 키는 등록한 도메인에서만 동작해서 프론트에 둬도 돼요)
 - 각 화면의 `// TODO: GET /api/...` 주석 위치를 API 호출로 바꾸고, `mocks/`와 store의 임시 로직은 지워요.
