@@ -2,7 +2,17 @@ import apiClient from '@/api/client'
 import useAuthStore from '@/stores/useAuthStore'
 
 // 로그인 전에 부르는 API — 401이 나도 토큰 재발급을 시도하지 않아요 (로그인 실패 401 등)
-const AUTH_FREE_URLS = ['/api/auth/login', '/api/auth/refresh', '/api/members']
+const AUTH_FREE_URLS = [
+  '/api/auth/login',
+  '/api/auth/refresh',
+  '/api/members',
+  // 아이디 찾기 · 비밀번호 찾기 (api/auth.js)
+  '/api/auth/find-login-id/code',
+  '/api/auth/find-login-id',
+  '/api/auth/password-reset/code',
+  '/api/auth/password-reset/verify',
+  '/api/auth/password-reset',
+]
 
 let refreshing = null // 여러 요청이 동시에 재발급이 필요해도 재발급은 한 번만 해요
 
