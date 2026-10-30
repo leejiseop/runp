@@ -68,12 +68,6 @@
   gap: var(--space-3);
 }
 
-/* 날짜·시간 기본 입력칸은 최소 너비가 있어서 칸 밖으로 밀려나지 않게 줄여요 */
-.pair input {
-  min-width: 0;
-  width: 100%;
-}
-
 /* 목표 페이스 · 매너점수 제한 · 참가확정시간 세 칸 */
 .trio {
   display: grid;

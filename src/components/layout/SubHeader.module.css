@@ -26,3 +26,8 @@
   display: flex;
   align-items: center;
 }
+
+/* [<] 숨김 (hideBack): 자리는 남겨서 제목 위치가 그대로 */
+.backHidden {
+  visibility: hidden;
+}

@@ -14,3 +14,19 @@
 .noHeader {
   padding-top: 0;
 }
+
+/* 탭 화면(TabPanels): 페이지 전체는 스크롤하지 않고 화면 높이에 고정해요.
+   스크롤은 탭 화면마다 따로 해서, 탭을 바꿔도 위아래로 움직이지 않고 좌우 슬라이드만 보여요 */
+.tabLayout {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh; /* 모바일 주소창 높이 변화 반영 (지원 안 하면 위 100vh) */
+}
+
+.tabMain {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0; /* 여백은 각 탭 화면(TabPanels.module.css 의 .panel)이 가져요 */
+}
