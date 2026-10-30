@@ -94,9 +94,9 @@ src/
 | `/courses/new/confirm?method=draw` | 코스 확인 (경로 썸네일·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
 | `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
-| `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외) | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
+| `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외). [참가]는 `api/crewParticipants.js` (POST `/api/crews/{crewId}/participants`) → 성공하면 모임방으로 이동, 실패하면 안내창(정원 참·모집 종료·매너점수 미달 등). 로그인 전이면 로그인 화면으로 | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
 | `/meetings/new?courseId=1` | 모임 개설 | `pages/meeting/MeetingCreatePage` | 뒤로가기 |
-| `/meetings/:id` | 모임방 (참가자·댓글) | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
+| `/meetings/:id` | 모임방 (참가자·댓글). [모임 나가기] → 안내창 [예] → DELETE `/api/crews/{crewId}/participants/me` → 모임 목록으로. 방장 위임·마지막 사람이면 모임 삭제는 서버가 해요. 참가 확정 시간이 지나면 버튼 대신 안내만 보여요 | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
 | `/meetings/:id/run` | 러닝 진행 (GPS) | `pages/meeting/RunningPage` | 없음 |
 | `/mypage` | 마이페이지 (계정정보 · 매너점수 · 러닝 기록 · 계정 관리) | `pages/mypage/MyPage` | 로고 + 햄버거 |
 | `/mypage/records?tab=runs` | 내 러닝 기록 (runs / courses / reviews) | `pages/mypage/MyRecordsPage` | 뒤로가기 |

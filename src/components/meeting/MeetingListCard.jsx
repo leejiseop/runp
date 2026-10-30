@@ -1,14 +1,16 @@
 import { Badge, Button, Card } from '@/components/common'
-import { meetingRoomPath } from '@/constants/navigation'
 import { RECRUITMENT_BADGES } from '@/constants/meeting'
 import { formatGoalPace, formatMeetingDay, getAmPm } from '@/utils/meeting'
 import styles from './MeetingListCard.module.css'
 
 /**
  * 모임 목록용 카드: [날짜·시간] [모임명 · 코스 · 지역 · 페이스 · 인원] [상태 + 참가 버튼]
- * @param crew  모임 목록 API(GET /api/crews/crewsList)의 crews[] 항목
+ * @param crew     모임 목록 API(GET /api/crews/crewsList)의 crews[] 항목
+ * @param onJoin   [참가]를 누르면 crew 를 넘겨 불러요 (참가 API 호출·이동은 목록 화면에서)
+ * @param joining  이 모임에 참가 요청을 보내는 중인지 (버튼을 막아요)
+ * @param disabled 다른 모임에 참가 요청 중이라 누를 수 없는지
  */
-export default function MeetingListCard({ crew }) {
+export default function MeetingListCard({ crew, onJoin, joining = false, disabled = false }) {
   // crewDate 는 서울 시간 "2026-10-25T07:30:00" → 날짜·시간을 글자 그대로 잘라 써요
   const date = crew.crewDate.slice(0, 10)
   const time = crew.crewDate.slice(11, 16)
@@ -50,8 +52,8 @@ export default function MeetingListCard({ crew }) {
           {badge.label}
         </Badge>
         {canJoin && (
-          <Button size="sm" to={meetingRoomPath(crew.crewId)}>
-            참가
+          <Button size="sm" onClick={() => onJoin(crew)} disabled={joining || disabled}>
+            {joining ? '참가 중…' : '참가'}
           </Button>
         )}
       </div>
