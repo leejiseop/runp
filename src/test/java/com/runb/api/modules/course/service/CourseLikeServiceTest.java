@@ -133,14 +133,20 @@ class CourseLikeServiceTest {
     }
 
     @Test
-    void 취소한_뒤_다시_누를_수_있음() {
+    void 취소한_뒤_다시_누르면_새_줄을_만들지_않고_되살림() {
         courseLikeService.likeCourse(memberId, courseId);
+        Long firstLikeId = courseLikeRepository
+                .findByCourse_IdAndMember_IdAndDeletedAtIsNull(courseId, memberId).orElseThrow().getId();
         courseLikeService.unlikeCourse(memberId, courseId);
 
         CourseLikeResponse response = courseLikeService.likeCourse(memberId, courseId);
 
         assertThat(response.liked()).isTrue();
         assertThat(response.likeCount()).isEqualTo(1);
+        // 처음 만든 줄과 같은 줄이어야 함 (새 줄이 생기지 않음)
+        Long restoredLikeId = courseLikeRepository
+                .findByCourse_IdAndMember_IdAndDeletedAtIsNull(courseId, memberId).orElseThrow().getId();
+        assertThat(restoredLikeId).isEqualTo(firstLikeId);
     }
 
     @Test
