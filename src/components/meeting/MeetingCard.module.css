@@ -1,38 +1,22 @@
 .card {
   position: relative;
+  min-width: 0; /* 2열 그리드에서 긴 코스명이 칸을 넘지 않게 */
 }
 
-/* 러닝 시작 시간 + 상태 배지 */
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.start {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.day,
-.ampm {
-  font-size: var(--font-size-sm);
+.day {
+  font-size: var(--font-size-xs);
   color: var(--color-text-sub);
 }
 
 .time {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-lg);
   font-weight: 800;
   letter-spacing: -0.5px;
 }
 
 .title {
-  margin-top: var(--space-2);
-  font-size: var(--font-size-md);
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -47,16 +31,20 @@
 }
 
 .meta {
-  margin-top: 2px;
-  font-size: var(--font-size-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
   color: var(--color-text-sub);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.stats {
-  display: flex;
-  gap: var(--space-4);
-  margin-top: var(--space-2);
+.count {
+  color: var(--color-primary);
+}
+
+.location {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

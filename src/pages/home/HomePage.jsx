@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { getCourses } from '@/api/courses'
 import { getCrews } from '@/api/crews'
-import { Button, EmptyState, ScrollRow, SectionHeader } from '@/components/common'
+import { Button, EmptyState, SectionHeader } from '@/components/common'
 import CourseCard from '@/components/course/CourseCard'
 import MeetingCard from '@/components/meeting/MeetingCard'
 import LocationConsentModal from '@/components/terms/LocationConsentModal'
@@ -12,7 +12,7 @@ import { toCourseCard } from '@/utils/course'
 import styles from './HomePage.module.css'
 
 const RECOMMENDED_COURSE_COUNT = 2 // 추천 코스 개수 (2열 × 1줄)
-const RECRUITING_CREW_COUNT = 2 // 모집 중 모임 개수
+const RECRUITING_CREW_COUNT = 2 // 모집 중 모임 개수 (2열 × 1줄)
 
 // 두 목록 모두 locationCode 가 없으면(내 자치구를 모를 때) 서울 전체에서 골라요
 
@@ -133,11 +133,11 @@ export default function HomePage() {
           emptyTitle={district ? `${district.locationName}에 지금 모집 중인 모임이 없어요` : '지금 모집 중인 모임이 없어요'}
         />
         {crews.items.length > 0 && (
-          <ScrollRow>
+          <div className={styles.grid}>
             {crews.items.map((crew) => (
-              <MeetingCard key={crew.crewId} crew={crew} />
+              <MeetingCard key={crew.crewId} crew={crew} showLocation={!district} />
             ))}
-          </ScrollRow>
+          </div>
         )}
       </section>
 
