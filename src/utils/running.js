@@ -5,44 +5,50 @@ import {
   RUN_PATH_MIN_POINTS,
   RUN_PATH_STEP_M,
   RUN_START_OPEN_BEFORE_MIN,
-  RUN_TIME_LIMIT_HOURS,
 } from '@/constants/running'
 import { getDistanceKm } from '@/utils/geo'
 
 // 모임 러닝 계산 함수 모음 (화면 표시용 — 최종 판단은 서버가 해요)
+// 지금 시각은 항상 인자로 받아요 (여기서 Date.now() 를 직접 쓰지 않아요)
 
 /** 두 좌표 { lat, lng } 사이의 거리(m) */
 export const getDistanceM = (a, b) => getDistanceKm(a, b) * 1000
 
 /**
- * 모임 약속 시각 (Date)
- * TODO: 모임 상세 API(Tarantoss)가 생기면 서버의 약속 시간으로 교체 — 지금은 mock 모임의 date·time (기기 시간대 기준)
+ * 서버 기준 지금 시각(ms) = serverTime + 응답을 받은 뒤 흐른 시간
+ * 기기 시계가 서버와 달라도, 흐른 시간만 기기 시계로 재서 서버 판정과 어긋나지 않아요 (모임방 StartRunButton 과 같은 방식)
+ * @param serverTime  준비 정보 응답의 serverTime (ISO)
+ * @param receivedAt  응답을 받은 기기 시각(ms)
+ * @param nowMs       지금 기기 시각(ms)
  */
-export const getMeetingStartAt = (meeting) => new Date(`${meeting.date}T${meeting.time}:00`)
+export const getServerNowMs = ({ serverTime, receivedAt, nowMs }) => new Date(serverTime).getTime() + (nowMs - receivedAt)
 
 /**
- * 지금 시작할 수 있는지 — 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 출발지 15m 안
+ * 지금 시작할 수 있는지 — 시작 가능 시각(약속 5분 전) ~ 마감(약속 + 4시간) 사이, 출발지 반경 안
  * 늦게 와도 마감 전이면 시작할 수 있고, 종료 마감은 누가 언제 시작했든 같은 시각(약속 + 4시간)이에요
+ * @param ready        준비 정보 { startOpensAt, finishDeadlineAt, startPoint }
+ * @param position     내 위치 { lat, lng } | null
+ * @param serverNowMs  서버 기준 지금 시각 (getServerNowMs)
+ * @param radiusM      출발 반경 (m)
  * @returns { canStart, closed(마감이 지났는지), reason(못 하는 이유 문구, 할 수 있으면 null), distanceToStartM(위치를 모르면 null) }
  */
-export const getStartAvailability = ({ meeting, position, now }) => {
-  const startAt = getMeetingStartAt(meeting).getTime()
-  const opensAt = startAt - RUN_START_OPEN_BEFORE_MIN * 60 * 1000
-  const closesAt = startAt + RUN_TIME_LIMIT_HOURS * 60 * 60 * 1000 // 서버도 마감 정각까지는 시작을 받아요
-  const distanceToStartM = position ? getDistanceM(position, meeting.startPoint) : null
+export const getStartAvailability = ({ ready, position, serverNowMs, radiusM = RUN_ALLOWED_RADIUS_M }) => {
+  const opensAt = new Date(ready.startOpensAt).getTime()
+  const closesAt = new Date(ready.finishDeadlineAt).getTime() // 서버도 마감 정각까지는 시작을 받아요
+  const distanceToStartM = position ? getDistanceM(position, ready.startPoint) : null
 
-  if (now < opensAt) {
-    const minutesLeft = Math.ceil((opensAt - now) / 60000)
+  if (serverNowMs < opensAt) {
+    const minutesLeft = Math.ceil((opensAt - serverNowMs) / 60000)
     return { canStart: false, closed: false, reason: `약속 시간 ${RUN_START_OPEN_BEFORE_MIN}분 전부터 시작할 수 있어요. (${minutesLeft}분 남음)`, distanceToStartM }
   }
-  if (now > closesAt) {
+  if (serverNowMs > closesAt) {
     return { canStart: false, closed: true, reason: '모임 러닝 시간이 끝났어요.', distanceToStartM }
   }
   if (distanceToStartM === null) {
     return { canStart: false, closed: false, reason: '내 위치를 확인하고 있어요.', distanceToStartM }
   }
-  if (distanceToStartM > RUN_ALLOWED_RADIUS_M) {
-    return { canStart: false, closed: false, reason: `출발지 ${RUN_ALLOWED_RADIUS_M}m 안으로 이동해 주세요.`, distanceToStartM }
+  if (distanceToStartM > radiusM) {
+    return { canStart: false, closed: false, reason: `출발지 ${radiusM}m 안으로 이동해 주세요.`, distanceToStartM }
   }
   return { canStart: true, closed: false, reason: null, distanceToStartM }
 }
@@ -50,12 +56,13 @@ export const getStartAvailability = ({ meeting, position, now }) => {
 /**
  * 종료 버튼 종류
  * - DISCARD: 1km 미만 → 기록이 저장되지 않아요
- * - COMPLETE: 도착지 15m 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
- * - OUTSIDE: 도착지 15m 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
+ * - COMPLETE: 도착지 반경 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
+ * - OUTSIDE: 도착지 반경 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
+ * @param radiusM  도착 반경 (m)
  */
-export const getFinishMode = ({ distanceKm, position, endPoint }) => {
+export const getFinishMode = ({ distanceKm, position, endPoint, radiusM = RUN_ALLOWED_RADIUS_M }) => {
   if (distanceKm * 1000 < RUN_MIN_SAVE_DISTANCE_M) return 'DISCARD'
-  if (position && getDistanceM(position, endPoint) <= RUN_ALLOWED_RADIUS_M) return 'COMPLETE'
+  if (position && getDistanceM(position, endPoint) <= radiusM) return 'COMPLETE'
   return 'OUTSIDE'
 }
 
