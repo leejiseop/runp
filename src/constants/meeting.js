@@ -2,6 +2,8 @@
 export const MIN_MEETING_MEMBERS = 2
 export const MAX_MEETING_MEMBERS = 4
 
+// 모임 대기화면을 다시 불러오는 간격 — 새 참가자를 반영해요 (폴링)
+export const WAITING_ROOM_POLL_MS = 5000
 // 서버 모집 상태(recruitmentStatus) → 배지
 export const RECRUITMENT_BADGES = {
   RECRUITING: { label: '모집중', tone: 'primary' },
