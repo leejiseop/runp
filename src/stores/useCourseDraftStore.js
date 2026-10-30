@@ -24,6 +24,7 @@ export const getDrawDistanceKm = (segments) => segments.reduce((sum, segment) =>
  * anchors: 사용자가 찍은 지점 (도로 위로 보정된 좌표) — 지도의 번호 지점
  * segments: 지점 사이 보행자 경로 [{ coordinates: [{ lat, lng }], distanceKm }]
  * isLoop: 출발 지점으로 돌아와 순환 코스가 됐는지 (되면 더 찍을 수 없어요)
+ *   GPS 기록도 같은 값을 써요 — 기록 중 출발점 15m 이내로 돌아오면 true (useGpsCourseRecorder), 등록 시 courseType 으로 보내요
  */
 const useCourseDraftStore = create((set) => ({
   points: [],
@@ -35,6 +36,9 @@ const useCourseDraftStore = create((set) => ({
   // GPS 기록: 지점을 그대로 경로에 추가
   addPoint: (point) => set((state) => ({ points: [...state.points, point] })),
   setElapsedSec: (elapsedSec) => set({ elapsedSec }),
+  // GPS 기록: 출발점 보정 — 기록 직후 더 정확한 위치가 오면 첫 지점을 그 위치로 바꿔요
+  replaceFirstPoint: (point) => set((state) => ({ points: [point, ...state.points.slice(1)] })),
+  setIsLoop: (isLoop) => set({ isLoop }),
 
   // 직접 그리기: 첫 지점
   startDraw: (point) => set({ anchors: [point], segments: [], isLoop: false, points: [point] }),
