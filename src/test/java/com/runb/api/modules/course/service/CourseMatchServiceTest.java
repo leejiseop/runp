@@ -166,10 +166,10 @@ class CourseMatchServiceTest {
 
     @Test
     void 직선_코스와_같은_길이면_직선_코스를_찾는다() {
-        // GPS가 10m 정도 흔들린 같은 길
+        // GPS가 약 11m 흔들린 같은 길 (띠 양옆 15m 안)
         List<CoordinateRequest> run = List.of(
                 new CoordinateRequest(34.0101, 125.035),
-                new CoordinateRequest(34.0102, 125.040),
+                new CoordinateRequest(34.0101, 125.040),
                 new CoordinateRequest(34.0100, 125.045),
                 new CoordinateRequest(34.0101, 125.050)
         );

@@ -3,7 +3,11 @@ package com.runb.api.modules.crew.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +21,11 @@ import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.crew.dto.CrewCreateRequest;
 import com.runb.api.modules.crew.dto.CrewCreateResponse;
+import com.runb.api.modules.crew.dto.CrewListResponse;
+import com.runb.api.modules.crew.dto.CrewSort;
+import com.runb.api.modules.crew.dto.CrewSummaryResponse;
+import com.runb.api.modules.crew.dto.RecruitmentStatus;
+import com.runb.api.modules.crew.repository.CrewSummary;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
@@ -25,6 +34,8 @@ import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -37,6 +48,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -66,6 +81,8 @@ class CrewServiceTest {
     private MannerscoreRepository mannerscoreRepository;
     @Mock
     private CrewNicknameGenerator crewNicknameGenerator;
+    @Mock
+    private Clock clock;
 
     @InjectMocks
     private CrewService crewService;
@@ -243,5 +260,121 @@ class CrewServiceTest {
         assertThatThrownBy(() -> crewService.createCrew(MEMBER_ID, basicRequest(FUTURE_DATE)))
                 .isInstanceOf(ConflictException.class);
         verify(crewRepository, never()).save(any());
+    }
+
+    // ===== 모임 목록 조회 =====
+
+    private static final OffsetDateTime LIST_NOW = OffsetDateTime.parse("2026-10-24T12:00:00+09:00");
+
+    private void givenNow() {
+        given(clock.instant()).willReturn(LIST_NOW.toInstant());
+        given(clock.getZone()).willReturn(SEOUL);
+    }
+
+    private void givenEmptySearch() {
+        given(crewRepository.searchCrews(anyLong(), any(), anyString(), anyString(), any(), any(), any(), anyBoolean(), any()))
+                .willReturn(Page.empty());
+    }
+
+    private CrewListResponse getCrews(Long courseId, String keyword, LocalDate date, LocalDateTime startAfter) {
+        return crewService.getCrews(MEMBER_ID, courseId, null, keyword, date, startAfter, CrewSort.START_ASC, true, 0, 10);
+    }
+
+    @Test
+    @DisplayName("모임 목록: DB 값을 서울 시간·mm:ss 페이스·모집 상태로 바꿔서 돌려준다")
+    void getCrews_mapsResponse() {
+        givenNow();
+        CrewSummary full = new CrewSummary(CREW_ID, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
+                "https://example.com/thumb.jpg", "영등포구", OffsetDateTime.parse("2026-10-24T22:30:00Z"),
+                60, 4, 4L, 330, true);
+        CrewSummary recruiting = new CrewSummary(205L, 31L, "퇴근 후 가볍게", "석촌호수 한 바퀴",
+                null, "송파구", OffsetDateTime.parse("2026-10-25T19:00:00+09:00"),
+                null, 6, 1L, null, false);
+        Pageable pageable = PageRequest.of(0, 10, CrewSort.START_ASC.toSort());
+        given(crewRepository.searchCrews(eq(MEMBER_ID), isNull(), eq(""), eq(""), eq(LIST_NOW), any(), isNull(), eq(true), eq(pageable)))
+                .willReturn(new PageImpl<>(List.of(full, recruiting), pageable, 2));
+
+        CrewListResponse response = getCrews(null, null, null, null);
+
+        assertThat(response.totalElements()).isEqualTo(2);
+        assertThat(response.hasNext()).isFalse();
+        CrewSummaryResponse first = response.crews().getFirst();
+        assertThat(first.crewDate()).isEqualTo(LocalDateTime.of(2026, 10, 25, 7, 30));
+        assertThat(first.goalPace()).isEqualTo("05:30");
+        assertThat(first.currentParticipants()).isEqualTo(4);
+        assertThat(first.hasBlockedParticipant()).isTrue();
+        assertThat(first.recruitmentStatus()).isEqualTo(RecruitmentStatus.FULL);
+        CrewSummaryResponse second = response.crews().get(1);
+        assertThat(second.goalPace()).isNull();
+        assertThat(second.courseThumbnailUrl()).isNull();
+        assertThat(second.recruitmentStatus()).isEqualTo(RecruitmentStatus.RECRUITING);
+    }
+
+    @Test
+    @DisplayName("모임 목록: 현재 시각 이후만, 검색어는 앞뒤 공백을 뺀다")
+    void getCrews_defaultsToNowAndTrimsKeyword() {
+        givenNow();
+        givenEmptySearch();
+
+        getCrews(null, "  고구마  ", null, null);
+
+        verify(crewRepository).searchCrews(eq(MEMBER_ID), isNull(), eq(""), eq("고구마"), eq(LIST_NOW), eq(LIST_NOW), isNull(),
+                eq(true), any());
+    }
+
+    @Test
+    @DisplayName("모임 목록: date 가 있으면 그날 0시(지난 시각이면 현재)부터 다음 날 0시 전까지")
+    void getCrews_dateRange() {
+        givenNow();
+        givenEmptySearch();
+
+        getCrews(null, null, LocalDate.of(2026, 10, 25), null);
+        getCrews(null, null, LocalDate.of(2026, 10, 24), null);
+
+        verify(crewRepository).searchCrews(anyLong(), any(), anyString(), anyString(), eq(LIST_NOW),
+                eq(OffsetDateTime.parse("2026-10-25T00:00:00+09:00")), eq(OffsetDateTime.parse("2026-10-26T00:00:00+09:00")),
+                anyBoolean(), any());
+        verify(crewRepository).searchCrews(anyLong(), any(), anyString(), anyString(), eq(LIST_NOW),
+                eq(LIST_NOW), eq(OffsetDateTime.parse("2026-10-25T00:00:00+09:00")),
+                anyBoolean(), any());
+    }
+
+    @Test
+    @DisplayName("모임 목록: startAfter 가 현재보다 나중이면 그 시각부터")
+    void getCrews_startAfter() {
+        givenNow();
+        givenEmptySearch();
+
+        getCrews(null, null, null, LocalDateTime.of(2026, 10, 24, 18, 0));
+
+        verify(crewRepository).searchCrews(anyLong(), any(), anyString(), anyString(), eq(LIST_NOW),
+                eq(OffsetDateTime.parse("2026-10-24T18:00:00+09:00")), isNull(), anyBoolean(), any());
+    }
+
+    @Test
+    @DisplayName("모임 목록: 검색어가 2자 미만이거나 30자 초과면 400")
+    void getCrews_invalidKeyword() {
+        assertThatThrownBy(() -> getCrews(null, " 고 ", null, null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> getCrews(null, "가".repeat(31), null, null)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("모임 목록: page 가 음수거나 size 가 범위 밖이면 400")
+    void getCrews_invalidPage() {
+        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, -1, 10))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 0, 0))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 0, 21))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("모임 목록: courseId 의 코스가 없으면 404")
+    void getCrews_courseNotFound() {
+        given(courseRepository.existsByIdAndDeletedAtIsNull(COURSE_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> getCrews(COURSE_ID, null, null, null)).isInstanceOf(NotFoundException.class);
+        verify(crewRepository, never()).searchCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 }

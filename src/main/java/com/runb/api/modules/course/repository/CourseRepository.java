@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -252,6 +253,23 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
               AND c.member.id = :memberId
             """)
     Page<CourseSummaryResponse> findMyCourses(@Param("memberId") Long memberId, Pageable pageable);
+
+    /**
+     * 여러 코스의 ID·이름만 한 번에 가져옴 (예: 내가 쓴 후기 목록에 코스 이름 붙이기)
+     * - 후기마다 코스를 따로 조회하면 N+1 이 되므로, 한 페이지의 코스 ID 를 모아 IN 으로 한 번에 조회
+     * - 코스 엔티티를 통째로 읽으면 경로(path)까지 읽으므로 두 칸만 고름
+     * - 삭제된 코스도 포함 (이미 쓴 후기에는 코스 이름을 그대로 보여준다)
+     */
+    @Query("SELECT c.id AS id, c.name AS name FROM Course c WHERE c.id IN :ids")
+    List<CourseNameView> findNamesByIdIn(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 여러 코스의 ID·이름·썸네일만 한 번에 가져옴 (예: 내가 달린 코스 목록에 코스 이름·썸네일 붙이기)
+     * - findNamesByIdIn 과 같은 이유로 IN 한 번 + 필요한 칸만 (N+1 방지, 경로 path 를 읽지 않음)
+     * - 삭제된 코스도 포함 (이미 달린 기록에는 코스 정보를 그대로 보여준다)
+     */
+    @Query("SELECT c.id AS id, c.name AS name, c.thumbnailUrl AS thumbnailUrl FROM Course c WHERE c.id IN :ids")
+    List<CourseThumbnailView> findThumbnailsByIdIn(@Param("ids") Collection<Long> ids);
 
     /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)

@@ -2,7 +2,11 @@ package com.runb.api.modules.crew.repository;
 
 import com.runb.api.modules.crew.entity.Crew;
 import java.time.OffsetDateTime;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -10,4 +14,73 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
 
     // 동일 코스·동일 출발 시간에 모집 중인(삭제되지 않은) 모임 수
     long countByCourse_IdAndStartAtAndDeletedAtIsNull(Long courseId, OffsetDateTime startAt);
+
+    /**
+     * [모임 목록 조회용] 조건에 맞는 모임을 한 페이지만 카드 모양으로 가져옴 (GET /api/crews/crewsList)
+     * - 삭제된 모임·삭제된 코스의 모임 제외, 출발 시각이 :startFrom 이상인 모임만 (이미 출발한 모임 제외)
+     * - 참가확정시간(출발 confirmMinute 분 전)이 :now 기준으로 지난 모임 제외 (모집 종료)
+     *   (출발까지 남은 초 > 참가확정시간(초)로 비교. "startAt - n minute" 은 Hibernate 가 timestamp(시간대 없음)로 바꿔서 시간대가 어긋남)
+     * - :startTo 가 있으면 그 시각 전에 출발하는 모임만 (date 필터: 그날 하루)
+     * - :courseId 가 있으면 그 코스의 모임만
+     * - 자치구 코드: 모임이 속한 코스의 대표 자치구(course.location) 기준, ''이면 조건을 건너뜀
+     * - 검색어: 모임명 또는 코스명 부분 일치, ''이면 '%%' = 전부 통과
+     * - :includeFull 이 false 면 정원이 찬 모임 제외
+     * - 현재 인원: 참가 취소하지 않은 참가자 수 (방장 포함)
+     * - 차단 여부: 이 모임의 참가자 중 :memberId 가 차단한(해제하지 않은) 사람이 있는지
+     * 코스명·썸네일·자치구 이름·인원·차단 여부를 한 쿼리에서 가져와서 모임마다 따로 조회하지 않는다 (N+1 방지)
+     * :courseId·:startTo 는 null 이면 조건을 건너뛴다. null 만 넘어오면 PostgreSQL 이 타입을 몰라서 오류가 나므로 CAST 로 타입을 알려준다
+     * 정렬·페이지는 Pageable 로 받음 (CrewSort.toSort())
+     */
+    @Query(value = """
+            SELECT new com.runb.api.modules.crew.repository.CrewSummary(
+                c.id, co.id, c.name, co.name, co.thumbnailUrl, l.name, c.startAt,
+                c.mannerscoreLimit, c.maxParticipants,
+                (SELECT COUNT(p) FROM CrewParticipant p WHERE p.crew = c AND p.canceledAt IS NULL),
+                c.goalPaceSeconds,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM CrewParticipant bp, MemberBlock b
+                    WHERE bp.crew = c AND bp.canceledAt IS NULL
+                      AND b.blocker.id = :memberId AND b.blocked = bp.member AND b.deletedAt IS NULL
+                ) THEN true ELSE false END)
+            FROM Crew c
+            JOIN c.course co
+            JOIN co.location l
+            WHERE c.deletedAt IS NULL
+              AND co.deletedAt IS NULL
+              AND c.startAt >= :startFrom
+              AND (c.startAt - :now) by second > c.confirmMinute * 60
+              AND (CAST(:startTo AS OffsetDateTime) IS NULL OR c.startAt < :startTo)
+              AND (CAST(:courseId AS Long) IS NULL OR co.id = :courseId)
+              AND (:locationCode = '' OR l.code = :locationCode)
+              AND (c.name LIKE CONCAT('%', :keyword, '%') OR co.name LIKE CONCAT('%', :keyword, '%'))
+              AND (:includeFull = true
+                   OR (SELECT COUNT(fp) FROM CrewParticipant fp WHERE fp.crew = c AND fp.canceledAt IS NULL) < c.maxParticipants)
+            """,
+            countQuery = """
+            SELECT COUNT(c)
+            FROM Crew c
+            JOIN c.course co
+            JOIN co.location l
+            WHERE c.deletedAt IS NULL
+              AND co.deletedAt IS NULL
+              AND c.startAt >= :startFrom
+              AND (c.startAt - :now) by second > c.confirmMinute * 60
+              AND (CAST(:startTo AS OffsetDateTime) IS NULL OR c.startAt < :startTo)
+              AND (CAST(:courseId AS Long) IS NULL OR co.id = :courseId)
+              AND (:locationCode = '' OR l.code = :locationCode)
+              AND (c.name LIKE CONCAT('%', :keyword, '%') OR co.name LIKE CONCAT('%', :keyword, '%'))
+              AND (:includeFull = true
+                   OR (SELECT COUNT(fp) FROM CrewParticipant fp WHERE fp.crew = c AND fp.canceledAt IS NULL) < c.maxParticipants)
+            """)
+    Page<CrewSummary> searchCrews(
+            @Param("memberId") Long memberId,
+            @Param("courseId") Long courseId,
+            @Param("locationCode") String locationCode,
+            @Param("keyword") String keyword,
+            @Param("now") OffsetDateTime now,
+            @Param("startFrom") OffsetDateTime startFrom,
+            @Param("startTo") OffsetDateTime startTo,
+            @Param("includeFull") boolean includeFull,
+            Pageable pageable
+    );
 }
