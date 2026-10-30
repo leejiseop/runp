@@ -1,6 +1,25 @@
 import { RUNNING_RECORD_PAGE_SIZE } from '@/constants/runningRecord'
 import client from './client'
 
+// 서버 좌표 { latitude, longitude } → 화면 좌표 { lat, lng }
+const toPoint = (coordinate) => (coordinate ? { lat: coordinate.latitude, lng: coordinate.longitude } : null)
+
+/**
+ * 모임 러닝 준비 정보 (로그인 필요, 모임 참가자만) — 시작·종료 판정에 쓰는 것과 같은 값이에요
+ * 시각은 +09:00 이 붙은 ISO 문자열이에요 (예: "2026-11-01T07:00:00+09:00")
+ * @returns {
+ *   crewId, courseId,
+ *   startAt(약속), startOpensAt(시작 가능, 약속 5분 전), finishDeadlineAt(마감, 약속 + 4시간),
+ *   startPoint { lat, lng }, endPoint { lat, lng } (모임 출발지·도착지), allowedRadiusMeters(출발·도착 반경 m),
+ *   serverTime (서버 현재 시각 — 화면은 serverTime + 응답 뒤 흐른 시간으로 지금 시각을 계산해요)
+ * }
+ * 실패: 401(로그인 필요) · 403(참가자 아님·참가 취소) · 404(모임 없음·삭제) · 400(약속 시간·좌표가 없는 모임)
+ */
+export const getRunReady = async (crewId) => {
+  const ready = await client.get(`/api/crews/${crewId}/running-records/ready`)
+  return { ...ready, startPoint: toPoint(ready.startPoint), endPoint: toPoint(ready.endPoint) }
+}
+
 /**
  * 모임 러닝 시작 (로그인 필요) — 모임 참가자 개인별로 시작해요
  * 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 모임 출발지 15m 안에서만 돼요 (서버가 모임에 저장된 출발지로 다시 검사해요)
