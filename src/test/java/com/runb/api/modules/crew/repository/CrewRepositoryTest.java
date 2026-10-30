@@ -169,6 +169,24 @@ class CrewRepositoryTest {
     }
 
     @Test
+    @DisplayName("비로그인(memberId=null)이면 오류 없이 조회되고 hasBlockedParticipant=false")
+    void search_withoutLogin() {
+        Member blocked = saveMember("crew-list-blocked-guest");
+        Crew crew = saveCrew(yeouido, "비로그인 조회 런", NOW.plusHours(1), 4);
+        join(crew, blocked, null);
+        // 다른 회원(me)이 차단한 사람이 참가해 있어도, 비로그인에게는 차단 여부를 계산하지 않음
+        memberBlockRepository.save(MemberBlock.builder().blocker(me).blocked(blocked).build());
+        flushAndClear();
+
+        // memberId 자리에 null (비로그인)
+        List<CrewSummary> crews = crewRepository.searchCrews(null, yeouido.getId(), LOCATION_CODE, "", NOW, NOW, null, false,
+                PageRequest.of(0, 10, CrewSort.START_ASC.toSort())).getContent();
+
+        assertThat(crews).extracting(CrewSummary::crewId).containsExactly(crew.getId());
+        assertThat(crews.getFirst().hasBlockedParticipant()).isFalse();
+    }
+
+    @Test
     @DisplayName("참가확정시간(출발 confirmMinute 분 전)이 지난 모임은 모집이 끝나서 뺀다")
     void search_excludeAfterConfirmDeadline() {
         // 기본 참가확정시간 30분: 20분 뒤 출발이면 이미 마감, 40분 뒤 출발이면 아직 모집 중

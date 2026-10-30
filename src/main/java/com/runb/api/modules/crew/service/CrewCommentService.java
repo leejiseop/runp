@@ -31,6 +31,7 @@ public class CrewCommentService {
     private static final int MAX_PAGE_SIZE = 50;
     // 참가자 행이 없는 작성자(데이터 이상)의 닉네임
     static final String UNKNOWN_NICKNAME = "알 수 없는 러너";
+    private static final Author UNKNOWN_AUTHOR = new Author(UNKNOWN_NICKNAME, false);
 
     private final CrewCommentRepository crewCommentRepository;
     private final CrewRepository crewRepository;
@@ -50,13 +51,13 @@ public class CrewCommentService {
         boolean hasNext = comments.size() > pageSize;
         List<CrewComment> page = comments.stream().limit(pageSize).toList();
 
-        // 댓글마다 조회하지 않고 이 페이지 작성자들의 닉네임을 한 번에 가져온다
-        Map<Long, String> nicknames = findNicknames(crewId, page);
+        // 댓글마다 조회하지 않고 이 페이지 작성자들의 닉네임·방장 여부를 한 번에 가져온다
+        Map<Long, Author> authors = findAuthors(crewId, page);
         List<CrewCommentResponse> content = page.stream()
-                .map(comment -> CrewCommentResponse.from(
-                        comment,
-                        nicknames.getOrDefault(comment.getMember().getId(), UNKNOWN_NICKNAME),
-                        memberId))
+                .map(comment -> {
+                    Author author = authors.getOrDefault(comment.getMember().getId(), UNKNOWN_AUTHOR);
+                    return CrewCommentResponse.from(comment, author.nickname(), author.isHost(), memberId);
+                })
                 .toList();
         Long nextCursor = content.isEmpty() ? null : content.getLast().commentId();
 
@@ -77,7 +78,8 @@ public class CrewCommentService {
                 .content(content)
                 .build();
 
-        return CrewCommentResponse.from(crewCommentRepository.save(comment), participant.getRandomNickname(), memberId);
+        return CrewCommentResponse.from(
+                crewCommentRepository.save(comment), participant.getRandomNickname(), isHost(participant), memberId);
     }
 
     @Transactional
@@ -87,7 +89,7 @@ public class CrewCommentService {
         CrewComment comment = findMyComment(crewId, commentId, memberId);
         comment.updateContent(content);
 
-        return CrewCommentResponse.from(comment, participant.getRandomNickname(), memberId);
+        return CrewCommentResponse.from(comment, participant.getRandomNickname(), isHost(participant), memberId);
     }
 
     // soft delete: 행은 남기고 삭제 시각만 기록한다 (변경 감지로 UPDATE). 이후 조회·수정·삭제에서 제외된다
@@ -116,8 +118,8 @@ public class CrewCommentService {
                 .orElseThrow(() -> new ForbiddenException("모임 참가자만 이용할 수 있습니다."));
     }
 
-    // 참가를 취소한 사람의 옛 댓글도 닉네임 그대로 보여준다
-    private Map<Long, String> findNicknames(Long crewId, List<CrewComment> comments) {
+    // 참가를 취소한 사람의 옛 댓글도 닉네임·방장 여부 그대로 보여준다
+    private Map<Long, Author> findAuthors(Long crewId, List<CrewComment> comments) {
         if (comments.isEmpty()) {
             return Map.of();
         }
@@ -125,7 +127,18 @@ public class CrewCommentService {
                 .map(comment -> comment.getMember().getId())
                 .collect(Collectors.toSet());
         return crewParticipantRepository.findById_CrewIdAndId_MemberIdIn(crewId, authorIds).stream()
-                .collect(Collectors.toMap(p -> p.getId().getMemberId(), CrewParticipant::getRandomNickname));
+                .collect(Collectors.toMap(
+                        p -> p.getId().getMemberId(),
+                        p -> new Author(p.getRandomNickname(), isHost(p))));
+    }
+
+    // is_host 컬럼은 null 일 수 있어서 true 일 때만 방장으로 본다
+    private static boolean isHost(CrewParticipant participant) {
+        return Boolean.TRUE.equals(participant.getIsHost());
+    }
+
+    // 댓글 작성자 표시 정보 (모임 랜덤 닉네임 + 방장 여부)
+    private record Author(String nickname, boolean isHost) {
     }
 
     private CrewComment findMyComment(Long crewId, Long commentId, Long memberId) {

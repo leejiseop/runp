@@ -49,4 +49,26 @@ public class CrewParticipant {
         this.joinedAt = joinedAt;
         this.canceledAt = canceledAt;
     }
+
+    public boolean isActive() {
+        return canceledAt == null;
+    }
+
+    // 나갔다가 다시 참가: 기존 행을 다시 쓰고, 참가 시각을 지금으로 바꿔 맨 뒤 순서로 들어간다
+    public void rejoin(String randomNickname, OffsetDateTime joinedAt) {
+        this.randomNickname = randomNickname;
+        this.joinedAt = joinedAt;
+        this.canceledAt = null;
+        this.isHost = false;
+    }
+
+    // 참가 취소. 방장이었으면 권한도 내려놓는다 (위임은 서비스에서)
+    public void cancel(OffsetDateTime canceledAt) {
+        this.canceledAt = canceledAt;
+        this.isHost = false;
+    }
+
+    public void becomeHost() {
+        this.isHost = true;
+    }
 }

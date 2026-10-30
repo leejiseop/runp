@@ -49,9 +49,9 @@ class CrewCommentControllerTest {
     }
 
     @Test
-    void 댓글_목록_응답에_작성자_닉네임_mine_작성일시가_들어간다() throws Exception {
+    void 댓글_목록_응답에_작성자_닉네임_방장여부_mine_작성일시가_들어가고_회원_id는_없다() throws Exception {
         CrewCommentResponse comment = new CrewCommentResponse(
-                121L, 103L, "출발 10분 늦출게요!", "달리는 치타", true,
+                121L, "출발 10분 늦출게요!", "달리는 치타", true, true,
                 OffsetDateTime.of(2026, 10, 30, 21, 10, 0, 0, ZoneOffset.ofHours(9)));
         given(crewCommentService.getComments(101L, 103L, null, null))
                 .willReturn(new CrewCommentSliceResponse(List.of(comment), 121L, false));
@@ -60,14 +60,30 @@ class CrewCommentControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(103L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.comments[0].commentId").value(121))
-                .andExpect(jsonPath("$.data.comments[0].memberId").value(103))
+                .andExpect(jsonPath("$.data.comments[0].memberId").doesNotExist())
                 .andExpect(jsonPath("$.data.comments[0].content").value("출발 10분 늦출게요!"))
                 .andExpect(jsonPath("$.data.comments[0].authorNickname").value("달리는 치타"))
+                .andExpect(jsonPath("$.data.comments[0].isHost").value(true))
+                .andExpect(jsonPath("$.data.comments[0].host").doesNotExist()) // 키가 "host" 로 바뀌지 않는다
                 .andExpect(jsonPath("$.data.comments[0].mine").value(true))
                 .andExpect(jsonPath("$.data.comments[0].createdAt").value("2026-10-30T21:10:00+09:00"))
                 .andExpect(jsonPath("$.data.comments[0].updatedAt").doesNotExist())
                 .andExpect(jsonPath("$.data.nextCursor").value(121))
                 .andExpect(jsonPath("$.data.hasNext").value(false));
+    }
+
+    @Test
+    void 방장이_아닌_작성자의_댓글은_isHost_false() throws Exception {
+        CrewCommentResponse comment = new CrewCommentResponse(
+                122L, "저도 갈게요", "느긋한 거북", false, false, null);
+        given(crewCommentService.getComments(101L, 103L, null, null))
+                .willReturn(new CrewCommentSliceResponse(List.of(comment), 122L, false));
+
+        mockMvc.perform(get("/api/crews/101/comments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(103L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.comments[0].isHost").value(false))
+                .andExpect(jsonPath("$.data.comments[0].memberId").doesNotExist());
     }
 
     @Test

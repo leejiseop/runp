@@ -55,6 +55,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/notices", "/api/notices/*").permitAll()
                         // 약관 상세(GET /api/terms/{termsType})는 회원가입 화면에서도 보여줘야 해서 로그인 없이 조회 가능
                         .requestMatchers(HttpMethod.GET, "/api/terms/*").permitAll()
+                        // 모임 목록(GET /api/crews/crewsList)은 로그인 없이 조회 가능 (코스 상세의 "이 코스에서 모집중")
+                        // 비로그인이면 memberId 가 null -> 차단한 참가자 여부(hasBlockedParticipant)는 false
+                        // 모임 참가·만들기는 계속 로그인 필요
+                        .requestMatchers(HttpMethod.GET, "/api/crews/crewsList").permitAll()
 
                         .anyRequest().authenticated()
                 )
