@@ -364,6 +364,8 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | `JWT_SECRET` | JWT 서명 키 (32바이트 이상) | 필수 (비밀) | `openssl rand -base64 48` | 동일 형식, 다른 값 |
 | `JWT_ACCESS_TOKEN_EXPIRATION` | access token 만료 (Duration) | 선택 (30m) | `30m` | `30m` |
 | `JWT_REFRESH_TOKEN_EXPIRATION` | refresh token 만료 (Duration) | 선택 (14d) | `14d` | `14d` |
+| `JWT_REFRESH_COOKIE_SECURE` | refresh token 쿠키를 HTTPS 에서만 보냄 | 선택 (true, local 프로필은 false) | `true` | `true` |
+| `JWT_REFRESH_COOKIE_SAME_SITE` | refresh token 쿠키 SameSite. 프론트·API 가 같은 사이트면 `Lax`, 다른 도메인이면 `None` | 선택 (Lax) | `Lax` | `Lax` |
 | `CORS_ALLOWED_ORIGINS` | 허용 origin (쉼표 구분) | 필수 | `https://<dev 프론트>,http://localhost:5173` | `https://<FRONT_DOMAIN>` |
 | `AWS_REGION` | AWS 리전 (SDK 도 읽음) | 선택 (ap-northeast-2) | `ap-northeast-2` | `ap-northeast-2` |
 | `AWS_ACCESS_KEY_ID` | 업로드용 IAM 액세스 키 | 기능 필수 (비밀) | `AKIA…` | `AKIA…` |
