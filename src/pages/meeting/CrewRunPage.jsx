@@ -6,7 +6,7 @@ import CrewRunMap from '@/components/meeting/CrewRunMap'
 import { getErrorMessage } from '@/api/client'
 import { finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
-import { PATHS, meetingRoomPath } from '@/constants/navigation'
+import { PATHS, crewRunPath, meetingRoomPath } from '@/constants/navigation'
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useCrewRunTracker from '@/hooks/useCrewRunTracker'
 import useCurrentPosition from '@/hooks/useCurrentPosition'
@@ -118,17 +118,19 @@ function RunReady({ meeting, course, runningCrewId }) {
 
   return (
     <>
-      <SubHeader title="러닝 준비" />
+      <SubHeader title="RunP" />
       <div className={styles.page}>
         <Card className={styles.info}>
           <h2 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h2>
           <p className={styles.meta}>약속 {formatMeetingDate(meeting.date, meeting.time)}</p>
         </Card>
 
+        {/* 출발 준비 지도: 출발 마커 + 출발 반경 원 + 내 위치만 (코스 선·도착 마커는 진행 화면에서) */}
         <CrewRunMap
-          coursePath={course?.path ?? NO_POINTS}
+          coursePath={NO_POINTS}
           startPoint={meeting.startPoint}
-          endPoint={meeting.endPoint}
+          endPoint={null}
+          startRadiusM={RUN_ALLOWED_RADIUS_M}
           travelled={NO_POINTS}
           currentPosition={position}
         />
@@ -284,6 +286,7 @@ function RunInProgress({ meeting, course, run }) {
         coursePath={course?.path ?? NO_POINTS}
         startPoint={meeting.startPoint}
         endPoint={meeting.endPoint}
+        endRadiusM={RUN_ALLOWED_RADIUS_M}
         travelled={positions}
         currentPosition={position}
       />
@@ -402,6 +405,3 @@ function RunResult({ crewId, result }) {
     </>
   )
 }
-
-// 모임 러닝 화면 주소 (navigation.js 는 경로 한 줄만 추가해서, 주소 만드는 함수는 여기 둬요)
-const crewRunPath = (id) => PATHS.MEETING_CREW_RUN.replace(':id', id)

@@ -40,6 +40,7 @@ export const courseDetailPath = (id) => PATHS.COURSE_DETAIL.replace(':id', id)
 export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId=${courseId}`
 export const meetingRoomPath = (id) => PATHS.MEETING_ROOM.replace(':id', id)
 export const meetingRunPath = (id) => PATHS.MEETING_RUN.replace(':id', id)
+export const crewRunPath = (id) => PATHS.MEETING_CREW_RUN.replace(':id', id)
 export const noticeDetailPath = (id) => PATHS.NOTICE_DETAIL.replace(':id', id)
 export const inquiryDetailPath = (id) => PATHS.INQUIRY_DETAIL.replace(':id', id)
 
