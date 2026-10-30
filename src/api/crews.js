@@ -20,17 +20,20 @@ export const createCrew = (body) => client.post('/api/crews', body)
  * 이미 출발했거나 참가확정시간이 지난 모임은 서버가 빼고 보내요.
  * @param courseId      이 코스의 모임만. 빈 값이면 전체
  * @param locationCode  자치구 코드 (예: "11680"). 빈 값이면 서울 전체
- * @param keyword       모임명·코스명 검색어 (2~30자). 빈 값이면 전체
- * @param sort          START_ASC(출발 빠른 순) | START_DESC(출발 늦은 순)
+ * @param keyword       코스명 검색어 (2~30자). 빈 값이면 전체
+ * @param sort          START_ASC(출발 빠른 순) | START_DESC(출발 늦은 순) | DISTANCE(내 위치에서 가까운 순)
  * @param includeFull   false 면 정원이 찬 모임 제외
  * @param page          0부터 시작
- * @returns { crews: [{ crewId, courseId, crewName, courseName, courseThumbnailUrl, locationName,
+ * @param size          페이지당 개수 (기본 10, 서버 최대 20)
+ * @param position      내 위치 { lat, lng }. sort 가 DISTANCE 일 때 필수
+ * @returns { crews: [{ crewId, courseId, crewName(= 코스명), courseName, courseThumbnailUrl, locationName,
  *            crewDate("2026-10-25T07:30:00"), mannerLimit, maxParticipants, currentParticipants,
- *            goalPace("05:30" | null), hasBlockedParticipant, recruitmentStatus(RECRUITING | FULL) }],
+ *            goalPace("05:30" | null), hasBlockedParticipant, recruitmentStatus(RECRUITING | FULL),
+ *            distanceMeters(내 위치에서 모임 출발지까지 m, 거리순일 때만 · 아니면 null) }],
  *            page, size, totalElements, hasNext }
  * 실패: 400(검색어·정렬·페이지 값 오류) · 404(코스 없음)
  */
-export const getCrews = ({ courseId, locationCode, keyword, sort, includeFull = true, page = 0, size = CREW_PAGE_SIZE }) =>
+export const getCrews = ({ courseId, locationCode, keyword, sort, includeFull = true, page = 0, size = CREW_PAGE_SIZE, position }) =>
   client.get('/api/crews/crewsList', {
     // 빈 값은 undefined 로 바꿔서 보내지 않아요 (axios 가 undefined 는 빼고 보내요)
     params: {
@@ -41,5 +44,7 @@ export const getCrews = ({ courseId, locationCode, keyword, sort, includeFull = 
       includeFull,
       page,
       size,
+      latitude: position?.lat,
+      longitude: position?.lng,
     },
   })
