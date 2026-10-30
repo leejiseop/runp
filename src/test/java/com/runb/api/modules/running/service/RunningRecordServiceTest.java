@@ -261,7 +261,7 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("요청 출발지가 내 위치와 같아도 모임 출발지에서 30m 밖이면 시작할 수 없다")
+        @DisplayName("요청 출발지가 내 위치와 같아도 모임 출발지에서 15m 밖이면 시작할 수 없다")
         void requestStartPointIgnored_badRequest() {
             givenParticipant();
             // 예전 방식(요청 좌표로 판정)이면 거리 0m라 통과했을 요청
@@ -554,7 +554,7 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("요청 도착지가 내 위치와 같아도 모임 도착지 30m 밖이면 완주 불인정")
+        @DisplayName("요청 도착지가 내 위치와 같아도 모임 도착지 15m 밖이면 완주 불인정")
         void requestEndPointIgnored_incomplete() {
             givenStartedRecord();
             // 예전 방식(요청 좌표로 판정)이면 도착지까지 0m라 완주 판정까지 갔을 요청
