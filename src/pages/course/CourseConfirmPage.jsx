@@ -36,7 +36,7 @@ import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftS
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
 import useCourseStore from '@/stores/useCourseStore'
 import {getTotalDistanceKm} from '@/utils/geo'
-import {createRouteThumbnailFile, getCourseType, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 순환/편도 판정, 좌표 정제
+import {createRouteThumbnailFile, getRunTimes, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 시작·종료 시각, 좌표 정제
 import {getDistrictName} from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
 
@@ -48,6 +48,7 @@ export default function CourseConfirmPage() {
     // ==== 이전 화면에서 넘어온 값 (useCourseDraftStore) ====
     const points = useCourseDraftStore((state) => state.points) // 경로 [{lat, lng}, ...]
     const segments = useCourseDraftStore((state) => state.segments) // 그리기: 구간별 보행자 경로 (leejiseop 님)
+    const isLoop = useCourseDraftStore((state) => state.isLoop) // GPS: 기록 중 출발점 15m 이내로 돌아와 순환으로 판정됐는지 (useGpsCourseRecorder)
     const elapsedSec = useCourseDraftStore((state) => state.elapsedSec) // 운동 시간(초), GPS만 있음
 
     // ==== 가짜 저장소 (목업) - 코스 목록이 이걸 읽어서 같이 넣어둠 ====
@@ -119,10 +120,8 @@ export default function CourseConfirmPage() {
             // 2. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null
             const photoKey = photoFile ? await uploadImage(photoFile, IMAGE_PURPOSE.COURSE) : null
 
-            // 3. 시작/종료 시각: 지금을 종료로 보고 운동 시간만큼 앞을 시작으로 계산
-            // TODO: 기록 화면에서 startedAt, endedAt을 넘겨주면 그 값으로 교체
-            const endedAt = new Date()
-            const startedAt = new Date(endedAt.getTime() - elapsedSec * 1000)
+            // 3. 시작/종료 시각: 첫 지점·마지막 지점을 잰 시각 (utils/gpsCourse.js getRunTimes)
+            const {startedAt, endedAt} = getRunTimes(points, elapsedSec)
 
             // 4. 보낼 경로 정제 (튄 점 제거 + 20m 간격 + 2000개 이하)
             // 서버는 이 경로로 잰 길이가 distanceM의 90~101%여야 통과 (GpsCourseService.validateDistance)
@@ -137,12 +136,12 @@ export default function CourseConfirmPage() {
                 courseName: title.trim(),
                 description: description.trim() || null,  // 비어있으면 보내지 않음
                 photoKey,
-                courseType: getCourseType(points), // 출발점/도착점 15m 이내면 LOOP
+                courseType: isLoop ? 'LOOP' : 'ONE_WAY', // 기록 중 순환 판정 결과 (오차 15m 이하 위치로 출발점 15m 이내 2번 연속)
                 distanceM: Math.round(pathDistanceKm * 1000),  // 정제한 경로의 거리, km -> m
                 path,
                 thumbnailKey,
-                startedAt: startedAt.toISOString(),  // 예: "2026-10-28T01:00:00.000Z" (서버 OffsetDateTime)
-                endedAt: endedAt.toISOString(),
+                startedAt,  // 예: "2026-10-28T01:00:00.000Z" (서버 OffsetDateTime)
+                endedAt,
                 elapsedSec,
                 ...toTagRequest(tags),   // 고른 태그 → { terrainTagId, surfaceTagId, restroomTagId, etcTag } 펼쳐 넣기 (안 고른 칸은 빠짐)
             })
