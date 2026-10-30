@@ -41,18 +41,4 @@ export const MEETINGS = [
     id: 8, courseId: 7, date: '2026-10-24', time: '19:00', paceSec: 360, max: 4, status: 'OPEN',
     host: '잠실새내', participants: ['잠실새내', '러닝초보'], comments: [],
   },
-  // TODO(로컬 테스트 전용, 커밋 금지): 백엔드 seed 의 러닝 테스트 모임(crew_id 102)을 /meetings/102/crew-run 으로 열기 위한 임시 모임
-  // 약속 시간은 이 파일을 처음 불러온 시각 + 3분 (sessionStorage 'runp-meetings-v2' 를 지우면 다시 계산돼요)
-  (() => {
-    const startAt = new Date(Date.now() + 3 * 60 * 1000)
-    const pad = (n) => String(n).padStart(2, '0')
-    return {
-      id: 102, courseId: 102, paceSec: 360, max: 4, status: 'OPEN',
-      date: `${startAt.getFullYear()}-${pad(startAt.getMonth() + 1)}-${pad(startAt.getDate())}`,
-      time: `${pad(startAt.getHours())}:${pad(startAt.getMinutes())}`,
-      startPoint: { lat: 37.51, lng: 127.1 },
-      endPoint: { lat: 37.52, lng: 127.1 },
-      host: 'dummy_a', participants: ['dummy_a', 'dummy_c'], comments: [],
-    }
-  })(),
 ]
