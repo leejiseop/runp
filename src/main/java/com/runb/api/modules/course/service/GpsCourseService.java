@@ -10,7 +10,9 @@ import com.runb.api.modules.course.entity.CourseTag;
 import com.runb.api.modules.course.entity.SourceType;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.course.repository.CourseTagRepository;
+import com.runb.api.modules.image.service.ImageKeyValidator;
 import com.runb.api.modules.image.service.ImageUrlResolver;
+import com.runb.api.modules.image.type.ImagePurpose;
 import com.runb.api.modules.location.entity.Location;
 import com.runb.api.modules.location.repository.LocationRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -56,10 +58,6 @@ public class GpsCourseService {
     // 완주 기록으로 인정하는 최소 거리(m). 코스 최소 거리(1km)와 같은 기준
     private static final int MIN_RUN_DISTANCE_M = 1000;
 
-    // S3 키가 어떤 폴더로 시작해야 하는지 (노션: 사진 course/, 썸네일 course/thumb/)
-    private static final String PHOTO_KEY_PREFIX = "course/";
-    private static final String THUMBNAIL_KEY_PREFIX = "course/thumb/";
-
     private final CourseRepository courseRepository;
     private final CourseTagRepository courseTagRepository;
     private final LocationRepository locationRepository;
@@ -67,6 +65,7 @@ public class GpsCourseService {
     private final TagRepository tagRepository;
     private final RunningRecordRepository runningRecordRepository;
     private final CourseMatchService courseMatchService;    // 유사 코스 판정 담당
+    private final ImageKeyValidator imageKeyValidator;
 
     private final ImageUrlResolver imageUrlResolver;  // S3 키 -> 화면에서 쓸 CDN 주소
 
@@ -213,14 +212,14 @@ public class GpsCourseService {
 
     /**
      * 썸네일 키는 필수라 항상 검사하고, 사진 키는 보냈을 때만 검사
-     * 실제로 S3에 파일이 있는지는 presigned 기능이 생기면 추가
+     * ImageKeyValidator가 확인하는 것: 용도 폴더 형식인지({폴더}/{uuid}.{확장자}), S3에 실제로 올라갔는지, 크기/형식이 맞는지
      */
     private void validateImageKeys(CourseCreateRequest request) {
-        if (!request.thumbnailKey().startsWith(THUMBNAIL_KEY_PREFIX)) {
-            throw new BadRequestException("INVALID_THUMBNAIL_KEY");
-        }
-        if (request.photoKey() != null && !request.photoKey().startsWith(PHOTO_KEY_PREFIX)) {
-            throw new BadRequestException("INVALID_PHOTO_KEY");
+        // 썸네일: course/thumb/{uuid}.png 형식이어야 함
+        imageKeyValidator.validate(ImagePurpose.COURSE_THUMBNAIL, request.thumbnailKey());
+        // 사진: 골랐을 때만 course/{uuid}.jpg 형식인지 확인
+        if (request.photoKey() != null) {
+            imageKeyValidator.validate(ImagePurpose.COURSE, request.photoKey());
         }
     }
 
