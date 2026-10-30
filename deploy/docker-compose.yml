@@ -46,6 +46,11 @@ services:
       - ORS_API_KEY
       - ORS_RATE_LIMIT_PER_MINUTE
       - ADMIN_MEMBER_IDS
+      - MAIL_HOST
+      - MAIL_PORT
+      - MAIL_USERNAME
+      - MAIL_PASSWORD
+      - MAIL_FROM
       - DISCORD_ERROR_WEBHOOK_URL
       - DISCORD_WARN_WEBHOOK_URL
     # 호스트 nginx 만 접근하도록 루프백에만 바인딩한다.

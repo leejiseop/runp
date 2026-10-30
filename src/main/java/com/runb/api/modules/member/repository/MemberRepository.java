@@ -33,4 +33,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     // 비밀번호 변경 등 로그인한 회원 본인 정보를 바꿀 때: 탈퇴하지 않은 회원만 찾는다.
     Optional<Member> findByIdAndDeletedAtIsNull(Long id);
+
+    // 아이디 찾기: 가입한 이메일로 찾는다. 이메일은 탈퇴하지 않은 회원끼리 겹치지 않는다 (부분 unique 인덱스).
+    Optional<Member> findByEmailAndDeletedAtIsNull(String email);
 }

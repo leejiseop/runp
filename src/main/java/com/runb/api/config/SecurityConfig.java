@@ -41,6 +41,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/reviews").permitAll()
                         // 로그인, access token 재발급 (로그아웃은 access token 이 필요하다)
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh").permitAll()
+                        // 아이디 찾기 · 비밀번호 찾기 (로그인 전에 쓰는 화면, 본인 확인은 이메일 인증번호)
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/find-login-id/code", "/api/auth/find-login-id",
+                                "/api/auth/password-reset/code", "/api/auth/password-reset/verify", "/api/auth/password-reset"
+                        ).permitAll()
                         .requestMatchers("/error").permitAll()
 
                         // 코스 목록(GET /api/courses)·코스 상세(GET /api/courses/{courseId})는 로그인 없이 조회 가능
