@@ -1,11 +1,13 @@
 package com.runb.api.modules.crew.repository;
 
 import com.runb.api.modules.crew.entity.Crew;
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -19,6 +21,15 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
     // [모임 대기화면용] 삭제되지 않은 모임을 코스와 함께 가져온다 (코스를 따로 조회하지 않도록 fetch join)
     @Query("SELECT c FROM Crew c JOIN FETCH c.course WHERE c.id = :crewId AND c.deletedAt IS NULL")
     Optional<Crew> findActiveWithCourse(@Param("crewId") Long crewId);
+
+    /**
+     * [모임 참가·나가기용] 삭제되지 않은 모임 행에 쓰기 잠금(SELECT ... FOR UPDATE)을 걸고 조회
+     * 참가·나가기가 한 모임에 동시에 몰려도 한 요청씩 "확인 -> 변경"을 해서 정원 초과·닉네임 중복·방장 없는 모임이 생기지 않는다
+     * 앞 요청이 모임을 삭제하고 끝나면, 기다리던 요청은 deletedAt 조건을 다시 확인하므로 빈 결과(404)를 받는다
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Crew c WHERE c.id = :crewId AND c.deletedAt IS NULL")
+    Optional<Crew> findActiveByIdForUpdate(@Param("crewId") Long crewId);
 
     /**
      * [모임 목록 조회용] 조건에 맞는 모임을 한 페이지만 카드 모양으로 가져옴 (GET /api/crews/crewsList)

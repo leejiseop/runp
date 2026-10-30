@@ -2,6 +2,7 @@ package com.runb.api.modules.course.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.NotFoundException;
@@ -17,6 +18,8 @@ import com.runb.api.modules.course.entity.CourseType;
 import com.runb.api.modules.course.entity.SourceType;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.course.repository.CourseTagRepository;
+import com.runb.api.modules.image.service.ImageKeyValidator;
+import com.runb.api.modules.image.type.ImagePurpose;
 import com.runb.api.modules.location.entity.Location;
 import com.runb.api.modules.location.repository.LocationRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -34,6 +37,7 @@ import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
@@ -109,6 +113,8 @@ class GpsCourseServiceTest {
     private TagRepository tagRepository;
     @Autowired
     private RunningRecordRepository runningRecordRepository;    // 함께 저장된 기록 확인용
+    @MockitoBean
+    private ImageKeyValidator imageKeyValidator; // S3 확인은 가짜로 바꿈(테스트에서 진짜 S3을 부르지 않게, 아무 일도 안하면 통과)
 
     // @BeforeEach에서 만든 테스트 데이터의 ID (각 테스트에서 사용)
     private Long memberId;
@@ -234,19 +240,21 @@ class GpsCourseServiceTest {
     }
 
     @Test
-    void 썸네일_키가_정해진_폴더가_아니면_거절된다() {
-        // given: course/thumb/ 가 아닌 다른 폴더의 키
+    void 코스를_등록하면_썸네일과_사진_키를_각각의_용도로_검사한다() {
+        // given: 사진까지 있는 정상 요청
         CourseCreateRequest request = new CourseCreateRequest(
-                "코스", null, null, CourseType.ONE_WAY, 1520, PATH_IN_A,
+                "코스", null, "course/photo.jpg", CourseType.ONE_WAY, 1520, PATH_IN_A,
                 null, null, null, null,
-                "review/abc.png", // ← 잘못된 썸네일 키
+                "course/thumb/test.png",
                 STARTED_AT, ENDED_AT, ELAPSED_SEC
         );
 
-        // when & then
-        assertThatThrownBy(() -> gpsCourseService.createGpsCourse(memberId, request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("INVALID_THUMBNAIL_KEY");
+        // when
+        gpsCourseService.createGpsCourse(memberId, request);
+
+        // then: 썸네일은 썸네일 용도로, 사진은 코스 사진 용도로 검사했는지
+        verify(imageKeyValidator).validate(ImagePurpose.COURSE_THUMBNAIL, "course/thumb/test.png");
+        verify(imageKeyValidator).validate(ImagePurpose.COURSE, "course/photo.jpg");
     }
 
     @Test
