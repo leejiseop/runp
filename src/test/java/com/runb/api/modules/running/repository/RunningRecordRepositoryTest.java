@@ -149,6 +149,27 @@ class RunningRecordRepositoryTest {
         assertThat(schedule.getStartAt()).isEqualTo(startAt.toInstant());
         assertThat(schedule.getEndLatitude()).isEqualTo(34.011);
         assertThat(schedule.getEndLongitude()).isEqualTo(125.046);
+        // 준비 정보는 삭제 시각으로 삭제된 모임을 거른다
+        assertThat(schedule.getDeletedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("모임 일정에 모임 출발지 좌표가 들어 있고, 삭제 전이면 삭제 시각은 비어 있다")
+    void schedule_includesStartPoint() {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
+        // 모임 출발지를 코스 출발점과 다르게 둬서, 코스가 아니라 모임 좌표를 읽는지 확인
+        Crew crew = crewRepository.save(Crew.builder().course(course).name("러닝 준비 테스트 모임").startAt(startAt)
+                .startPoint(GeometryUtils.toPoint(new CoordinateRequest(33.501, 126.531)))
+                .endPoint(course.getEndPoint())
+                .build());
+        crewRepository.flush();
+        entityManager.clear();
+
+        CrewSchedule schedule = runningCrewScheduleRepository.findSchedule(crew.getId()).orElseThrow();
+
+        assertThat(schedule.getStartLatitude()).isEqualTo(33.501);
+        assertThat(schedule.getStartLongitude()).isEqualTo(126.531);
+        assertThat(schedule.getDeletedAt()).isNull();
     }
 
     @Test

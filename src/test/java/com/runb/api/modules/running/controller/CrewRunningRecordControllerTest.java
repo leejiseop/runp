@@ -1,8 +1,11 @@
 package com.runb.api.modules.running.controller;
 
 import com.runb.api.config.SecurityConfig;
+import com.runb.api.exception.ForbiddenException;
+import com.runb.api.global.dto.CoordinateResponse;
 import com.runb.api.global.security.JwtProvider;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.service.RunningRecordService;
@@ -24,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -103,6 +107,48 @@ class CrewRunningRecordControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.completionStatus").value("COMPLETED"));
+    }
+
+    @Test
+    void 토큰_없이_준비_정보를_조회하면_401_JSON() throws Exception {
+        mockMvc.perform(get("/api/crews/102/running-records/ready"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        verify(runningRecordService, never()).getReady(anyLong(), anyLong());
+    }
+
+    @Test
+    void access_token_의_회원_id_로_준비_정보를_조회한다() throws Exception {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
+        when(runningRecordService.getReady(102L, 101L))
+                .thenReturn(new RunningReadyResponse(102L, 7L, startAt, startAt.minusMinutes(5), startAt.plusHours(4),
+                        new CoordinateResponse(37.510, 127.100), new CoordinateResponse(37.520, 127.100),
+                        15, startAt.minusMinutes(10)));
+
+        mockMvc.perform(get("/api/crews/102/running-records/ready")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.crewId").value(102))
+                .andExpect(jsonPath("$.data.courseId").value(7))
+                .andExpect(jsonPath("$.data.startAt").value("2026-11-01T07:00:00+09:00"))
+                .andExpect(jsonPath("$.data.startOpensAt").value("2026-11-01T06:55:00+09:00"))
+                .andExpect(jsonPath("$.data.finishDeadlineAt").value("2026-11-01T11:00:00+09:00"))
+                .andExpect(jsonPath("$.data.startPoint.latitude").value(37.510))
+                .andExpect(jsonPath("$.data.startPoint.longitude").value(127.100))
+                .andExpect(jsonPath("$.data.endPoint.latitude").value(37.520))
+                .andExpect(jsonPath("$.data.endPoint.longitude").value(127.100))
+                .andExpect(jsonPath("$.data.allowedRadiusMeters").value(15.0))
+                .andExpect(jsonPath("$.data.serverTime").value("2026-11-01T06:50:00+09:00"));
+    }
+
+    @Test
+    void 참가자가_아니면_준비_정보는_403() throws Exception {
+        when(runningRecordService.getReady(102L, 101L))
+                .thenThrow(new ForbiddenException("모임 참가자만 이용할 수 있습니다."));
+
+        mockMvc.perform(get("/api/crews/102/running-records/ready")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
