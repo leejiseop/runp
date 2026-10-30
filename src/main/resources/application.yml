@@ -121,3 +121,10 @@ ors:
   read-timeout: 6s
   # 회원 1명의 분당 경로 요청 상한. ORS 무료 플랜 한도를 한 회원이 다 쓰지 않게 막는다.
   rate-limit-per-minute: ${ORS_RATE_LIMIT_PER_MINUTE:20}
+
+discord:
+  # dev/prod 에서 로그를 Discord 채널로 보내는 웹훅 (logback-spring.xml 참고). URL 자체가 비밀값이라 환경변수로만 넣는다.
+  # 비워 두면 그 채널로는 보내지 않는다.
+  webhook:
+    error-url: ${DISCORD_ERROR_WEBHOOK_URL:}  # ERROR (500 등)
+    warn-url: ${DISCORD_WARN_WEBHOOK_URL:}    # WARN (4xx 등)
