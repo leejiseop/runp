@@ -4,8 +4,14 @@ import { RECRUITMENT_BADGES } from '@/constants/meeting'
 import { formatGoalPace, formatMeetingDay, getAmPm } from '@/utils/meeting'
 import styles from './MeetingListCard.module.css'
 
+/** 거리순일 때 받는 거리(m) → "350m" / "1.2km" */
+const toDistanceLabel = (meters) => (meters < 1000 ? `${meters}m` : `${(meters / 1000).toFixed(1)}km`)
+
+/** 모임명은 "코스명 10/30 06:30" 으로 만들어져요 → 목록에선 뒤의 날짜·시간을 떼고 보여줘요 */
+const toTitle = (crewName) => crewName.replace(/\s+\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}$/, '')
+
 /**
- * 모임 목록용 카드: [날짜·시간] [모임명 · 코스 · 지역 · 페이스 · 인원] [상태 + 참가 버튼]
+ * 모임 목록용 카드: [날짜·시간] [모임명 · 지역 · 페이스 · 인원] [상태 + 참가 버튼]
  * @param crew  모임 목록 API(GET /api/crews/crewsList)의 crews[] 항목
  */
 export default function MeetingListCard({ crew }) {
@@ -27,8 +33,7 @@ export default function MeetingListCard({ crew }) {
       </div>
 
       <div className={styles.info}>
-        <h3 className={styles.title}>{crew.crewName}</h3>
-        <p className={styles.course}>{crew.courseName}</p>
+        <h3 className={styles.title}>{toTitle(crew.crewName)}</h3>
         {/* 줄이 넘치면 항목 단위로 줄바꿈 ("매너 40점 이상"이 중간에 끊기지 않게) */}
         <p className={styles.meta}>
           {metaItems.map((item, index) => (
@@ -38,6 +43,9 @@ export default function MeetingListCard({ crew }) {
             </span>
           ))}
         </p>
+        {crew.distanceMeters != null && (
+          <p className={styles.meta}>내 위치에서 {toDistanceLabel(crew.distanceMeters)}</p>
+        )}
         <p className={styles.count}>
           {crew.currentParticipants}/{crew.maxParticipants}명
         </p>
