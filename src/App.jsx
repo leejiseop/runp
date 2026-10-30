@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from '@/components/layout/AppLayout'
+import RequireLocationConsent from '@/components/layout/RequireLocationConsent'
 import RequireLogin from '@/components/layout/RequireLogin'
 import ScrollToTop from '@/components/layout/ScrollToTop'
 import { PATHS } from '@/constants/navigation'
@@ -58,14 +59,22 @@ export default function App() {
           {/* 코스 생성 하위 화면도 로그인 필요 (주소로 바로 들어오는 경우 대비) */}
           <Route element={<RequireLogin />}>
             <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
-            <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
-            <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+            {/* 위치를 읽는 GPS 기록 화면은 위치기반서비스 이용약관 동의도 필요 */}
+            <Route element={<RequireLocationConsent />}>
+              <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
+              <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+            </Route>
             <Route path={PATHS.COURSE_GPS_RESULT} element={<CourseGpsResultPage />} />
             <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
           </Route>
           <Route path={PATHS.MEETING_CREATE} element={<MeetingCreatePage />} />
           <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />
-          <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
+          {/* 러닝 진행은 위치를 계속 읽으므로 로그인 + 위치기반서비스 이용약관 동의 필요 */}
+          <Route element={<RequireLogin description="러닝을 시작하려면 먼저 로그인해 주세요." />}>
+            <Route element={<RequireLocationConsent />}>
+              <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
+            </Route>
+          </Route>
           <Route path={PATHS.MY_RECORDS} element={<MyRecordsPage />} />
           <Route path={PATHS.PASSWORD_CHANGE} element={<PasswordChangePage />} />
           <Route path={PATHS.BLOCK_LIST} element={<BlockListPage />} />
