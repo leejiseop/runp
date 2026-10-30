@@ -28,4 +28,8 @@ public abstract class BaseEntity {
     public void delete() {
         this.deletedAt = OffsetDateTime.now();
     }
+
+    public void restore() {
+        this.deletedAt = null;
+    }
 }

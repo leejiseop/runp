@@ -238,6 +238,38 @@ WITH run AS MATERIALIZED (
 
 
     /**
+     * 좋아요 수 +1 (좋아요 등록 시)
+     *
+     * 자바에서 "읽고 -> +1 -> 저장"하면 동시에 눌렀을 때 하나가 덮어써질 수 있음
+     * (예: 둘 다 90 을 읽고 91 을 저장 -> 92 가 아니라 91)
+     * -> DB 에서 바로 더해서 동시에 눌러도 정확하게 올라감
+     *
+     * 이 쿼리는 JPA 를 거치지 않고 DB 를 바로 바꿔서 아래 두 옵션을 씀
+     * flushAutomatically: 실행 전에, 아직 DB 에 반영되지 않은 변경(방금 저장한 좋아요, 취소 시간)을 먼저 반영
+     *                     -> 안 하면 clear 할 때 그 변경이 반영되지 못하고 사라짐
+     * clearAutomatically: 실행 후, JPA 가 들고 있던 엔티티를 비움
+     *                     -> 들고 있던 코스는 바뀌기 전 좋아요 수를 갖고 있어서, 다음에 DB 에서 새로 읽게 함
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Course c SET c.likeCount = c.likeCount + 1 WHERE c.id = :courseId")
+    int increaseLikeCount(@Param("courseId") Long courseId);
+
+    /**
+     * 좋아요 수 -1 (좋아요 취소 시). 0 아래로는 내려가지 않음
+     * DB 에서 바로 빼는 이유와 flush·clear 옵션은 increaseLikeCount 와 같음
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Course c SET c.likeCount = c.likeCount - 1 WHERE c.id = :courseId AND c.likeCount > 0")
+    int decreaseLikeCount(@Param("courseId") Long courseId);
+
+    /**
+     * 코스의 현재 좋아요 수만 꺼냄 (+1/-1 직후 최신 값을 응답에 담을 때 사용)
+     */
+    @Query("SELECT c.likeCount FROM Course c WHERE c.id = :courseId")
+    Integer findLikeCount(@Param("courseId") Long courseId);
+
+
+    /**
      * [코스 목록 조회용] 검색어·자치구로 코스를 찾아 한 페이지만 가져옴 (GET /api/courses)
      * - deletedAt IS NULL: 삭제된 코스 제외
      * - 코스명 부분 일치: 검색어가 없으면 ''(빈 글자)를 넘겨서 '%%' = 전부 통과
