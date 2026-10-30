@@ -363,12 +363,12 @@ SELECT m.member_id, tr.terms_revision_id,
 -- ============================================================
 -- 고객센터 / 안내
 -- ============================================================
-INSERT INTO inquiry (member_id, type, status, title, content, answer, created_at, updated_at) VALUES
-    (7,  '계정', 'WAITING',  '비밀번호를 잊어버렸어요', '로그인이 안 되는데 비밀번호 재설정은 어디서 하나요?', NULL, now() - interval '1 day', now() - interval '1 day'),
-    (2,  '코스', 'ANSWERED', '코스 경로 수정이 가능한가요?', '등록한 코스의 경로를 조금 바꾸고 싶어요.', '현재는 경로 수정이 지원되지 않아 삭제 후 다시 등록해 주세요.', now() - interval '20 days', now() - interval '18 days'),
-    (9,  '버그', 'ANSWERED', '러닝 기록이 중간에 끊겨요', '화면이 꺼지면 기록이 멈추는 것 같아요.', '화면 켜짐 유지 기능을 추가했습니다. 최신 버전으로 업데이트해 주세요.', now() - interval '15 days', now() - interval '12 days'),
-    (4,  '크루', 'WAITING',  '크루 인원 변경 문의', '모집 인원을 모집 중에 늘릴 수 있나요?', NULL, now() - interval '2 days', now() - interval '2 days'),
-    (10, '기타', 'WAITING',  '제휴 문의', '러닝 크루 운영 중인데 제휴가 가능할까요?', NULL, now() - interval '6 hours', now() - interval '6 hours');
+INSERT INTO inquiry (member_id, type, status, title, content, answer, answered_at, created_at, updated_at) VALUES
+    (7,  '계정', 'PENDING',  '비밀번호를 잊어버렸어요', '로그인이 안 되는데 비밀번호 재설정은 어디서 하나요?', NULL, NULL, now() - interval '1 day', now() - interval '1 day'),
+    (2,  '코스', 'ANSWERED', '코스 경로 수정이 가능한가요?', '등록한 코스의 경로를 조금 바꾸고 싶어요.', '현재는 경로 수정이 지원되지 않아 삭제 후 다시 등록해 주세요.', now() - interval '18 days', now() - interval '20 days', now() - interval '18 days'),
+    (9,  '버그', 'ANSWERED', '러닝 기록이 중간에 끊겨요', '화면이 꺼지면 기록이 멈추는 것 같아요.', '화면 켜짐 유지 기능을 추가했습니다. 최신 버전으로 업데이트해 주세요.', now() - interval '12 days', now() - interval '15 days', now() - interval '12 days'),
+    (4,  '크루', 'PENDING',  '크루 인원 변경 문의', '모집 인원을 모집 중에 늘릴 수 있나요?', NULL, NULL, now() - interval '2 days', now() - interval '2 days'),
+    (10, '기타', 'PENDING',  '제휴 문의', '러닝 크루 운영 중인데 제휴가 가능할까요?', NULL, NULL, now() - interval '6 hours', now() - interval '6 hours');
 
 INSERT INTO notice (title, content, created_at, updated_at) VALUES
     ('RunP 서비스 오픈 안내', '서울 러닝 코스 공유 서비스 RunP 가 오픈했습니다. 많은 이용 부탁드립니다.', now() - interval '100 days', now() - interval '100 days'),
