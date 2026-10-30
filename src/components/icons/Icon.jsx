@@ -147,6 +147,12 @@ const PATHS = {
       <path d="M8 11V8a4 4 0 0 1 7.5-2" />
     </>
   ),
+  alert: (
+    <>
+      <path d="M10.3 4.2 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" />
+      <path d="M12 9.5v4M12 17h.01" />
+    </>
+  ),
 }
 
 export default function Icon({ name, size = 24, strokeWidth = 1.8, filled = false, ...rest }) {

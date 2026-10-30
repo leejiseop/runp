@@ -2,6 +2,9 @@
 export const MIN_MEETING_MEMBERS = 2
 export const MAX_MEETING_MEMBERS = 4
 
+// 모임 대기화면을 다시 불러오는 간격 — 새 참가자를 반영해요 (폴링)
+export const WAITING_ROOM_POLL_MS = 5000
+
 // 모임 출발 시간은 5분 단위 (서버도 같은 규칙으로 다시 검사해요)
 export const START_TIME_STEP_MINUTES = 5
 

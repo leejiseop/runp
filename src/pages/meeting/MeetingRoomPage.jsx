@@ -1,114 +1,187 @@
-import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, SectionHeader } from '@/components/common'
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { Avatar, Badge, Button, Card, EmptyState, MapThumbnail, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
-import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import CommentSection from '@/components/meeting/CommentSection'
-import LocationConsentModal from '@/components/terms/LocationConsentModal'
-import { meetingRunPath } from '@/constants/navigation'
-import { CURRENT_USER } from '@/constants/user'
-import useLocationConsent from '@/hooks/useLocationConsent'
-import { getCourse } from '@/stores/useCourseStore'
-import useMeetingStore from '@/stores/useMeetingStore'
-import { formatDistance, formatPace } from '@/utils/format'
-import { findMyActiveMeeting, formatMeetingDate, getMeetingStatus, isFull } from '@/utils/meeting'
+import { PATHS } from '@/constants/navigation'
+import useCrewWaitingRoom, { isWaitingRoomClosed } from '@/hooks/useCrewWaitingRoom'
+import useAuthStore from '@/stores/useAuthStore'
+import { formatDayTime, formatDistance, formatPace, formatTimeLeft } from '@/utils/format'
 import styles from './MeetingRoomPage.module.css'
 
-/** 모임방: 참가자 목록 + 댓글 + [러닝 시작하기] */
-export default function MeetingRoomPage() {
-  const meetingId = Number(useParams().id)
-  const navigate = useNavigate()
-  const meetings = useMeetingStore((state) => state.meetings)
-  const meeting = meetings.find((m) => m.id === meetingId)
-  const joinMeeting = useMeetingStore((state) => state.joinMeeting)
-  const leaveMeeting = useMeetingStore((state) => state.leaveMeeting)
-  const startMeeting = useMeetingStore((state) => state.startMeeting)
-  const [blockedModalOpen, setBlockedModalOpen] = useState(false) // '이미 참가 중' 안내
-  const locationConsent = useLocationConsent()
-  const [afterConsent, setAfterConsent] = useState(null) // 위치 동의 후 이어서 할 일 (러닝 시작 · 러닝 화면 이동)
+// 서버 시각("2026-10-24T19:00:00", 서울 시간)은 둘 다 같은 방식으로 읽어서 차이만 써요 → 기기 시간대와 상관없어요
+const toMs = (time) => new Date(time).getTime()
 
-  // 러닝은 위치를 계속 읽으므로, 위치기반서비스 이용약관에 동의하지 않았으면 이 화면에서 동의 모달을 먼저 띄워요
-  // (동의 여부를 아직 모르면 그대로 진행하고, 러닝 화면의 RequireLocationConsent 가 다시 확인해요)
-  const withLocationConsent = (action) => () => {
-    if (locationConsent.status === 'needed') setAfterConsent(() => action)
-    else action()
+/** "06:00" → 6'00" , null → 자율 */
+const formatGoalPace = (goalPace) => {
+  if (!goalPace) return '자율 페이스'
+  const [min, sec] = goalPace.split(':').map(Number)
+  return `목표 ${formatPace(min * 60 + sec)}/km`
+}
+
+/** 참가 확정 마감이 지나면 자리가 남아도 새 참가자를 받지 않아요 */
+const getRecruitBadge = (crew, serverTime) => {
+  if (crew.recruitmentStatus === 'FULL' || toMs(serverTime) >= toMs(crew.confirmDeadline)) {
+    return { tone: 'gray', label: '모집 마감' }
   }
+  return { tone: 'primary', label: '모집중' }
+}
 
-  if (!meeting) {
+/** 출발까지 남은 시간: crewDate - serverTime 에서 응답을 받은 뒤 흐른 시간만 기기 시계로 빼요 */
+function Countdown({ crewDate, serverTime, receivedAt }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const leftSec = Math.floor((toMs(crewDate) - toMs(serverTime) - (now - receivedAt)) / 1000)
+  return leftSec > 0 ? <>출발까지 {formatTimeLeft(leftSec)}</> : <>출발 시간이에요</>
+}
+
+/** 참가자 한 명: 닉네임 아래에 "나", 그 아래에 ⚠(차단한 사용자)·방장 */
+function Participant({ participant }) {
+  const { nickname, isHost, isMe, isBlocked } = participant
+  return (
+    <li className={styles.member}>
+      <Avatar name={nickname} />
+      <span className={styles.memberName}>{nickname}</span>
+      {isMe && <span className={`${styles.memberName} ${styles.me}`}>나</span>}
+      {(isHost || isBlocked) && (
+        <span className={styles.tags}>
+          {isBlocked && (
+            <Icon name="alert" size={14} strokeWidth={2.2} className={styles.blocked} aria-label="차단한 사용자" role="img" />
+          )}
+          {isHost && (
+            <Badge variant="soft" className={styles.host}>
+              방장
+            </Badge>
+          )}
+        </span>
+      )}
+    </li>
+  )
+}
+
+const CLOSED_MESSAGES = {
+  403: { title: '모임 참가자만 볼 수 있어요', description: '모임에서 나갔거나 참가하지 않은 모임이에요.' },
+  404: { title: '존재하지 않는 모임이에요', description: '삭제됐거나 없는 모임이에요.' },
+}
+
+/** 모임 대기화면: 코스 이미지 + 모임 정보 + 참가자(새 참가자는 폴링으로 반영) + 댓글 */
+export default function MeetingRoomPage() {
+  const crewId = Number(useParams().id)
+  const isLoggedIn = useAuthStore((state) => state.user !== null)
+
+  if (!isLoggedIn) {
     return (
       <>
-        <SubHeader title="모임" />
-        <EmptyState icon="users" title="존재하지 않는 모임이에요" />
+        <SubHeader title="모임방" />
+        <EmptyState
+          icon="login"
+          title="로그인이 필요해요"
+          description="로그인하면 참가한 모임의 대기화면을 볼 수 있어요."
+          action={<Button to={`${PATHS.LOGIN}?tab=login`}>로그인</Button>}
+        />
+      </>
+    )
+  }
+  // 모임이 바뀌면 처음부터 다시 불러와요
+  return <WaitingRoom key={crewId} crewId={crewId} />
+}
+
+function WaitingRoom({ crewId }) {
+  const { room, receivedAt, error, reload } = useCrewWaitingRoom(crewId)
+
+  if (isWaitingRoomClosed(error)) {
+    const message = CLOSED_MESSAGES[error.status]
+    return (
+      <>
+        <SubHeader title="모임방" />
+        <EmptyState
+          icon="users"
+          title={message.title}
+          description={message.description}
+          action={<Button to={PATHS.MEETING_LIST}>모임 목록으로</Button>}
+        />
       </>
     )
   }
 
-  const course = getCourse(meeting.courseId)
-  const status = getMeetingStatus(meeting)
-  const isHost = meeting.host === CURRENT_USER.name
-  const joined = meeting.participants.includes(CURRENT_USER.name)
-  const emptySlotCount = meeting.max - meeting.participants.length
-  const myMeeting = findMyActiveMeeting(meetings, CURRENT_USER.name) // 내가 참가 중인 모임 (이 모임일 수도 있음)
-
-  const goToRun = () => navigate(meetingRunPath(meeting.id))
-  const handleStart = () => {
-    startMeeting(meeting.id)
-    goToRun()
+  if (!room) {
+    return (
+      <>
+        <SubHeader title="모임방" />
+        {error ? (
+          <EmptyState
+            icon="refresh"
+            title="모임 정보를 불러오지 못했어요"
+            description="잠시 후 다시 시도해 주세요."
+            action={<Button onClick={reload}>다시 시도</Button>}
+          />
+        ) : (
+          <p className={styles.loading}>모임 정보를 불러오는 중이에요…</p>
+        )}
+      </>
+    )
   }
 
-  // 하단 버튼: 상황에 따라 하나만 보여줘요 (위에서부터 먼저 맞는 조건)
-  let action
-  if (meeting.status === 'FINISHED') action = { label: '종료된 모임이에요', disabled: true }
-  else if (meeting.status === 'RUNNING' && joined) action = { label: '러닝 화면으로 이동', onClick: withLocationConsent(goToRun) }
-  else if (meeting.status === 'RUNNING') action = { label: '이미 러닝이 시작됐어요', disabled: true }
-  else if (isHost) action = { label: '러닝 시작하기', icon: 'play', onClick: withLocationConsent(handleStart) }
-  else if (joined) action = { label: '참가 취소', variant: 'outline', onClick: () => leaveMeeting(meeting.id) }
-  else if (isFull(meeting)) action = { label: '모집 마감', disabled: true }
-  else if (myMeeting) action = { label: '참가하기', onClick: () => setBlockedModalOpen(true) } // 이미 다른 모임에 참가 중
-  else action = { label: '참가하기', onClick: () => joinMeeting(meeting.id) }
+  const { serverTime, crew, course, participants } = room
+  const badge = getRecruitBadge(crew, serverTime)
+  const emptySlotCount = Math.max(crew.maxParticipants - participants.length, 0)
 
   return (
     <>
       <SubHeader title="모임방" />
 
+      {/* 코스 썸네일 (없으면 예시 지도) */}
       <div className={styles.map}>
-        <MapThumbnail seed={course.mapSeed} points={course.points} height={200}>
-          <Badge tone={status.tone}>{status.label}</Badge>
-        </MapThumbnail>
+        {course.thumbnailUrl ? (
+          <img className={styles.thumbnail} src={course.thumbnailUrl} alt={`${course.courseName} 코스`} />
+        ) : (
+          <MapThumbnail seed={course.courseId} height={200} />
+        )}
+        <Badge tone={badge.tone} className={styles.status}>
+          {badge.label}
+        </Badge>
       </div>
 
       {/* 모임 정보 + 인원 */}
       <Card className={styles.info}>
         <div className={styles.infoText}>
-          <h2 className={styles.title}>{course.title}</h2>
+          <h2 className={styles.title}>{crew.crewName}</h2>
           <p className={styles.meta}>
             <Icon name="route" size={14} />
-            {formatDistance(course.distanceKm)} · 목표 {formatPace(meeting.paceSec)}/km
+            {formatDistance(course.distanceMeters / 1000)} · {formatGoalPace(crew.goalPace)}
           </p>
           <p className={styles.meta}>
             <Icon name="calendar" size={14} />
-            {formatMeetingDate(meeting.date, meeting.time)}
+            {formatDayTime(crew.crewDate)}
+          </p>
+          <p className={`${styles.meta} ${styles.countdown}`}>
+            <Icon name="clock" size={14} />
+            <Countdown crewDate={crew.crewDate} serverTime={serverTime} receivedAt={receivedAt} />
+          </p>
+          <p className={styles.meta}>
+            <Icon name="lock" size={14} />
+            참가 확정 {crew.confirmDeadline.slice(11, 16)}
           </p>
         </div>
         <div className={styles.count}>
           <strong>
-            {meeting.participants.length}/{meeting.max}
+            {crew.currentParticipants}/{crew.maxParticipants}
           </strong>
           <span>인원</span>
         </div>
       </Card>
 
-      {/* 참가자 */}
+      {/* 참가자: 참여한 순서대로 왼쪽부터, 남는 자리는 대기중 */}
       <section className={styles.section}>
         <SectionHeader title="참가자" />
         <ul className={styles.members}>
-          {meeting.participants.map((name) => (
-            <li key={name} className={styles.member}>
-              <Avatar name={name} />
-              <span className={styles.memberName}>{name}</span>
-              {name === meeting.host && <Badge variant="soft">방장</Badge>}
-            </li>
+          {participants.map((participant) => (
+            <Participant key={participant.nickname} participant={participant} />
           ))}
           {Array.from({ length: emptySlotCount }, (_, i) => (
             <li key={`empty-${i}`} className={styles.member}>
@@ -122,34 +195,8 @@ export default function MeetingRoomPage() {
       </section>
 
       <div className={styles.section}>
-        <CommentSection crewId={meeting.id} />
+        <CommentSection crewId={crewId} />
       </div>
-
-      <BottomCTA>
-        <Button
-          size="lg"
-          fullWidth
-          variant={action.variant}
-          leftIcon={action.icon}
-          disabled={action.disabled}
-          onClick={action.onClick}
-        >
-          {action.label}
-        </Button>
-      </BottomCTA>
-
-      {myMeeting && (
-        <AlreadyJoinedModal open={blockedModalOpen} onClose={() => setBlockedModalOpen(false)} myMeetingId={myMeeting.id} />
-      )}
-      <LocationConsentModal
-        open={afterConsent !== null}
-        onClose={() => setAfterConsent(null)}
-        onAgree={locationConsent.agree}
-        onAgreed={() => {
-          afterConsent()
-          setAfterConsent(null)
-        }}
-      />
     </>
   )
 }

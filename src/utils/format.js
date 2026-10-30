@@ -38,6 +38,16 @@ export const formatElapsed = (totalSec) => {
   return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`
 }
 
+/** 남은 시간(초) → "1시간 5분" · "17분 50초" · "40초" */
+export const formatTimeLeft = (totalSec) => {
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  if (h > 0) return `${h}시간 ${m}분`
+  if (m > 0) return `${m}분 ${s}초`
+  return `${s}초`
+}
+
 const DAYS = ['일', '월', '화', '수', '목', '금', '토']
 const pad = (n) => String(n).padStart(2, '0')
 
