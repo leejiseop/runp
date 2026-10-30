@@ -21,6 +21,7 @@ const LOOP_CONFIRM_COUNT = 2 // 반경 안(또는 밖) 위치가 이만큼 연�
  * - 출발점 보정: 첫 위치는 부정확한 경우가 많아서, 처음 5초 동안 더 정확한 위치가 오면 첫 지점을 바꿔요
  * - 순환 판정: 1km 이상 기록한 뒤, 기록 중일 때 오차 15m 이하 위치만 봐서
  *   출발점 15m 이내가 2번 연속이면 순환(isLoop), 15m 밖이 2번 연속이면 해제
+ * 지점은 { lat, lng, time(위치를 잰 시각, ms) } — 시각은 서버로 보낼 때 지점마다 같이 보내요 (utils/gpsCourse.js refineRunPath)
  * 기록한 지점과 순환 여부는 useCourseDraftStore에 쌓여서 코스 확인 화면에서 그대로 써요.
  */
 export default function useGpsCourseRecorder() {
@@ -46,15 +47,15 @@ export default function useGpsCourseRecorder() {
     isPausedRef.current = isPaused
   }, [isPaused])
 
-  // 위치가 올 때마다: 첫 지점 · 출발점 보정 · 순환 판정 (지점에는 오차를 빼고 좌표만 넣어요)
+  // 위치가 올 때마다: 첫 지점 · 출발점 보정 · 순환 판정 (지점에는 오차를 빼고 좌표·시각만 넣어요)
   useEffect(() => {
     if (!position) return
-    const { lat, lng, accuracy } = position
+    const { lat, lng, accuracy, time } = position
     const { points } = useCourseDraftStore.getState()
 
     // 1) 첫 지점: 위치를 처음 받으면 바로 찍기
     if (points.length === 0) {
-      addPoint({ lat, lng })
+      addPoint({ lat, lng, time })
       startRef.current = { at: Date.now(), accuracy }
       return
     }
@@ -62,7 +63,7 @@ export default function useGpsCourseRecorder() {
     // 2) 출발점 보정: 처음 5초 동안 더 정확한 위치가 오면 첫 지점을 바꿔요
     const start = startRef.current
     if (start && Date.now() - start.at <= START_PICK_MS && accuracy < start.accuracy) {
-      replaceFirstPoint({ lat, lng })
+      replaceFirstPoint({ lat, lng, time })
       start.accuracy = accuracy
       return
     }
@@ -89,7 +90,7 @@ export default function useGpsCourseRecorder() {
       const { points } = useCourseDraftStore.getState()
       const last = points[points.length - 1]
       if (last && getDistanceKm(last, position) < MIN_MOVE_KM) return // 거의 안 움직였으면 건너뛰기
-      addPoint({ lat: position.lat, lng: position.lng })
+      addPoint({ lat: position.lat, lng: position.lng, time: position.time })
     }, RECORD_INTERVAL_MS)
     return () => {
       clearInterval(clock)

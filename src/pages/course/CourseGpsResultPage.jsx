@@ -33,7 +33,7 @@ import useCourseDraftStore from '@/stores/useCourseDraftStore'
 import { formatElapsed, formatPace } from '@/utils/format'
 import { getTotalDistanceKm } from '@/utils/geo'
 import { getTodayDotString } from '@/utils/review'
-import { refineRunPath } from "@/utils/gpsCourse" // 좌표 정제
+import { getRunTimes, refineRunPath } from "@/utils/gpsCourse" // 시작·종료 시각, 좌표 정제
 import styles from './CourseGpsResultPage.module.css'
 
 // GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
@@ -118,16 +118,14 @@ export default function CourseGpsResultPage() {
     setSaving(true)
     setErrorMessage(null)
     try {
-      // 시작/종료 시각: 지금을 종료로 보고 운동 시간만큼 앞을 시작으로 계산
-      // TODO: 기록 화면에서 startedAt, endedAt을 넘겨주면 그 값으로 교체 (코스 확인 화면과 같음)
-      const endedAt = new Date()
-      const startedAt = new Date(endedAt.getTime() - elapsedSec * 1000)
+      // 시작/종료 시각: 첫 지점·마지막 지점을 잰 시각 (utils/gpsCourse.js getRunTimes)
+      const { startedAt, endedAt } = getRunTimes(points, elapsedSec)
 
       const result = await createCourseRecord(matchedCourse.courseId, {
         // [가는 곳] 서버 CourseRecordCreateRequest.path -> 서버가 이 경로로 완주 재판정 + 거리 다시 계산
         path: refineRunPath(points),
-        startedAt: startedAt.toISOString(),
-        endedAt: endedAt.toISOString(),
+        startedAt,
+        endedAt,
         elapsedSec,
       })
 
@@ -170,7 +168,7 @@ export default function CourseGpsResultPage() {
       state: {
         run: {
           courseName: isSameCourse ? matchedCourse.courseName : null,
-          endedAt: new Date().toISOString(), // TODO: 기록 화면에서 endedAt을 넘겨주면 그 값으로 교체 (저장할 때와 같음)
+          endedAt: getRunTimes(points, elapsedSec).endedAt, // 마지막 지점을 잰 시각 (저장할 때와 같음)
           distanceKm,
           elapsedSec,
           points,

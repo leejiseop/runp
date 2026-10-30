@@ -36,7 +36,7 @@ import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftS
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
 import useCourseStore from '@/stores/useCourseStore'
 import {getTotalDistanceKm} from '@/utils/geo'
-import {createRouteThumbnailFile, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 좌표 정제
+import {createRouteThumbnailFile, getRunTimes, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 시작·종료 시각, 좌표 정제
 import {getDistrictName} from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
 
@@ -120,10 +120,8 @@ export default function CourseConfirmPage() {
             // 2. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null
             const photoKey = photoFile ? await uploadImage(photoFile, IMAGE_PURPOSE.COURSE) : null
 
-            // 3. 시작/종료 시각: 지금을 종료로 보고 운동 시간만큼 앞을 시작으로 계산
-            // TODO: 기록 화면에서 startedAt, endedAt을 넘겨주면 그 값으로 교체
-            const endedAt = new Date()
-            const startedAt = new Date(endedAt.getTime() - elapsedSec * 1000)
+            // 3. 시작/종료 시각: 첫 지점·마지막 지점을 잰 시각 (utils/gpsCourse.js getRunTimes)
+            const {startedAt, endedAt} = getRunTimes(points, elapsedSec)
 
             // 4. 보낼 경로 정제 (튄 점 제거 + 20m 간격 + 2000개 이하)
             // 서버는 이 경로로 잰 길이가 distanceM의 90~101%여야 통과 (GpsCourseService.validateDistance)
@@ -142,8 +140,8 @@ export default function CourseConfirmPage() {
                 distanceM: Math.round(pathDistanceKm * 1000),  // 정제한 경로의 거리, km -> m
                 path,
                 thumbnailKey,
-                startedAt: startedAt.toISOString(),  // 예: "2026-10-28T01:00:00.000Z" (서버 OffsetDateTime)
-                endedAt: endedAt.toISOString(),
+                startedAt,  // 예: "2026-10-28T01:00:00.000Z" (서버 OffsetDateTime)
+                endedAt,
                 elapsedSec,
                 ...toTagRequest(tags),   // 고른 태그 → { terrainTagId, surfaceTagId, restroomTagId, etcTag } 펼쳐 넣기 (안 고른 칸은 빠짐)
             })
