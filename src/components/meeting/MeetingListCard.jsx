@@ -1,21 +1,8 @@
 import { Badge, Button, Card } from '@/components/common'
 import { meetingRoomPath } from '@/constants/navigation'
-import { formatPace } from '@/utils/format'
-import { formatMeetingDay, getAmPm } from '@/utils/meeting'
+import { RECRUITMENT_BADGES } from '@/constants/meeting'
+import { formatGoalPace, formatMeetingDay, getAmPm } from '@/utils/meeting'
 import styles from './MeetingListCard.module.css'
-
-/** 서버 모집 상태 → 배지 */
-const RECRUITMENT_BADGES = {
-  RECRUITING: { label: '모집중', tone: 'primary' },
-  FULL: { label: '마감', tone: 'gray' },
-}
-
-/** "05:30" → 6'30" 모양, 없으면 자율 */
-const toPaceLabel = (goalPace) => {
-  if (!goalPace) return '자율 페이스'
-  const [min, sec] = goalPace.split(':').map(Number)
-  return `${formatPace(min * 60 + sec)}/km`
-}
 
 /**
  * 모임 목록용 카드: [날짜·시간] [모임명 · 코스 · 지역 · 페이스 · 인원] [상태 + 참가 버튼]
@@ -28,7 +15,7 @@ export default function MeetingListCard({ crew }) {
   const badge = RECRUITMENT_BADGES[crew.recruitmentStatus] ?? RECRUITMENT_BADGES.FULL
   const canJoin = crew.recruitmentStatus === 'RECRUITING'
 
-  const metaItems = [crew.locationName, toPaceLabel(crew.goalPace)]
+  const metaItems = [crew.locationName, formatGoalPace(crew.goalPace)]
   if (crew.mannerLimit !== null) metaItems.push(`매너 ${crew.mannerLimit}점 이상`)
 
   return (

@@ -2,6 +2,32 @@ import { RUNNING_RECORD_PAGE_SIZE } from '@/constants/runningRecord'
 import client from './client'
 
 /**
+ * 모임 러닝 시작 (로그인 필요) — 모임 참가자 개인별로 시작해요
+ * 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 모임 출발지 15m 안에서만 돼요 (서버가 모임에 저장된 출발지로 다시 검사해요)
+ * @param body  { latitude, longitude (내 위치), startLatitude, startLongitude (모임 출발지) }
+ *              TODO: 백엔드 refactor/#27 머지 후 좌표 필드 제거 — 그 뒤 서버는 startLatitude·startLongitude 를 받아도 무시해요
+ *              (지금 dev 백엔드는 아직 필수라 계속 보내요)
+ * @returns { runningRecordId, crewId, startedAt, finishDeadlineAt, distanceToStartMeters }
+ * 실패: 400(시간·위치 조건, 입력값) · 401(로그인 필요) · 403(참가자 아님) · 404(모임 없음) · 409(안 끝난 러닝 기록 있음)
+ *       message 는 화면에 그대로 보여 줄 한국어 문장이에요
+ */
+export const startRunning = (crewId, body) => client.post(`/api/crews/${crewId}/running-records/start`, body)
+
+/**
+ * 모임 러닝 종료 — 마감 이후에 도착한 요청도 받아서 마감 시각으로 저장해요
+ * @param body  { latitude, longitude (내 위치), endLatitude, endLongitude (모임 도착지 — TODO: 백엔드 refactor/#27 머지 후 제거),
+ *                elapsedSeconds (일시정지 뺀 운동 시간, 정수 초), distanceMeters (일시정지 뺀 거리, 정수 m),
+ *                path ([{ latitude, longitude }] 달린 경로, 시간 순서, 2~2000개 필수 — 1km 미만 종료도 필수) }
+ * @returns { saved, runningRecordId, crewId, startedAt, endedAt, elapsedSeconds, distanceMeters,
+ *            averagePaceSeconds (초/km), completionStatus ('COMPLETED' | 'INCOMPLETE'), distanceToEndMeters }
+ *          saved=false 면 1km 미만이라 저장하지 않은 것 (runningRecordId·averagePaceSeconds·completionStatus 는 null)
+ *          COMPLETED = 도착지 15m 안에서 종료 + 경로가 코스와 80% 이상 일치 (둘 중 하나라도 아니면 INCOMPLETE)
+ * 실패: 400(운동 시간이 너무 김, 경로 개수·형식, 이 모임 기록이 아님) · 403(본인 기록 아님) · 404(기록 없음·정리됨) · 409(이미 종료)
+ */
+export const finishRunning = (crewId, runningRecordId, body) =>
+  client.post(`/api/crews/${crewId}/running-records/${runningRecordId}/finish`, body)
+
+/**
  * 내가 달린 코스 (로그인 필요, 최신순, cursor 방식) — runp-api MyRunningRecordController
  * 모임 러닝 · GPS 코스 등록 · 같은 코스 완주 기록이 모두 들어와요. 달리는 중이거나 1km 미만이라 저장하지 않은 기록은 빠져요.
  * @param cursor  이전 응답의 nextCursor. 첫 페이지는 생략

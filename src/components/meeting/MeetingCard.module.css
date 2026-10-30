@@ -2,11 +2,36 @@
   position: relative;
 }
 
-.body {
-  padding: var(--space-3) var(--space-4) var(--space-4);
+/* 러닝 시작 시간 + 상태 배지 */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.start {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.day,
+.ampm {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.time {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  letter-spacing: -0.5px;
 }
 
 .title {
+  margin-top: var(--space-2);
   font-size: var(--font-size-md);
   font-weight: 700;
   overflow: hidden;
@@ -25,14 +50,13 @@
   margin-top: 2px;
   font-size: var(--font-size-sm);
   color: var(--color-text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stats {
   display: flex;
   gap: var(--space-4);
   margin-top: var(--space-2);
-}
-
-.dimmed {
-  opacity: 0.6;
 }

@@ -3,6 +3,7 @@ import { getCourses } from '@/api/courses'
 import { getLocations } from '@/api/locations'
 import { Button, EmptyState, Input, PageTitle, SelectSheet } from '@/components/common'
 import CourseCard from '@/components/course/CourseCard'
+import { toCourseCard } from '@/utils/course'
 import styles from './CourseListPage.module.css'
 
 // 정렬 값은 서버 CourseSort 와 같은 이름
@@ -20,19 +21,6 @@ const SEARCH_DELAY_MS = 300 // 입력이 멈추고 이만큼 지나면 검색
 
 // "한ㄱ"처럼 자음·모음만 친 글자로 끝나면 아직 입력 중이라 검색하지 않음
 const endsWithJamo = (text) => /[ㄱ-ㅎㅏ-ㅣ]$/.test(text)
-
-// 서버 코스 → 코스 카드(CourseCard)가 쓰는 모양
-const toCard = (course) => ({
-  id: course.courseId,
-  title: course.courseName,
-  district: course.locationName,
-  distanceKm: course.distanceM / 1000,
-  likes: course.likeCount,
-  completions: course.completionCount,
-  reviews: course.reviewCount,
-  thumbnailUrl: course.courseThumbnail,
-  mapSeed: course.courseId, // 썸네일을 못 불러왔을 때 보여줄 예시 경로
-})
 
 export default function CourseListPage() {
   // 글자 칠 때마다 서버에 요청하면 서버 힘듦 -> 보이는 글자와 진짜로 보낸 검색어를 따로 듦
@@ -211,7 +199,7 @@ export default function CourseListPage() {
             <ul className={`${styles.grid} ${status === 'refreshing' ? styles.refreshing : ''}`}>
               {courses.map((course) => (
                   <li key={course.courseId}>
-                    <CourseCard course={toCard(course)} />
+                    <CourseCard course={toCourseCard(course)} />
                   </li>
               ))}
             </ul>
