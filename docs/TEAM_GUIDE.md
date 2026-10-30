@@ -104,7 +104,7 @@ src/
 | `/mypage/withdraw` | 회원 탈퇴 (안내 · 확인 체크 · 비밀번호 → 확인 창 → 완료 후 로그아웃·홈). 마이페이지 [회원 탈퇴]에서 들어와요. `api/members.js` (DELETE `/api/members/me`) | `pages/mypage/WithdrawPage` | 뒤로가기 |
 | `/mypage/password` | 비밀번호 변경 (현재 비밀번호 · 새 비밀번호 · 확인). 마이페이지 [사용자 정보 수정]에서 들어와요 | `pages/mypage/PasswordChangePage` | 뒤로가기 |
 | `/mypage/terms` | 약관 동의 관리 (약관별 필수/선택 · 동의 상태 · 동의하기 · 선택 약관 동의 철회). 새 버전이 나오면 다시 동의해야 해요. 마이페이지 [약관 동의 관리]에서 들어와요. `api/terms.js` (GET `/api/members/me/terms`, POST·DELETE `/api/users/me/consents`) | `pages/mypage/MyTermsPage` | 뒤로가기 |
-| `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
+| `/login?tab=login` | 로그인(아이디·비밀번호) · 회원가입(아이디·비밀번호·이메일·휴대폰 번호·약관 동의). 로그인 전 하단 탭 [마이페이지] 자리에 [로그인]이 보여요. 약관 동의 항목과 필수/선택은 서버 값(`GET /api/terms/{type}`의 `mandatory`, `hooks/useSignupTerms.js`)을 따르고, 아직 등록되지 않은 약관은 빠져요. 개인정보 처리방침은 동의 항목이 아니라 [보기]만 있어요 | `pages/auth/AuthPage` | 로고 + 햄버거 |
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
 | `/terms/:type` | 약관 4종 (최신 버전 본문을 `GET /api/terms/{TermsType}`로 불러와요. 회원가입 약관 모달도 같은 `components/terms/TermsDocument`) | `pages/info/TermsPage` | 뒤로가기 |
 | `/support/notices` · `/support/notices/:id` | 공지사항 목록(최신순 무한 스크롤) · 상세. 로그인 없이 봐요. `api/notices.js` | `pages/support/NoticeListPage` · `NoticeDetailPage` | 뒤로가기 |
@@ -132,6 +132,9 @@ src/
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
 - **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
+- **위치기반서비스 이용약관 동의** (`hooks/useLocationConsent.js`, `components/terms/LocationConsentModal.jsx`): 브라우저의 위치 권한 허용은 약관 동의가 아니라서, 위치를 쓰는 기능은 우리 약관 동의를 **먼저** 받고 그다음에 위치를 읽어요(그래야 브라우저 권한 요청이 동의 뒤에 떠요).
+- [GPS 기반 코스 생성]·[러닝 시작하기]·[러닝 화면으로 이동]을 누르면, 동의하지 않은 회원에게는 그 화면 위에 동의 모달이 떠요. 동의하면 하려던 동작을 이어서 해요.
+- 주소로 바로 들어오는 경우는 `components/layout/RequireLocationConsent`(GPS 코스 준비·기록, 모임 러닝 Route)가 막아요. 동의 전에는 화면을 그리지 않아 위치도 읽지 않아요.
 - **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(1km 이상일 때만 활성, `MIN_COURSE_KM` — 직접 그리기와 같은 최소 거리)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
 - **GPS 기록 중 화면 잠금** (오작동 방지, 기록하는 동안 화면이 계속 켜져 있어서): 기록 화면은 **처음부터 잠겨 있어요.** 잠겨 있으면 지도 아래 버튼 자리에 **[밀어서 잠금 해제]**(손잡이 72px)(`components/course/SlideToUnlock.jsx`)만 보이고, [기록 그만두기]와 상단 [<] 버튼은 숨겨지고(`SubHeader`의 `hideBack`), 지도는 손으로 끌거나 확대·축소할 수 없고(`KakaoRouteMap`의 `locked`, 내 위치 따라가기는 그대로), **하단 탭은 페이지 배경색으로 가려져서 안 보이고 누를 수 없어요**(자리는 그대로라 풀릴 때 화면이 안 움직여요). 끝까지(90% 이상) 밀어야 풀리고 덜 밀면 제자리로 돌아가요. 풀면 [일시정지]/[재시작]·[기록 완료]·[기록 그만두기]·[<]가 보이고 지도도 움직일 수 있고, **5초 동안 버튼을 안 누르면 다시 잠겨요**(버튼을 누를 때마다 5초가 다시 시작). 잠금 상태는 하단 탭도 봐야 해서 `stores/useScreenLockStore.js`에 있고, 기록 화면을 벗어나면 항상 풀려요.
 - **GPS 코스 = 첫 러닝 기록**: [기록 완료] → **러닝 기록** 화면에서 저장 방법을 골라요. ① **같은 코스로 완주 기록**: 비슷한 기존 코스의 완주 기록으로 저장(완주 수 +1) ② **새 코스로 공개**: 기록 저장 → 코스 확인 화면에서 코스 생성(기록이 새 코스에 연결되고 완주 수 1로 시작). 비슷한 코스 판단은 **서버에서 할 예정**이고 지금은 '출발점 200m 이내'로 임시 판단해요. 이 기능이 빠지면 `utils/courseMatch.js`와 `components/course/CourseMatchCard.jsx`만 지우면 돼요. 기록 화면에서는 화면 꺼짐을 막아요(`useWakeLock`).

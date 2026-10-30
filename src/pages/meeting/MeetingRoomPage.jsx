@@ -5,8 +5,10 @@ import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import CommentSection from '@/components/meeting/CommentSection'
+import LocationConsentModal from '@/components/terms/LocationConsentModal'
 import { meetingRunPath } from '@/constants/navigation'
 import { CURRENT_USER } from '@/constants/user'
+import useLocationConsent from '@/hooks/useLocationConsent'
 import { getCourse } from '@/stores/useCourseStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatPace } from '@/utils/format'
@@ -23,6 +25,15 @@ export default function MeetingRoomPage() {
   const leaveMeeting = useMeetingStore((state) => state.leaveMeeting)
   const startMeeting = useMeetingStore((state) => state.startMeeting)
   const [blockedModalOpen, setBlockedModalOpen] = useState(false) // '이미 참가 중' 안내
+  const locationConsent = useLocationConsent()
+  const [afterConsent, setAfterConsent] = useState(null) // 위치 동의 후 이어서 할 일 (러닝 시작 · 러닝 화면 이동)
+
+  // 러닝은 위치를 계속 읽으므로, 위치기반서비스 이용약관에 동의하지 않았으면 이 화면에서 동의 모달을 먼저 띄워요
+  // (동의 여부를 아직 모르면 그대로 진행하고, 러닝 화면의 RequireLocationConsent 가 다시 확인해요)
+  const withLocationConsent = (action) => () => {
+    if (locationConsent.status === 'needed') setAfterConsent(() => action)
+    else action()
+  }
 
   if (!meeting) {
     return (
@@ -49,9 +60,9 @@ export default function MeetingRoomPage() {
   // 하단 버튼: 상황에 따라 하나만 보여줘요 (위에서부터 먼저 맞는 조건)
   let action
   if (meeting.status === 'FINISHED') action = { label: '종료된 모임이에요', disabled: true }
-  else if (meeting.status === 'RUNNING' && joined) action = { label: '러닝 화면으로 이동', onClick: goToRun }
+  else if (meeting.status === 'RUNNING' && joined) action = { label: '러닝 화면으로 이동', onClick: withLocationConsent(goToRun) }
   else if (meeting.status === 'RUNNING') action = { label: '이미 러닝이 시작됐어요', disabled: true }
-  else if (isHost) action = { label: '러닝 시작하기', icon: 'play', onClick: handleStart }
+  else if (isHost) action = { label: '러닝 시작하기', icon: 'play', onClick: withLocationConsent(handleStart) }
   else if (joined) action = { label: '참가 취소', variant: 'outline', onClick: () => leaveMeeting(meeting.id) }
   else if (isFull(meeting)) action = { label: '모집 마감', disabled: true }
   else if (myMeeting) action = { label: '참가하기', onClick: () => setBlockedModalOpen(true) } // 이미 다른 모임에 참가 중
@@ -130,6 +141,15 @@ export default function MeetingRoomPage() {
       {myMeeting && (
         <AlreadyJoinedModal open={blockedModalOpen} onClose={() => setBlockedModalOpen(false)} myMeetingId={myMeeting.id} />
       )}
+      <LocationConsentModal
+        open={afterConsent !== null}
+        onClose={() => setAfterConsent(null)}
+        onAgree={locationConsent.agree}
+        onAgreed={() => {
+          afterConsent()
+          setAfterConsent(null)
+        }}
+      />
     </>
   )
 }

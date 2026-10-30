@@ -1,9 +1,11 @@
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom'
 import AppLayout from '@/components/layout/AppLayout'
+import RequireLocationConsent from '@/components/layout/RequireLocationConsent'
 import RequireLogin from '@/components/layout/RequireLogin'
 import ScrollToTop from '@/components/layout/ScrollToTop'
-import TabPanels from '@/components/layout/TabPanels'
-import { PATHS, TAB_ROOT_PATHS } from '@/constants/navigation'
+import { PATHS } from '@/constants/navigation'
+import AuthPage from '@/pages/auth/AuthPage'
+import CourseCreatePage from '@/pages/course/CourseCreatePage'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
 import CourseGpsReadyPage from '@/pages/course/CourseGpsReadyPage'
@@ -62,14 +64,20 @@ const router = createBrowserRouter(
         {/* 코스 생성 하위 화면도 로그인 필요 (주소로 바로 들어오는 경우 대비) */}
         <Route element={<RequireLogin />}>
           <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
-          <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
-          <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+          <Route element={<RequireLocationConsent />}>
+             <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
+             <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+          </Route>
           <Route path={PATHS.COURSE_GPS_RESULT} element={<CourseGpsResultPage />} />
           <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
         </Route>
         <Route path={PATHS.MEETING_CREATE} element={<MeetingCreatePage />} />
         <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />
-        <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
+          <Route element={<RequireLogin description="러닝을 시작하려면 먼저 로그인해 주세요." />}>
+              <Route element={<RequireLocationConsent />}>
+                  <Route path={PATHS.MEETING_RUN} element={<RunningPage />} />
+              </Route>
+          </Route>
         <Route path={PATHS.MY_RECORDS} element={<MyRecordsPage />} />
         <Route path={PATHS.PASSWORD_CHANGE} element={<PasswordChangePage />} />
         <Route path={PATHS.BLOCK_LIST} element={<BlockListPage />} />
