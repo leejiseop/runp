@@ -4,6 +4,8 @@ import com.runb.api.modules.course.entity.CourseLike;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 @Repository
 public interface CourseLikeRepository extends JpaRepository<CourseLike, Long> {
 
@@ -15,4 +17,14 @@ public interface CourseLikeRepository extends JpaRepository<CourseLike, Long> {
      * - DeletedAtIsNull: 취소하지 않은 좋아요만 (취소하면 줄을 지우지 않고 deleted_at 에 시간을 찍음)
      */
     boolean existsByCourse_IdAndMember_IdAndDeletedAtIsNull(Long courseId, Long memberId);
+
+    /**
+     * 이 회원이 이 코스에 누른, 아직 취소하지 않은 좋아요 하나 (좋아요 취소할 때 찾음)
+     * 쿼리를 직접 쓰지 않아도 스프링이 메서드 이름을 읽고 쿼리를 만들어 줌
+     * - findBy: 하나 찾기 (exists 와 달리 좋아요 자체를 돌려줌 -> 찾아서 취소 시간을 찍어야 해서)
+     * - Course_Id / Member_Id: 좋아요의 코스 번호·회원 번호가 같은 것 (밑줄 = course 안의 id)
+     * - DeletedAtIsNull: 취소하지 않은 좋아요만
+     * 없으면 빈 Optional -> Service 에서 404 (LIKE_NOT_FOUND)
+     */
+    Optional<CourseLike> findByCourse_IdAndMember_IdAndDeletedAtIsNull(Long courseId, Long memberId);
 }
