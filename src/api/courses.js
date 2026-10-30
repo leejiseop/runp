@@ -35,6 +35,21 @@ export const getMyCourses = ({ page = 0, size = COURSE_PAGE_SIZE } = {}) =>
 export const getCourse = (courseId) => client.get(`/api/courses/${courseId}`)
 
 /**
+ * 코스 좋아요 등록 (로그인 필요)
+ * 성공하면 돌려받는 값
+ * @returns {courseId, liked: true, likeCount} (likeCount: +1된 최신 좋아요 수)
+ * 실패: 401(로그인 필요) · 404(코스 없음 COURSE_NOT_FOUND) · 409(이미 누름 ALREADY_LIKED)
+ */
+export const likeCourse = (courseId) => client.post(`/api/courses/${courseId}/likes`)
+
+/**
+ * 코스 좋아요 취소 (로그인 필요)
+ * @returns {courseId, liked: false, likeCount} (likeCount: -1된 최신 좋아요 수)
+ * 실패: 401(로그인 필요), 404(코스 없음 COURSE_NOT_FOUND /누르지 않은 좋아요 LIKE_NOT_FOUND)
+ */
+export const unlikeCourse = (courseId) => client.delete(`/api/courses/${courseId}/likes`)
+
+/**
  * 두 지점 사이의 보행자 경로 (코스 직접 그리기에서 구간 하나씩 요청)
  * 서버가 ORS(OpenRouteService) 키를 들고 대신 호출해줘요 — 프론트에는 ORS 키를 두지 않아요.
  * @param from, to  { lat, lng }
