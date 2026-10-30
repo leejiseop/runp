@@ -4,6 +4,7 @@ import com.runb.api.modules.crew.dto.CrewCreateRequest;
 import com.runb.api.modules.crew.dto.CrewCreateResponse;
 import com.runb.api.modules.crew.dto.CrewListResponse;
 import com.runb.api.modules.crew.dto.CrewSort;
+import com.runb.api.modules.crew.dto.CrewWaitingRoomResponse;
 import com.runb.api.modules.crew.service.CrewService;
 import com.runb.api.response.DataResponse;
 import com.runb.api.response.StatusCode;
@@ -15,6 +16,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -79,5 +81,21 @@ public class CrewController {
         return DataResponse.of(crewService.getCrews(
                 memberId, courseId, locationCode, keyword, date, startAfter, sort, includeFull, page, size,
                 latitude, longitude));
+    }
+
+    /**
+     * 모임 대기화면 조회: 참가자가 출발 전 대기화면에 들어왔을 때 호출 (새 참가자 반영은 폴링)
+     * 요청: GET /api/crews/{crewId}/waiting-room
+     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": CrewWaitingRoomResponse }
+     * - 모임이 없거나 삭제됐으면 404 (CREW_NOT_FOUND)
+     * - 참가자가 아니면(나간 경우 포함) 403 (NOT_CREW_PARTICIPANT)
+     * 로그인 필요 (본인·차단 여부 계산)
+     */
+    @GetMapping("/{crewId}/waiting-room")
+    public DataResponse<CrewWaitingRoomResponse> getWaitingRoom(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long crewId
+    ) {
+        return DataResponse.of(crewService.getWaitingRoom(crewId, memberId));
     }
 }

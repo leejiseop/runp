@@ -11,10 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.runb.api.config.SecurityConfig;
+import com.runb.api.exception.ForbiddenException;
 import com.runb.api.global.security.JwtProvider;
 import com.runb.api.modules.crew.dto.CrewListResponse;
 import com.runb.api.modules.crew.dto.CrewSort;
 import com.runb.api.modules.crew.dto.CrewSummaryResponse;
+import com.runb.api.modules.crew.dto.CrewWaitingRoomResponse;
 import com.runb.api.modules.crew.dto.RecruitmentStatus;
 import com.runb.api.modules.crew.service.CrewService;
 import java.time.LocalDate;
@@ -118,5 +120,47 @@ class CrewControllerTest {
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/crews/crewsList").header(HttpHeaders.AUTHORIZATION, bearer()).param("startAfter", "2026-10-25 18:00"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 토큰_없이_대기화면을_조회하면_401() throws Exception {
+        mockMvc.perform(get("/api/crews/101/waiting-room"))
+                .andExpect(status().isUnauthorized());
+        verify(crewService, never()).getWaitingRoom(any(), any());
+    }
+
+    @Test
+    void 대기화면을_명세의_JSON_모양으로_응답한다() throws Exception {
+        CrewWaitingRoomResponse response = new CrewWaitingRoomResponse(
+                LocalDateTime.of(2026, 10, 24, 18, 12, 10),
+                new CrewWaitingRoomResponse.CrewInfo(101L, "석촌호수 한 바퀴", LocalDateTime.of(2026, 10, 24, 19, 0),
+                        LocalDateTime.of(2026, 10, 24, 18, 30), null, 4, 1, null, RecruitmentStatus.RECRUITING),
+                new CrewWaitingRoomResponse.CourseInfo(12L, "석촌호수 순환 코스", 2600, "https://cdn.test/12.png"),
+                List.of(new CrewWaitingRoomResponse.ParticipantInfo("가벼운 토끼", true, true, false)));
+        given(crewService.getWaitingRoom(101L, 103L)).willReturn(response);
+
+        mockMvc.perform(get("/api/crews/101/waiting-room").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.serverTime").value("2026-10-24T18:12:10"))
+                .andExpect(jsonPath("$.data.crew.crewDate").value("2026-10-24T19:00:00"))
+                .andExpect(jsonPath("$.data.crew.confirmDeadline").value("2026-10-24T18:30:00"))
+                .andExpect(jsonPath("$.data.crew.mannerLimit").doesNotExist())
+                .andExpect(jsonPath("$.data.crew.recruitmentStatus").value("RECRUITING"))
+                .andExpect(jsonPath("$.data.course.thumbnailUrl").value("https://cdn.test/12.png"))
+                .andExpect(jsonPath("$.data.participants[0].nickname").value("가벼운 토끼"))
+                .andExpect(jsonPath("$.data.participants[0].isHost").value(true))
+                .andExpect(jsonPath("$.data.participants[0].isMe").value(true))
+                .andExpect(jsonPath("$.data.participants[0].isBlocked").value(false));
+    }
+
+    @Test
+    void 참가자가_아니면_403_메시지를_그대로_준다() throws Exception {
+        given(crewService.getWaitingRoom(101L, 103L)).willThrow(new ForbiddenException("NOT_CREW_PARTICIPANT"));
+
+        mockMvc.perform(get("/api/crews/101/waiting-room").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.message").value("NOT_CREW_PARTICIPANT"));
     }
 }

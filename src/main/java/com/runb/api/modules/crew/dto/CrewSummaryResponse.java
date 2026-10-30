@@ -54,8 +54,8 @@ public record CrewSummaryResponse(
         );
     }
 
-    // 330(초) -> "05:30"
-    private static String toPace(Integer seconds) {
+    // 330(초) -> "05:30" (대기화면 응답에서도 쓴다)
+    static String toPace(Integer seconds) {
         if (seconds == null) {
             return null;
         }

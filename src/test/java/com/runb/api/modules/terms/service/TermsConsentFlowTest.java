@@ -4,9 +4,12 @@ import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.modules.member.dto.MemberSignupRequest;
+import com.runb.api.modules.member.dto.MemberSignupResponse;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.member.service.AdminValidator;
+import com.runb.api.modules.member.service.MemberService;
 import com.runb.api.modules.terms.dto.ConsentListResponse;
 import com.runb.api.modules.terms.dto.ConsentResponse;
 import com.runb.api.modules.terms.dto.TermsConsentStatusResponse;
@@ -48,6 +51,9 @@ class TermsConsentFlowTest {
 
     @Autowired
     private MemberRepository memberRepository;
+
+    @Autowired
+    private MemberService memberService;
 
     // 관리자 id 는 설정(admin.member-ids)에서 읽는데 테스트 회원 id 는 미리 알 수 없어서 mock 으로 바꾼다.
     @MockitoBean
@@ -177,6 +183,37 @@ class TermsConsentFlowTest {
         assertThat(serviceStatus.agreed()).isFalse();
         assertThat(serviceStatus.version()).isEqualTo("1.1");
         assertThat(serviceStatus.agreedVersion()).isEqualTo("1.0");
+    }
+
+    @Test
+    void 회원가입_때_동의한_약관이_동의_내역에_동의_중으로_보인다() {
+        // 예전 화면처럼 개인정보 처리방침을 함께 보내도 가입된다
+        MemberSignupResponse signed = memberService.signup(new MemberSignupRequest(
+                "terms_signup", "runP@1234", "terms_signup@test.com", "010-1234-5678",
+                List.of(TermsType.SERVICE, TermsType.PRIVACY_POLICY)
+        ));
+
+        List<TermsConsentStatusResponse> consents = memberTermsService.getMyConsents(signed.id()).consents();
+        assertThat(consents).filteredOn(consent -> consent.type() == TermsType.SERVICE)
+                .singleElement()
+                .satisfies(consent -> {
+                    assertThat(consent.agreed()).isTrue();
+                    assertThat(consent.agreedVersion()).isEqualTo("1.0");
+                });
+        // 동의하지 않은 선택 약관은 행이 없어도 agreed: false 로 보이고, 나중에 동의할 수 있다
+        assertThat(consents).filteredOn(consent -> consent.type() == TermsType.LOCATION)
+                .singleElement()
+                .satisfies(consent -> assertThat(consent.agreed()).isFalse());
+    }
+
+    @Test
+    void 회원가입_때_필수_약관에_동의하지_않으면_400() {
+        assertThatThrownBy(() -> memberService.signup(new MemberSignupRequest(
+                "terms_signup", "runP@1234", "terms_signup@test.com", "010-1234-5678",
+                List.of(TermsType.LOCATION)
+        )))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("SERVICE");
     }
 
     @Test

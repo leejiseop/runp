@@ -2,6 +2,7 @@ package com.runb.api.modules.crew.repository;
 
 import com.runb.api.modules.crew.entity.Crew;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,10 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
 
     // 동일 코스·동일 출발 시간에 모집 중인(삭제되지 않은) 모임 수
     long countByCourse_IdAndStartAtAndDeletedAtIsNull(Long courseId, OffsetDateTime startAt);
+
+    // [모임 대기화면용] 삭제되지 않은 모임을 코스와 함께 가져온다 (코스를 따로 조회하지 않도록 fetch join)
+    @Query("SELECT c FROM Crew c JOIN FETCH c.course WHERE c.id = :crewId AND c.deletedAt IS NULL")
+    Optional<Crew> findActiveWithCourse(@Param("crewId") Long crewId);
 
     /*
      * 모임 목록 조회(GET /api/crews/crewsList)의 공통 조각. 출발 일시순·거리순 쿼리와 개수 쿼리가 같이 쓴다

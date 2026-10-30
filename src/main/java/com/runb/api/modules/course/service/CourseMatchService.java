@@ -25,8 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true) // 판정은 조회만 하므로 읽기 전용
 public class CourseMatchService {
 
-    // 내 경로 양 옆으로 넓히는 띠의 폭 (m), 휴대폰 GPS 오차(5~15m)를 넉넉히 덮는 값 (노션: 30m)
-    private static final double BUFFER_M = 30;
+    // 경로 양옆으로 각각 넓히는 거리(m). 띠 전체 폭은 이 값의 2배(30m)
+    private static final double BUFFER_M = 15;
 
     // 완주 기준: 코스 중 이만큼 이상 지나가야 완주 (md 1.4, 노션: 80%)
     private static final double COMPLETION_COVERAGE = 0.8;

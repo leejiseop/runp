@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -109,55 +110,98 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     /**
      * [유사 코스 판정용] 내 경로와 비슷한 기존 코스 후보를 찾음
      *
-     * 1. 내 경로의 출발점이 코스 경로에서 startRadiusM 미터 안에 있는 코스만 먼저 추림(ST_DWithin)
-     *  -> 루프는 아무 지점에서나 출발할 수 있어서, 코스의 출발점이 아닌 코스 경로 위 어디든으로 비교
-     *  -> 모든 코스와 겹침을 계산하면 느리기 때문에 먼저 추리는 것
-     * 2. 추린 코스마다 비율 2개와 코스 길이를 계산 (계산 방식은 calculateCourseCoverage와 같은 구간별 합산)
+     * [부르는 곳] CourseMatchService.findSimilarCourse
+     *      <- GpsCourseService.findSimilarCourse
+     *      <- POST /api/gps/courses/similar (러닝 기록 화면이 열릴 때)
+     * [돌려주는 것] 후보마다 courseId, 커버율 2개, 코스 길이 -> Service가 80% / 거리 80~120%로 최종 판단
+     *
+     * 계산 순서:
+     * 1. run: 내 경로를 도형으로 바꾸고, 띠(양옆 bufferM)를 한 번만 만들어 둠
+     *    run_piece: 내 띠를 작은 조각(점 64개 이하)으로 잘라 둠
+     * 2. candidate: 내 출발점이 코스 경로 startRadiusM 안을 지나는 코스만 추리고(ST_DWithin), 후보마다 코스 띠를 한 번만 만들어 둠
+     *      -> 루프는 아무 지점에서나 출발할 수 있어, 코스의 출발점이 아닌 코스 경로 위 어디든으로 비교
+     *      -> 모든 코스와 겹침을 계산하면 느리기 때문에 먼저 추리는 것
+     *    candidate_piece: 후보 코스 띠도 작은 조각으로 잘라 둠
+     * 3. scored: 후보마다 숫자 3개를 한 번만 계산 (구간별 합산 방식은 calculateCourseCoverage와 같음)
      *  - courseCoverage: 코스 중 내가 뛴 비율
      *  - runCoverage: 내가 뛴 길 중 코스 위였던 비율 (코스 밖으로 많이 벗어나지 않았나)
      *  - courseLengthM: 코스 길이 (내 거리와 비교용)
-     * 3. 두 비율 중 작은 값이 큰 순서로 최대 limit개 (가장 비슷한 코스가 맨 앞)
-     *
+     * 4. 두 비율 중 작은 값이 큰 순서로 최대 limit개 (가장 비슷한 코스가 맨 앞)
      * 몇 % 이상을 같은 코스로 볼지는 Service에서 판단
+     *
+     * 속도 개선 (이슈번호 #140), 833개 좌표 코스 3개와 비교 기준:
+     *  1차) 22초 -> 약 2.3초: 반복 계산 제거
+     *  - 예전에는 경로 조각(ST_DumpSegments)마다 상대 경로의 띠를 다시 만들어서, 긴 코스(예: 833개 좌표)와 비교하면 22초 소요
+     *  - AS MATERIALIZED: 이 WITH 결과는 한 번만 계산해서 저장해두고, 다시 쓸 때는 저장한 걸 꺼내 쓰라고 지정하는 말
+     *      (없으면 PostgreSQL이 WITH를 본문에 다시 풀어 넣어서 띠를 또 조각마다 만들게 됨)
+     *  - scored도 MATERIALIZED로 묶은 이유: 커버율을 SELECT와 ORDER BY에서 두 번 쓰는데, 안 묶으면 두 번 계산함
+     *  2차) 약 2.3초 -> 0.4초: 띠 조각내기
+     *  - 띠는 점이 2천 개 넘는 큰 다각형이라, 경로 조각 하나를 겹쳐 볼 때마다 오래 걸림
+     *  - ST_Subdivide(띠, 64): 띠를 점 64개 이하의 작은 조각들로 자름 (조각끼리 겹치지 않아서 길이를 더해도 결과가 같음)
+     *  - s.geom && p.geom: 경로 조각과 띠 조각을 감싼 네모 상자가 겹칠 때만 실제 계산 (멀리 있는 조각은 바로 건너뜀)
+     *
      * 결과 칸 이름을 큰 따옴표로 감싼 이유: PostgreSQL은 따옴표가 없으면 이름을 소문자로 바꿔서
-     * CourseOverlap의 getCourseId() 등과 이름이 맞지 않게 되기 때문
+     *  CourseOverlap의 getCourseId() 등과 이름이 맞지 않게 되기 때문
      */
     @Query(value = """
-            -- 3단계. 계산 결과표 t에서 4칸을 꺼냄 
-            SELECT t."courseId", t."courseCoverage", t."runCoverage", t."courseLengthM"
-            FROM (
-                -- 2단계. 후보 코스마다 숫자 3개를 계산 
-                SELECT c.course_id AS "courseId",
-                        -- 숫자 1. 코스 중 내가 뛴 비율 (코스를 조각내서 내 길 띠 안에 들어온 길이 합 / 코스 길이)
-                       (
-                           SELECT SUM(ST_Length(CAST(ST_Intersection(
-                                      s.geom,
-                                      CAST(ST_Buffer(CAST(r.geom AS geography), :bufferM) AS geometry)
-                                  ) AS geography)))
-                           FROM ST_DumpSegments(c.path) s
-                       ) / ST_Length(CAST(c.path AS geography)) AS "courseCoverage",
-                        -- 숫자 2. 내가 뛴 길 중 코스 위였던 비율 (내 길을 조각내서 코스 띠 안에 들어온 길이 합 / 내 길 길이)
-                       (
-                           SELECT SUM(ST_Length(CAST(ST_Intersection(
-                                      s.geom,
-                                      CAST(ST_Buffer(CAST(c.path AS geography), :bufferM) AS geometry)
-                                  ) AS geography)))
-                           FROM ST_DumpSegments(r.geom) s
-                       ) / ST_Length(CAST(r.geom AS geography)) AS "runCoverage",
-                        -- 숫자 3. 코스 길이(m), Service에서 내가 뛴 거리와 비교할 때 사용
-                       ST_Length(CAST(c.path AS geography)) AS "courseLengthM"
-                FROM course c,
-                    -- 내 경로를 r이라는 이름으로 한 번만 도형으로 바꿔둠 
-                     (SELECT ST_GeomFromText(:runPathWkt, 4326) AS geom) r
-                WHERE c.deleted_at IS NULL      -- 1단계. 삭제되지 않은 코스 중 내 출발점에서 startRadiusM 안을 지나가는 코스만 후보로 
-                  AND ST_DWithin(CAST(c.path AS geography),
-                                 CAST(ST_StartPoint(r.geom) AS geography),
-                                 :startRadiusM)
-            ) t
-            -- 두 비율 중 낮은 쪽을 점수로 보고, 점수가 높은 코스부터 정렬(가장 비슷한 코스가 맨 앞) 
-            ORDER BY LEAST(t."courseCoverage", t."runCoverage") DESC
-            LIMIT :limit
-            """, nativeQuery = true)
+-- 1단계. 내 경로: 도형으로 바꾸고 띠를 한 번만 만듦
+WITH run AS MATERIALIZED (
+    SELECT g.geom,
+           
+           CAST(ST_Buffer(CAST(g.geom AS geography), :bufferM) AS geometry) as buffer
+    FROM (SELECT ST_GeomFromText(:runPathWkt, 4326) AS geom) g),
+    -- 내 띠를 작은 조각(점 64개 이하)으로 잘라 둠 -> 겹침 계산이 빨라짐
+    run_piece AS MATERIALIZED (
+        SELECT ST_Subdivide(r.buffer, 64) AS geom
+        FROM run r
+    ),
+    -- 2단계. 후보 코스: 삭제되지 않은 코스 중 내 출발점에서 startRadiusM 안을 지나가는 코스만, 코스 띠도 한 번만
+    candidate AS MATERIALIZED (
+        SELECT 
+            c.course_id, 
+            c.path,
+            CAST(ST_Buffer(CAST(c.path AS geography), 
+                 :bufferM) AS geometry) AS buffer
+        FROM course c, run r 
+        WHERE c.deleted_at IS NULL AND ST_DWithin(CAST(c.path AS geography),
+                                       CAST(ST_StartPoint(r.geom) AS geography), :startRadiusM)
+    ),
+    -- 후보 코스 띠도 작은 조각으로 잘라 둠 (어느 코스의 조각인지 course_id로 구분)
+    candidate_piece AS MATERIALIZED (
+        SELECT 
+            cd.course_id, 
+            ST_Subdivide(cd.buffer, 64) AS geom
+        FROM candidate cd
+    ),
+    -- 3단계. 후보마다 숫자 3개를 한 번만 계산
+    scored AS MATERIALIZED (
+        SELECT cd.course_id AS "courseId",
+               -- 숫자 1. 코스 중 내가 뛴 비율 (코스 조각 중 내 띠 조각 안에 들어온 길이 합 / 코스 길이)
+        (SELECT SUM(ST_Length(CAST(ST_Intersection(s.geom, p.geom) AS geography)))
+         FROM ST_DumpSegments(cd.path) s
+         JOIN run_piece p ON s.geom && p.geom
+             ) / 
+        ST_Length(CAST(cd.path AS geography)) AS "courseCoverage",
+            -- 숫자 2. 내가 뛴 길 중 코스 위였던 비율 (내 길 조각 중 코스 띠 조각 안에 들어온 길이 합 / 내 길 길이) 
+        (SELECT SUM(ST_Length(CAST(ST_Intersection(s.geom, p.geom) AS geography)))
+         FROM ST_DumpSegments(r.geom) s
+         JOIN candidate_piece p ON p.course_id = cd.course_id AND s.geom && p.geom
+        ) / 
+        ST_Length(CAST(r.geom AS geography)) AS "runCoverage",
+            -- 숫자 3. 코스 길이(m), Service에서 내가 뛴 거리와 비교할 때 사용 
+        ST_Length(CAST(cd.path AS geography)) AS "courseLengthM"
+        FROM candidate cd, run r
+    )
+    -- 4단계. 두 비율 중 낮은 쪽을 점수로 보고, 점수가 높은 코스부터 (가장 비슷한 코스가 맨 앞)
+    SELECT
+        t."courseId",
+        t."courseCoverage",
+        t."runCoverage",
+        t."courseLengthM"
+    FROM scored t
+    ORDER BY LEAST(t."courseCoverage", t."runCoverage") DESC
+    LIMIT :limit
+""", nativeQuery = true)
     List<CourseOverlap> findSimilarCandidates(
             @Param("runPathWkt") String runPathWkt,
             @Param("bufferM") double bufferM,
@@ -191,6 +235,38 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     @Modifying
     @Query("UPDATE Course c SET c.reviewCount = c.reviewCount - 1 WHERE c.id = :courseId AND c.reviewCount > 0")
     int decreaseReviewCount(@Param("courseId") Long courseId);
+
+
+    /**
+     * 좋아요 수 +1 (좋아요 등록 시)
+     *
+     * 자바에서 "읽고 -> +1 -> 저장"하면 동시에 눌렀을 때 하나가 덮어써질 수 있음
+     * (예: 둘 다 90 을 읽고 91 을 저장 -> 92 가 아니라 91)
+     * -> DB 에서 바로 더해서 동시에 눌러도 정확하게 올라감
+     *
+     * 이 쿼리는 JPA 를 거치지 않고 DB 를 바로 바꿔서 아래 두 옵션을 씀
+     * flushAutomatically: 실행 전에, 아직 DB 에 반영되지 않은 변경(방금 저장한 좋아요, 취소 시간)을 먼저 반영
+     *                     -> 안 하면 clear 할 때 그 변경이 반영되지 못하고 사라짐
+     * clearAutomatically: 실행 후, JPA 가 들고 있던 엔티티를 비움
+     *                     -> 들고 있던 코스는 바뀌기 전 좋아요 수를 갖고 있어서, 다음에 DB 에서 새로 읽게 함
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Course c SET c.likeCount = c.likeCount + 1 WHERE c.id = :courseId")
+    int increaseLikeCount(@Param("courseId") Long courseId);
+
+    /**
+     * 좋아요 수 -1 (좋아요 취소 시). 0 아래로는 내려가지 않음
+     * DB 에서 바로 빼는 이유와 flush·clear 옵션은 increaseLikeCount 와 같음
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Course c SET c.likeCount = c.likeCount - 1 WHERE c.id = :courseId AND c.likeCount > 0")
+    int decreaseLikeCount(@Param("courseId") Long courseId);
+
+    /**
+     * 코스의 현재 좋아요 수만 꺼냄 (+1/-1 직후 최신 값을 응답에 담을 때 사용)
+     */
+    @Query("SELECT c.likeCount FROM Course c WHERE c.id = :courseId")
+    Integer findLikeCount(@Param("courseId") Long courseId);
 
 
     /**
@@ -252,6 +328,23 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
               AND c.member.id = :memberId
             """)
     Page<CourseSummaryResponse> findMyCourses(@Param("memberId") Long memberId, Pageable pageable);
+
+    /**
+     * 여러 코스의 ID·이름만 한 번에 가져옴 (예: 내가 쓴 후기 목록에 코스 이름 붙이기)
+     * - 후기마다 코스를 따로 조회하면 N+1 이 되므로, 한 페이지의 코스 ID 를 모아 IN 으로 한 번에 조회
+     * - 코스 엔티티를 통째로 읽으면 경로(path)까지 읽으므로 두 칸만 고름
+     * - 삭제된 코스도 포함 (이미 쓴 후기에는 코스 이름을 그대로 보여준다)
+     */
+    @Query("SELECT c.id AS id, c.name AS name FROM Course c WHERE c.id IN :ids")
+    List<CourseNameView> findNamesByIdIn(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 여러 코스의 ID·이름·썸네일만 한 번에 가져옴 (예: 내가 달린 코스 목록에 코스 이름·썸네일 붙이기)
+     * - findNamesByIdIn 과 같은 이유로 IN 한 번 + 필요한 칸만 (N+1 방지, 경로 path 를 읽지 않음)
+     * - 삭제된 코스도 포함 (이미 달린 기록에는 코스 정보를 그대로 보여준다)
+     */
+    @Query("SELECT c.id AS id, c.name AS name, c.thumbnailUrl AS thumbnailUrl FROM Course c WHERE c.id IN :ids")
+    List<CourseThumbnailView> findThumbnailsByIdIn(@Param("ids") Collection<Long> ids);
 
     /**
      * 코스 완주 수를 1 올림 (기존 코스 완주 기록 저장 시 사용)

@@ -13,6 +13,7 @@ import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.global.dto.CoordinateRequest;
+import com.runb.api.global.util.GeometryUtils;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
@@ -54,11 +55,16 @@ class RunningRecordServiceTest {
     private static final Long RECORD_ID = 10L;
     private static final double EARTH_RADIUS_METERS = 6_371_008.8;
 
-    // 모임 출발지·도착지 (프론트가 요청에 담아 보내는 좌표)
+    // 모임(crew)에 저장된 출발지·도착지 — 서버는 이 좌표로 판정한다
     private static final double START_LAT = 37.510;
     private static final double START_LNG = 127.100;
     private static final double END_LAT = 37.520;
     private static final double END_LNG = 127.110;
+
+    // 요청의 startLatitude·endLatitude 등에 넣는 미끼 좌표 (모임 좌표와 멀리 떨어진 곳)
+    // 하위 호환으로 받기만 하고 쓰지 않으므로, 이 값이 판정에 쓰이면 테스트가 깨진다
+    private static final double DECOY_LAT = 37.600;
+    private static final double DECOY_LNG = 127.200;
 
     private static final OffsetDateTime CREW_START_AT = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
     private static final OffsetDateTime DEADLINE = CREW_START_AT.plusHours(4);
@@ -86,7 +92,10 @@ class RunningRecordServiceTest {
     @BeforeEach
     void setUp() {
         course = Course.builder().id(COURSE_ID).build();
-        crew = Crew.builder().id(CREW_ID).course(course).startAt(CREW_START_AT).build();
+        crew = Crew.builder().id(CREW_ID).course(course).startAt(CREW_START_AT)
+                .startPoint(GeometryUtils.toPoint(new CoordinateRequest(START_LAT, START_LNG)))
+                .endPoint(GeometryUtils.toPoint(new CoordinateRequest(END_LAT, END_LNG)))
+                .build();
         member = Member.builder().id(MEMBER_ID).build();
     }
 
@@ -102,6 +111,11 @@ class RunningRecordServiceTest {
     }
 
     private static CrewSchedule schedule(Long courseId, OffsetDateTime startAt) {
+        return schedule(courseId, startAt, END_LAT, END_LNG);
+    }
+
+    // 모임 일정 (native 조회 결과 흉내). 도착지는 모임에 저장된 좌표
+    private static CrewSchedule schedule(Long courseId, OffsetDateTime startAt, Double endLatitude, Double endLongitude) {
         return new CrewSchedule() {
             @Override
             public Long getCourseId() {
@@ -112,6 +126,16 @@ class RunningRecordServiceTest {
             public Instant getStartAt() {
                 return startAt.toInstant();
             }
+
+            @Override
+            public Double getEndLatitude() {
+                return endLatitude;
+            }
+
+            @Override
+            public Double getEndLongitude() {
+                return endLongitude;
+            }
         };
     }
 
@@ -121,8 +145,9 @@ class RunningRecordServiceTest {
 
         private final RunningStartRequest atStart = startRequest(START_LAT, START_LNG);
 
+        // 요청 출발지는 미끼 좌표 → 판정은 모임 출발지(START_LAT, START_LNG)로 한다
         private RunningStartRequest startRequest(double latitude, double longitude) {
-            return new RunningStartRequest(latitude, longitude, START_LAT, START_LNG);
+            return new RunningStartRequest(latitude, longitude, DECOY_LAT, DECOY_LNG);
         }
 
         private void givenParticipant() {
@@ -214,24 +239,59 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("출발지 30m 경계 안(29.999m)이면 시작할 수 있다")
+        @DisplayName("출발지 15m 경계 안(14.999m)이면 시작할 수 있다")
         void justInsideRadius_success() {
             givenStartable();
 
             RunningStartResponse response = serviceAt(CREW_START_AT)
-                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 29.999), START_LNG));
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 14.999), START_LNG));
 
-            assertThat(response.distanceToStartMeters()).isEqualTo(30); // 29.999m를 반올림하면 30
+            assertThat(response.distanceToStartMeters()).isEqualTo(15); // 14.999m를 반올림하면 15
         }
 
         @Test
-        @DisplayName("출발지 30m 경계 밖(30.001m)이면 시작할 수 없다")
+        @DisplayName("출발지 15m 경계 밖(15.001m)이면 시작할 수 없다")
         void justOutsideRadius_badRequest() {
             givenParticipant();
 
             assertThatThrownBy(() -> serviceAt(CREW_START_AT)
-                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 30.001), START_LNG)))
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 15.001), START_LNG)))
                     .isInstanceOf(BadRequestException.class);
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("요청 출발지가 내 위치와 같아도 모임 출발지에서 15m 밖이면 시작할 수 없다")
+        void requestStartPointIgnored_badRequest() {
+            givenParticipant();
+            // 예전 방식(요청 좌표로 판정)이면 거리 0m라 통과했을 요청
+            RunningStartRequest request = new RunningStartRequest(DECOY_LAT, DECOY_LNG, DECOY_LAT, DECOY_LNG);
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, request))
+                    .isInstanceOf(BadRequestException.class);
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("요청에 출발지 좌표가 없어도(null) 모임 출발지 기준으로 시작할 수 있다")
+        void requestWithoutStartPoint_success() {
+            givenStartable();
+
+            RunningStartResponse response = serviceAt(CREW_START_AT)
+                    .start(CREW_ID, MEMBER_ID, new RunningStartRequest(START_LAT, START_LNG, null, null));
+
+            assertThat(response.distanceToStartMeters()).isZero();
+        }
+
+        @Test
+        @DisplayName("모임에 출발지 좌표가 없으면 400")
+        void crewWithoutStartPoint_badRequest() {
+            crew = Crew.builder().id(CREW_ID).course(course).startAt(CREW_START_AT).build();
+            givenParticipant();
+
+            assertThatThrownBy(() -> serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage("모임 출발지·도착지 정보가 없습니다.");
             verify(runningRecordRepository, never()).save(any());
         }
 
@@ -317,8 +377,9 @@ class RunningRecordServiceTest {
                 new CoordinateRequest(END_LAT, END_LNG)
         );
 
+        // 요청 도착지는 미끼 좌표 → 판정은 모임 도착지(END_LAT, END_LNG)로 한다
         private RunningFinishRequest finishRequest(double latitude, double longitude, int elapsedSeconds, int distanceMeters) {
-            return new RunningFinishRequest(latitude, longitude, END_LAT, END_LNG, elapsedSeconds, distanceMeters, path);
+            return new RunningFinishRequest(latitude, longitude, DECOY_LAT, DECOY_LNG, elapsedSeconds, distanceMeters, path);
         }
 
         private RunningFinishRequest atEnd(int elapsedSeconds, int distanceMeters) {
@@ -438,20 +499,20 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("도착지 30m 경계 안(29.999m)이면 완주")
+        @DisplayName("도착지 15m 경계 안(14.999m)이면 완주")
         void justInsideRadius_completed() {
             givenStartedRecord();
 
             given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(true); // 경로도 코스를 지나감
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
-                    finishRequest(latNorthOf(END_LAT, 29.999), END_LNG, 1800, 5000));
+                    finishRequest(latNorthOf(END_LAT, 14.999), END_LNG, 1800, 5000));
 
             assertThat(response.completionStatus()).isEqualTo(CompletionStatus.COMPLETED);
         }
 
         @Test
-        @DisplayName("도착지 30m 안이어도 경로가 코스와 다르면 완주 불인정, 완주 수는 그대로")
+        @DisplayName("도착지 15m 안이어도 경로가 코스와 다르면 완주 불인정, 완주 수는 그대로")
         void arrivedButPathMismatch_incomplete() {
             givenStartedRecord();
 
@@ -470,12 +531,12 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("도착지 30m 경계 밖(30.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
+        @DisplayName("도착지 15m 경계 밖(15.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
         void justOutsideRadius_incomplete() {
             givenStartedRecord();
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
-                    finishRequest(latNorthOf(END_LAT, 30.001), END_LNG, 1800, 5000));
+                    finishRequest(latNorthOf(END_LAT, 15.001), END_LNG, 1800, 5000));
 
             assertThat(response.saved()).isTrue();
             assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
@@ -490,6 +551,48 @@ class RunningRecordServiceTest {
             verify(courseMatchService, never()).isCompleted(any(), anyList());
             // 완주가 아니니 완주 수 +1도 안 함
             verify(courseRepository, never()).increaseCompletionCount(any());
+        }
+
+        @Test
+        @DisplayName("요청 도착지가 내 위치와 같아도 모임 도착지 15m 밖이면 완주 불인정")
+        void requestEndPointIgnored_incomplete() {
+            givenStartedRecord();
+            // 예전 방식(요청 좌표로 판정)이면 도착지까지 0m라 완주 판정까지 갔을 요청
+            RunningFinishRequest request = new RunningFinishRequest(
+                    DECOY_LAT, DECOY_LNG, DECOY_LAT, DECOY_LNG, 1800, 5000, path);
+
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31), request);
+
+            assertThat(response.saved()).isTrue();
+            assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
+            assertThat(response.distanceToEndMeters()).isGreaterThan(30);
+            verify(courseMatchService, never()).isCompleted(any(), anyList());
+        }
+
+        @Test
+        @DisplayName("요청에 도착지 좌표가 없어도(null) 모임 도착지 기준으로 완주를 판정한다")
+        void requestWithoutEndPoint_completed() {
+            givenStartedRecord();
+            given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(true);
+
+            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
+                    new RunningFinishRequest(END_LAT, END_LNG, null, null, 1800, 5000, path));
+
+            assertThat(response.completionStatus()).isEqualTo(CompletionStatus.COMPLETED);
+            assertThat(response.distanceToEndMeters()).isZero();
+        }
+
+        @Test
+        @DisplayName("모임 일정 조회 결과에 도착지 좌표가 없으면 400")
+        void crewWithoutEndPoint_badRequest() {
+            givenRecord();
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT, null, null)));
+
+            assertThatThrownBy(() -> finishAt(STARTED_AT.plusMinutes(31), atEnd(1800, 5000)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage("모임 출발지·도착지 정보가 없습니다.");
+            assertThat(record.isFinished()).isFalse();
         }
 
         @Test

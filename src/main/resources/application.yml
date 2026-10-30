@@ -10,6 +10,11 @@ spring:
   jackson:
     time-zone: Asia/Seoul
 
+  mvc:
+    # DevTools 가 로컬에서 true 로 켜는 값. 켜지면 GlobalExceptionHandler 가 처리한 예외마다
+    # "Resolved [...]" WARN 이 한 번 더 찍혀서(dev 프로필이면 Discord 로도) 끈다. 서버는 원래 false.
+    log-resolved-exception: false
+
   servlet:
     multipart:
       # 후기 사진 1장 기준. nginx client_max_body_size(12m)와 맞춘다.
@@ -100,6 +105,13 @@ jwt:
   # java.time.Duration 형식 (30m, 14d 등)
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:30m}
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:14d}
+  # refresh token 은 JS 가 읽을 수 없는 HttpOnly 쿠키로 내려준다 (RefreshTokenCookie).
+  refresh-cookie:
+    # HTTPS 에서만 쿠키를 보낸다. 로컬(http)은 application-local.yml 에서 끈다.
+    secure: ${JWT_REFRESH_COOKIE_SECURE:true}
+    # 프론트와 API 가 같은 사이트(예: runp.kr / api.runp.kr)면 Lax.
+    # 완전히 다른 도메인이면 None(secure=true 필수). 단, iOS Safari 등은 다른 사이트 쿠키를 막을 수 있다.
+    same-site: ${JWT_REFRESH_COOKIE_SAME_SITE:Lax}
 
 aws:
   # Lightsail 은 IAM Role 을 붙일 수 없어서 자격증명은 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY 환경변수로 받는다 (S3Config 참고).
@@ -121,3 +133,10 @@ ors:
   read-timeout: 6s
   # 회원 1명의 분당 경로 요청 상한. ORS 무료 플랜 한도를 한 회원이 다 쓰지 않게 막는다.
   rate-limit-per-minute: ${ORS_RATE_LIMIT_PER_MINUTE:20}
+
+discord:
+  # dev/prod 에서 로그를 Discord 채널로 보내는 웹훅 (logback-spring.xml 참고). URL 자체가 비밀값이라 환경변수로만 넣는다.
+  # 비워 두면 그 채널로는 보내지 않는다.
+  webhook:
+    error-url: ${DISCORD_ERROR_WEBHOOK_URL:}  # ERROR (500 등)
+    warn-url: ${DISCORD_WARN_WEBHOOK_URL:}    # WARN (4xx 등)

@@ -2,6 +2,7 @@ package com.runb.api.modules.crew.service;
 
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
+import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.global.util.GeometryUtils;
 import com.runb.api.modules.course.entity.Course;
@@ -11,11 +12,13 @@ import com.runb.api.modules.crew.dto.CrewCreateResponse;
 import com.runb.api.modules.crew.dto.CrewListResponse;
 import com.runb.api.modules.crew.dto.CrewSort;
 import com.runb.api.modules.crew.dto.CrewSummaryResponse;
+import com.runb.api.modules.crew.dto.CrewWaitingRoomResponse;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.crew.repository.CrewSummary;
+import com.runb.api.modules.crew.repository.CrewWaitingParticipant;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -34,7 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 모임 개설, 모임 목록 조회
+ * 모임 개설, 모임 목록 조회, 모임 대기화면 조회
  */
 @Service
 @RequiredArgsConstructor
@@ -130,6 +133,26 @@ public class CrewService {
         if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
             throw new BadRequestException("위치 좌표가 올바르지 않습니다.");
         }
+    }
+
+    /**
+     * 모임 대기화면 조회
+     * 1. 삭제되지 않은 모임을 코스와 함께 가져옴 (없으면 404)
+     * 2. 참가 취소하지 않은 참가자를 참여한 순서대로, 내가 차단했는지와 함께 가져옴
+     * 3. 그 안에 내가 없으면 참가자가 아니므로 403
+     * 회원 정보는 내보내지 않고 모임 랜덤 닉네임과 방장·본인·차단 여부만 응답한다
+     */
+    public CrewWaitingRoomResponse getWaitingRoom(Long crewId, Long memberId) {
+        Crew crew = crewRepository.findActiveWithCourse(crewId)
+                .orElseThrow(() -> new NotFoundException("CREW_NOT_FOUND"));
+
+        List<CrewWaitingParticipant> participants = crewParticipantRepository.findWaitingParticipants(crewId, memberId);
+        boolean joined = participants.stream().anyMatch(p -> p.memberId().equals(memberId));
+        if (!joined) {
+            throw new ForbiddenException("NOT_CREW_PARTICIPANT");
+        }
+
+        return CrewWaitingRoomResponse.of(OffsetDateTime.now(clock), crew, participants, memberId);
     }
 
     private static OffsetDateTime latest(OffsetDateTime a, OffsetDateTime b) {
