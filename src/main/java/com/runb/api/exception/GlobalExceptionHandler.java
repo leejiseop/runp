@@ -22,7 +22,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<StatusResponse> handleBadRequest(BadRequestException e) {
         StatusResponse response = StatusResponse.of(400, e);
-        log.error(String.valueOf(e));
+        log.warn(String.valueOf(e));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
@@ -32,7 +32,7 @@ public class GlobalExceptionHandler {
             "Invalid arguments" :
             e.getBindingResult().getAllErrors().getFirst().getDefaultMessage();
         StatusResponse response = StatusResponse.of(400, errorMessage);
-        log.error(errorMessage);
+        log.warn(errorMessage);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
@@ -44,28 +44,28 @@ public class GlobalExceptionHandler {
         String message = String.format("Parameter '%s' with value '%s' could not be converted to type '%s'", parameterName, value, parameterType);
 
         StatusResponse response = StatusResponse.of(400, message);
-        log.error(message);
+        log.warn(message);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<StatusResponse> handleMissingParam(MissingServletRequestParameterException e) {
         StatusResponse response = StatusResponse.of(400, "Required parameter not found.");
-        log.error("Required parameter not found.");
+        log.warn("Required parameter not found.");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<StatusResponse> handleMissingHeader(MissingRequestHeaderException e) {
         StatusResponse response = StatusResponse.of(400, "Required header '" + e.getHeaderName() + "' not found.");
-        log.error("Required header '{}' not found.", e.getHeaderName());
+        log.warn("Required header '{}' not found.", e.getHeaderName());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<StatusResponse> handleMessageNotReadable(HttpMessageNotReadableException e) {
         StatusResponse response = StatusResponse.of(400, "Message format is incorrect.");
-        log.error("Message format is incorrect: {}", e.getMessage());
+        log.warn("Message format is incorrect: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
@@ -84,7 +84,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<StatusResponse> handleNotFound(NotFoundException e) {
         StatusResponse response = StatusResponse.of(404, e);
-        log.error(String.valueOf(e));
+        log.warn(String.valueOf(e));
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
 
@@ -94,7 +94,7 @@ public class GlobalExceptionHandler {
         ResponseDTO response = e.getData() == null
                 ? StatusResponse.of(409, e)
                 : DataResponse.of(StatusCode.CONFLICT, e.getMessage(), e.getData());
-        log.error(String.valueOf(e));
+        log.warn(String.valueOf(e));
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
