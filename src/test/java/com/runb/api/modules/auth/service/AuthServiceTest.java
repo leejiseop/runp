@@ -2,9 +2,9 @@ package com.runb.api.modules.auth.service;
 
 import com.runb.api.exception.UnauthorizedException;
 import com.runb.api.global.security.JwtProvider;
+import com.runb.api.modules.auth.dto.AuthResult;
 import com.runb.api.modules.auth.dto.LoginRequest;
 import com.runb.api.modules.auth.dto.LoginResponse;
-import com.runb.api.modules.auth.dto.RefreshRequest;
 import com.runb.api.modules.auth.dto.TokenResponse;
 import com.runb.api.modules.auth.repository.RefreshTokenRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -66,16 +66,17 @@ class AuthServiceTest {
     void 아이디와_비밀번호가_맞으면_토큰을_발급하고_refresh_token_을_저장한다() {
         when(memberRepository.findByLoginIdAndDeletedAtIsNull("runner01")).thenReturn(Optional.of(member()));
 
-        LoginResponse response = authService.login(new LoginRequest("runner01", "runP@1234"));
+        AuthResult<LoginResponse> result = authService.login(new LoginRequest("runner01", "runP@1234"));
 
+        LoginResponse response = result.body();
         TokenResponse token = response.token();
         assertThat(token.tokenType()).isEqualTo("Bearer");
         assertThat(jwtProvider.parseAccessToken(token.accessToken())).isEqualTo(1L);
         assertThat(token.accessTokenExpiresIn()).isEqualTo(ACCESS_TTL.toSeconds());
-        assertThat(token.refreshTokenExpiresIn()).isEqualTo(REFRESH_TTL.toSeconds());
+        assertThat(jwtProvider.parseRefreshToken(result.refreshToken())).isEqualTo(1L);
         assertThat(response.member().loginId()).isEqualTo("runner01");
         assertThat(response.member().email()).isEqualTo("runner@runp.kr");
-        verify(refreshTokenRepository).save(1L, token.refreshToken(), REFRESH_TTL);
+        verify(refreshTokenRepository).save(1L, result.refreshToken(), REFRESH_TTL);
     }
 
     @Test
@@ -103,11 +104,11 @@ class AuthServiceTest {
         when(refreshTokenRepository.findByMemberId(1L)).thenReturn(Optional.of(oldRefreshToken));
         when(memberRepository.existsByIdAndDeletedAtIsNull(1L)).thenReturn(true);
 
-        TokenResponse token = authService.refresh(new RefreshRequest(oldRefreshToken));
+        AuthResult<TokenResponse> result = authService.refresh(oldRefreshToken);
 
-        assertThat(jwtProvider.parseAccessToken(token.accessToken())).isEqualTo(1L);
-        assertThat(token.refreshToken()).isNotEqualTo(oldRefreshToken);
-        verify(refreshTokenRepository).save(1L, token.refreshToken(), REFRESH_TTL);
+        assertThat(jwtProvider.parseAccessToken(result.body().accessToken())).isEqualTo(1L);
+        assertThat(result.refreshToken()).isNotEqualTo(oldRefreshToken);
+        verify(refreshTokenRepository).save(1L, result.refreshToken(), REFRESH_TTL);
     }
 
     @Test
@@ -115,7 +116,7 @@ class AuthServiceTest {
         String usedRefreshToken = jwtProvider.createRefreshToken(1L);
         when(refreshTokenRepository.findByMemberId(1L)).thenReturn(Optional.of(jwtProvider.createRefreshToken(1L)));
 
-        assertThatThrownBy(() -> authService.refresh(new RefreshRequest(usedRefreshToken)))
+        assertThatThrownBy(() -> authService.refresh(usedRefreshToken))
                 .isInstanceOf(UnauthorizedException.class);
         verify(refreshTokenRepository, never()).save(anyLong(), anyString(), any());
     }
@@ -125,15 +126,24 @@ class AuthServiceTest {
         String refreshToken = jwtProvider.createRefreshToken(1L);
         when(refreshTokenRepository.findByMemberId(1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authService.refresh(new RefreshRequest(refreshToken)))
+        assertThatThrownBy(() -> authService.refresh(refreshToken))
                 .isInstanceOf(UnauthorizedException.class);
     }
 
     @Test
-    void access_token_이나_위조된_토큰으로_재발급하면_401() {
-        assertThatThrownBy(() -> authService.refresh(new RefreshRequest(jwtProvider.createAccessToken(1L))))
+    void refresh_token_쿠키가_없으면_401() {
+        assertThatThrownBy(() -> authService.refresh(null))
                 .isInstanceOf(UnauthorizedException.class);
-        assertThatThrownBy(() -> authService.refresh(new RefreshRequest("not-a-jwt")))
+        assertThatThrownBy(() -> authService.refresh(""))
+                .isInstanceOf(UnauthorizedException.class);
+        verify(refreshTokenRepository, never()).findByMemberId(anyLong());
+    }
+
+    @Test
+    void access_token_이나_위조된_토큰으로_재발급하면_401() {
+        assertThatThrownBy(() -> authService.refresh(jwtProvider.createAccessToken(1L)))
+                .isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> authService.refresh("not-a-jwt"))
                 .isInstanceOf(UnauthorizedException.class);
         verify(refreshTokenRepository, never()).findByMemberId(anyLong());
     }
@@ -144,7 +154,7 @@ class AuthServiceTest {
         when(refreshTokenRepository.findByMemberId(1L)).thenReturn(Optional.of(refreshToken));
         when(memberRepository.existsByIdAndDeletedAtIsNull(1L)).thenReturn(false);
 
-        assertThatThrownBy(() -> authService.refresh(new RefreshRequest(refreshToken)))
+        assertThatThrownBy(() -> authService.refresh(refreshToken))
                 .isInstanceOf(UnauthorizedException.class);
         verify(refreshTokenRepository).deleteByMemberId(1L);
     }

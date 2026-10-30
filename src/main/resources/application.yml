@@ -105,6 +105,13 @@ jwt:
   # java.time.Duration 형식 (30m, 14d 등)
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:30m}
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:14d}
+  # refresh token 은 JS 가 읽을 수 없는 HttpOnly 쿠키로 내려준다 (RefreshTokenCookie).
+  refresh-cookie:
+    # HTTPS 에서만 쿠키를 보낸다. 로컬(http)은 application-local.yml 에서 끈다.
+    secure: ${JWT_REFRESH_COOKIE_SECURE:true}
+    # 프론트와 API 가 같은 사이트(예: runp.kr / api.runp.kr)면 Lax.
+    # 완전히 다른 도메인이면 None(secure=true 필수). 단, iOS Safari 등은 다른 사이트 쿠키를 막을 수 있다.
+    same-site: ${JWT_REFRESH_COOKIE_SAME_SITE:Lax}
 
 aws:
   # Lightsail 은 IAM Role 을 붙일 수 없어서 자격증명은 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY 환경변수로 받는다 (S3Config 참고).

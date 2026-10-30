@@ -2,9 +2,9 @@ package com.runb.api.modules.auth.service;
 
 import com.runb.api.exception.UnauthorizedException;
 import com.runb.api.global.security.JwtProvider;
+import com.runb.api.modules.auth.dto.AuthResult;
 import com.runb.api.modules.auth.dto.LoginRequest;
 import com.runb.api.modules.auth.dto.LoginResponse;
-import com.runb.api.modules.auth.dto.RefreshRequest;
 import com.runb.api.modules.auth.dto.TokenResponse;
 import com.runb.api.modules.auth.repository.RefreshTokenRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -33,24 +33,30 @@ public class AuthService {
      * 로그인: 아이디·비밀번호 확인 → access/refresh token 발급
      * refresh token 은 Redis 에 저장해서 재발급·로그아웃 때 비교한다.
      */
-    public LoginResponse login(LoginRequest request) {
+    public AuthResult<LoginResponse> login(LoginRequest request) {
         Member member = memberRepository.findByLoginIdAndDeletedAtIsNull(request.loginId())
                 .filter(found -> passwordEncoder.matches(request.password(), found.getPassword()))
                 .orElseThrow(() -> new UnauthorizedException(LOGIN_FAILED_MESSAGE));
 
-        return LoginResponse.of(issueTokens(member.getId()), member);
+        AuthResult<TokenResponse> tokens = issueTokens(member.getId());
+        return new AuthResult<>(LoginResponse.of(tokens.body(), member), tokens.refreshToken());
     }
 
     /**
      * access token 재발급: Redis 에 저장된 것과 같은 refresh token 일 때만 새 토큰 쌍을 발급한다.
      * 재발급할 때마다 refresh token 도 새 값으로 바꾼다 → 한 번 쓴 refresh token 은 다시 쓸 수 없다.
+     *
+     * @param refreshToken 쿠키로 받은 refresh token. 쿠키가 없으면 null
      */
-    public TokenResponse refresh(RefreshRequest request) {
-        Long memberId = parseRefreshToken(request.refreshToken());
+    public AuthResult<TokenResponse> refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new UnauthorizedException(REFRESH_FAILED_MESSAGE);
+        }
+        Long memberId = parseRefreshToken(refreshToken);
 
         // 로그아웃했거나, 다른 기기에서 다시 로그인했거나, 이미 한 번 쓴 토큰이면 저장된 값과 다르다.
         boolean matches = refreshTokenRepository.findByMemberId(memberId)
-                .map(saved -> saved.equals(request.refreshToken()))
+                .map(saved -> saved.equals(refreshToken))
                 .orElse(false);
         if (!matches) {
             throw new UnauthorizedException(REFRESH_FAILED_MESSAGE);
@@ -69,15 +75,12 @@ public class AuthService {
         refreshTokenRepository.deleteByMemberId(memberId);
     }
 
-    private TokenResponse issueTokens(Long memberId) {
+    private AuthResult<TokenResponse> issueTokens(Long memberId) {
         String accessToken = jwtProvider.createAccessToken(memberId);
         String refreshToken = jwtProvider.createRefreshToken(memberId);
         refreshTokenRepository.save(memberId, refreshToken, jwtProvider.getRefreshTokenExpiration());
 
-        return TokenResponse.of(
-                accessToken, jwtProvider.getAccessTokenExpiration(),
-                refreshToken, jwtProvider.getRefreshTokenExpiration()
-        );
+        return new AuthResult<>(TokenResponse.of(accessToken, jwtProvider.getAccessTokenExpiration()), refreshToken);
     }
 
     private Long parseRefreshToken(String refreshToken) {
