@@ -2,6 +2,7 @@ package com.runb.api.modules.crew.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.verify;
 
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
+import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.util.GeometryUtils;
@@ -24,8 +26,10 @@ import com.runb.api.modules.crew.dto.CrewCreateResponse;
 import com.runb.api.modules.crew.dto.CrewListResponse;
 import com.runb.api.modules.crew.dto.CrewSort;
 import com.runb.api.modules.crew.dto.CrewSummaryResponse;
+import com.runb.api.modules.crew.dto.CrewWaitingRoomResponse;
 import com.runb.api.modules.crew.dto.RecruitmentStatus;
 import com.runb.api.modules.crew.repository.CrewSummary;
+import com.runb.api.modules.crew.repository.CrewWaitingParticipant;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
@@ -376,5 +380,66 @@ class CrewServiceTest {
 
         assertThatThrownBy(() -> getCrews(COURSE_ID, null, null, null)).isInstanceOf(NotFoundException.class);
         verify(crewRepository, never()).searchCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    private Crew waitingCrew() {
+        Course waitingCourse = Course.builder().id(COURSE_ID).name("석촌호수 순환 코스").distanceMeters(2600)
+                .thumbnailUrl("https://cdn.test/course/thumb/12.png").build();
+        return Crew.builder().id(CREW_ID).course(waitingCourse).name("석촌호수 한 바퀴")
+                .startAt(OffsetDateTime.parse("2026-10-24T19:00:00+09:00"))
+                .mannerscoreLimit(60).goalPaceSeconds(360).maxParticipants(4).confirmMinute(30)
+                .build();
+    }
+
+    @Test
+    @DisplayName("대기화면: 참여 순서대로 닉네임·방장·본인·차단 여부를 주고 시각은 서울 시간으로 바꾼다")
+    void getWaitingRoom_success() {
+        given(crewRepository.findActiveWithCourse(CREW_ID)).willReturn(Optional.of(waitingCrew()));
+        given(crewParticipantRepository.findWaitingParticipants(CREW_ID, MEMBER_ID)).willReturn(List.of(
+                new CrewWaitingParticipant(7L, "달리는 치타", true, true),
+                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, true), // 본인은 차단 여부가 와도 false
+                new CrewWaitingParticipant(9L, "꾸준한 거북이", null, false)));
+        given(clock.instant()).willReturn(OffsetDateTime.parse("2026-10-24T09:12:10Z").toInstant());
+        given(clock.getZone()).willReturn(ZoneId.of("UTC"));
+
+        CrewWaitingRoomResponse response = crewService.getWaitingRoom(CREW_ID, MEMBER_ID);
+
+        assertThat(response.serverTime()).isEqualTo(LocalDateTime.of(2026, 10, 24, 18, 12, 10));
+        CrewWaitingRoomResponse.CrewInfo crew = response.crew();
+        assertThat(crew.crewName()).isEqualTo("석촌호수 한 바퀴");
+        assertThat(crew.crewDate()).isEqualTo(LocalDateTime.of(2026, 10, 24, 19, 0));
+        assertThat(crew.confirmDeadline()).isEqualTo(LocalDateTime.of(2026, 10, 24, 18, 30));
+        assertThat(crew.goalPace()).isEqualTo("06:00");
+        assertThat(crew.currentParticipants()).isEqualTo(3);
+        assertThat(crew.recruitmentStatus()).isEqualTo(RecruitmentStatus.RECRUITING);
+        assertThat(response.course().distanceMeters()).isEqualTo(2600);
+        assertThat(response.course().thumbnailUrl()).isEqualTo("https://cdn.test/course/thumb/12.png");
+        assertThat(response.participants())
+                .extracting(p -> p.nickname(), p -> p.isHost(), p -> p.isMe(), p -> p.isBlocked())
+                .containsExactly(
+                        tuple("달리는 치타", true, false, true),
+                        tuple("가벼운 토끼", false, true, false),
+                        tuple("꾸준한 거북이", false, false, false));
+    }
+
+    @Test
+    @DisplayName("대기화면: 모임이 없거나 삭제됐으면 404")
+    void getWaitingRoom_crewNotFound() {
+        given(crewRepository.findActiveWithCourse(CREW_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> crewService.getWaitingRoom(CREW_ID, MEMBER_ID))
+                .isInstanceOf(NotFoundException.class).hasMessage("CREW_NOT_FOUND");
+        verify(crewParticipantRepository, never()).findWaitingParticipants(anyLong(), anyLong());
+    }
+
+    @Test
+    @DisplayName("대기화면: 참가자 목록에 내가 없으면(나간 경우 포함) 403")
+    void getWaitingRoom_notParticipant() {
+        given(crewRepository.findActiveWithCourse(CREW_ID)).willReturn(Optional.of(waitingCrew()));
+        given(crewParticipantRepository.findWaitingParticipants(CREW_ID, MEMBER_ID)).willReturn(List.of(
+                new CrewWaitingParticipant(7L, "달리는 치타", true, false)));
+
+        assertThatThrownBy(() -> crewService.getWaitingRoom(CREW_ID, MEMBER_ID))
+                .isInstanceOf(ForbiddenException.class).hasMessage("NOT_CREW_PARTICIPANT");
     }
 }
