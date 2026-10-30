@@ -4,8 +4,9 @@ import { getErrorMessage } from '@/api/client'
 import { Button, Input, PageTitle, Tabs } from '@/components/common'
 import TermsAgreement from '@/components/auth/TermsAgreement'
 import { PATHS } from '@/constants/navigation'
-import { REQUIRED_TERMS_KEYS, TERMS } from '@/constants/terms'
+import { TERMS } from '@/constants/terms'
 import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, PASSWORD_RULE, PASSWORD_RULE_ERROR } from '@/constants/user'
+import useSignupTerms from '@/hooks/useSignupTerms'
 import useAuthStore from '@/stores/useAuthStore'
 import { formatPhone } from '@/utils/format'
 import styles from './AuthPage.module.css'
@@ -111,6 +112,7 @@ function SignupForm() {
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [agreedTerms, setAgreedTerms] = useState([]) // 동의한 약관 key 목록
+  const signupTerms = useSignupTerms() // 동의 항목 약관과 필수 여부 (서버 값)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
 
@@ -123,7 +125,10 @@ function SignupForm() {
   }
   const allFilled = loginId && password && passwordConfirm && email && phone
   const noErrors = Object.values(errors).every((error) => !error)
-  const requiredAgreed = REQUIRED_TERMS_KEYS.every((key) => agreedTerms.includes(key))
+  // 필수 약관을 모두 동의해야 가입할 수 있어요. 약관을 불러오기 전에는 필수 여부를 몰라서 막아요.
+  const requiredAgreed =
+    signupTerms.status === 'idle' &&
+    signupTerms.terms.filter((item) => item.mandatory).every((item) => agreedTerms.includes(item.key))
   const canSubmit = allFilled && noErrors && requiredAgreed && !submitting
 
   /**
@@ -217,7 +222,13 @@ function SignupForm() {
         onChange={(e) => setPhone(formatPhone(e.target.value))}
         error={errors.phone}
       />
-      <TermsAgreement agreed={agreedTerms} onChange={setAgreedTerms} />
+      <TermsAgreement
+        terms={signupTerms.terms}
+        status={signupTerms.status}
+        onRetry={signupTerms.retry}
+        agreed={agreedTerms}
+        onChange={setAgreedTerms}
+      />
       {formError && (
         <p className={styles.formError} role="alert">
           {formError}
