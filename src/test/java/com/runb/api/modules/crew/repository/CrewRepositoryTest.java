@@ -1,6 +1,7 @@
 package com.runb.api.modules.crew.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.util.GeometryUtils;
@@ -190,6 +191,53 @@ class CrewRepositoryTest {
                 PageRequest.of(0, 10, CrewSort.START_DESC.toSort()));
 
         assertThat(page.getContent()).extracting(CrewSummary::crewId).containsExactly(late.getId(), early.getId());
+    }
+
+    @Test
+    @DisplayName("대기화면: 참가 취소한 사람을 빼고 참여 순서대로, 내가 차단한(해제 안 한) 사람만 blocked=true")
+    void findWaitingParticipants() {
+        Member blocked = saveMember("crew-wait-blocked");
+        Member released = saveMember("crew-wait-released");
+        Member canceled = saveMember("crew-wait-canceled");
+        Crew crew = saveCrew(seokchon, "대기 런", NOW.plusHours(1), 4);
+        saveParticipant(crew, released, false, "상쾌한 사슴", NOW.minusMinutes(10), null);
+        saveParticipant(crew, me, false, "가벼운 토끼", NOW.minusMinutes(20), null);
+        saveParticipant(crew, blocked, true, "달리는 치타", NOW.minusMinutes(30), null);
+        saveParticipant(crew, canceled, false, "꾸준한 거북이", NOW.minusMinutes(40), NOW.minusMinutes(5));
+
+        memberBlockRepository.save(MemberBlock.builder().blocker(me).blocked(blocked).build());
+        memberBlockRepository.save(MemberBlock.builder().blocker(me).blocked(released).build()).delete();
+        flushAndClear();
+
+        List<CrewWaitingParticipant> participants = crewParticipantRepository.findWaitingParticipants(crew.getId(), me.getId());
+
+        assertThat(participants)
+                .extracting(CrewWaitingParticipant::nickname, CrewWaitingParticipant::isHost, CrewWaitingParticipant::blocked)
+                .containsExactly(
+                        tuple("달리는 치타", true, true),
+                        tuple("가벼운 토끼", false, false),
+                        tuple("상쾌한 사슴", false, false));
+    }
+
+    @Test
+    @DisplayName("대기화면: 삭제된 모임은 찾지 않고, 찾은 모임은 코스까지 함께 가져온다")
+    void findActiveWithCourse() {
+        Crew crew = saveCrew(seokchon, "대기 런", NOW.plusHours(1), 4);
+        Crew deleted = saveCrew(seokchon, "삭제된 대기 런", NOW.plusHours(2), 4);
+        deleted.delete();
+        flushAndClear();
+
+        assertThat(crewRepository.findActiveWithCourse(deleted.getId())).isEmpty();
+        Crew found = crewRepository.findActiveWithCourse(crew.getId()).orElseThrow();
+        assertThat(found.getCourse().getName()).isEqualTo("석촌호수 한 바퀴");
+    }
+
+    private void saveParticipant(Crew crew, Member member, boolean isHost, String nickname,
+                                 OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
+        crewParticipantRepository.save(CrewParticipant.builder()
+                .crew(crew).member(member).isHost(isHost).randomNickname(nickname)
+                .joinedAt(joinedAt).canceledAt(canceledAt)
+                .build());
     }
 
     private Page<CrewSummary> search(Long courseId, String keyword, OffsetDateTime startTo, boolean includeFull) {
