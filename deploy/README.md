@@ -375,6 +375,8 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | `ORS_API_KEY` | OpenRouteService 키 (코스 직접 그리기 보행자 경로) | 기능 필수 (비밀) | dev 용 키 | prod 용 키 |
 | `ORS_RATE_LIMIT_PER_MINUTE` | 회원 1명의 분당 경로 요청 상한 | 선택 (20) | `20` | `20` |
 | `ADMIN_MEMBER_IDS` | 관리자 API(민원 답변, 약관 생성·개정)를 호출할 수 있는 회원 id, 쉼표 구분 | 선택 (비면 관리자 API 403) | `1` | 운영 관리자 회원 id |
+| `DISCORD_ERROR_WEBHOOK_URL` | ERROR 로그(500 등)를 보낼 Discord 웹훅. 알림 켜 둘 채널 | 선택 (비면 전송 안 함, 비밀) | dev 에러 채널 웹훅 | prod 에러 채널 웹훅 |
+| `DISCORD_WARN_WEBHOOK_URL` | WARN 로그(4xx 등)를 보낼 Discord 웹훅. 알림 꺼 둘 채널 | 선택 (비면 전송 안 함, 비밀) | dev 경고 채널 웹훅 | prod 경고 채널 웹훅 |
 | `BACKUP_S3_BUCKET` | 백업 버킷 | 백업 필수 | `<backup-bucket>` | `<backup-bucket>` |
 | `BACKUP_S3_PREFIX` | 백업 경로 | 선택 (`postgres/<APP_ENV>`) | `postgres/dev` | `postgres/prod` |
 | `BACKUP_RETENTION_DAYS` | S3 보관 일수 | 선택 (14) | `7` | `14` |

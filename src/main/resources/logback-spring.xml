@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  콘솔 로그는 Spring Boot 기본과 같게 두고, dev/prod 에서만 Discord 알림을 붙인다.
+  (base.xml 은 /tmp/spring.log 파일까지 쓰므로 include 하지 않는다)
+
+  ERROR → DISCORD_ERROR_WEBHOOK_URL 채널 (500 등, 알림을 켜 둔다)
+  WARN  → DISCORD_WARN_WEBHOOK_URL 채널 (4xx 등, Discord 에서 채널 알림을 꺼 둔다)
+  URL 이 비어 있는 채널은 보내지 않는다. 전송 방식은 DiscordWebhookAppender 참고.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+    <springProfile name="dev,prod">
+        <springProperty name="APP_ENV" source="spring.profiles.active" defaultValue="unknown"/>
+        <springProperty name="DISCORD_ERROR_URL" source="discord.webhook.error-url" defaultValue=""/>
+        <springProperty name="DISCORD_WARN_URL" source="discord.webhook.warn-url" defaultValue=""/>
+
+        <appender name="DISCORD_ERROR" class="com.runb.api.global.logging.DiscordWebhookAppender">
+            <webhookUrl>${DISCORD_ERROR_URL}</webhookUrl>
+            <env>${APP_ENV}</env>
+        </appender>
+
+        <appender name="DISCORD_WARN" class="com.runb.api.global.logging.DiscordWebhookAppender">
+            <webhookUrl>${DISCORD_WARN_URL}</webhookUrl>
+            <env>${APP_ENV}</env>
+            <!-- 4xx 는 같은 로그가 자주 반복되므로 더 길게 묶는다 -->
+            <dedupeWindowSeconds>300</dedupeWindowSeconds>
+        </appender>
+
+        <!--
+          웹훅 호출이 요청 스레드를 막지 않게 비동기로 감싼다. 채널마다 따로 둬서 WARN 이 몰려도 ERROR 가 밀리지 않게 한다.
+          discardingThreshold=0: 큐가 차도 WARN/ERROR 를 미리 버리지 않는다. neverBlock: 큐가 꽉 차면 기다리지 않고 버린다.
+        -->
+        <appender name="ASYNC_DISCORD_ERROR" class="ch.qos.logback.classic.AsyncAppender">
+            <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+                <level>ERROR</level>
+            </filter>
+            <queueSize>256</queueSize>
+            <discardingThreshold>0</discardingThreshold>
+            <neverBlock>true</neverBlock>
+            <appender-ref ref="DISCORD_ERROR"/>
+        </appender>
+
+        <appender name="ASYNC_DISCORD_WARN" class="ch.qos.logback.classic.AsyncAppender">
+            <filter class="ch.qos.logback.classic.filter.LevelFilter">
+                <level>WARN</level>
+                <onMatch>ACCEPT</onMatch>
+                <onMismatch>DENY</onMismatch>
+            </filter>
+            <queueSize>256</queueSize>
+            <discardingThreshold>0</discardingThreshold>
+            <neverBlock>true</neverBlock>
+            <appender-ref ref="DISCORD_WARN"/>
+        </appender>
+
+        <root>
+            <appender-ref ref="ASYNC_DISCORD_ERROR"/>
+            <appender-ref ref="ASYNC_DISCORD_WARN"/>
+        </root>
+    </springProfile>
+</configuration>
