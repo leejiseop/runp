@@ -45,14 +45,6 @@
   white-space: nowrap;
 }
 
-.course {
-  margin-top: 2px;
-  font-size: var(--font-size-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .meta {
   font-size: var(--font-size-xs);
   color: var(--color-text-sub);

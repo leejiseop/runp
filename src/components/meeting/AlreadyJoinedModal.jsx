@@ -3,7 +3,10 @@ import { Button, Modal } from '@/components/common'
 import { meetingRoomPath } from '@/constants/navigation'
 import styles from './AlreadyJoinedModal.module.css'
 
-/** "이미 참가 중인 모임이 있어요" 안내 (모임은 한 번에 하나만 참가 가능) */
+/**
+ * "이미 참가 중인 모임이 있어요" 안내 (모임은 한 번에 하나만 참가 가능)
+ * @param myMeetingId  참가 중인 모임 ID. 모르면(서버 ALREADY_IN_OTHER_CREW 는 ID 를 주지 않아요) [참가 중인 모임 보기]를 숨겨요
+ */
 export default function AlreadyJoinedModal({ open, onClose, myMeetingId }) {
   const navigate = useNavigate()
 
@@ -17,9 +20,11 @@ export default function AlreadyJoinedModal({ open, onClose, myMeetingId }) {
           <Button variant="outline" fullWidth onClick={onClose}>
             닫기
           </Button>
-          <Button fullWidth onClick={() => navigate(meetingRoomPath(myMeetingId))}>
-            참가 중인 모임 보기
-          </Button>
+          {myMeetingId != null && (
+            <Button fullWidth onClick={() => navigate(meetingRoomPath(myMeetingId))}>
+              참가 중인 모임 보기
+            </Button>
+          )}
         </div>
       }
     >

@@ -1,17 +1,29 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { getErrorMessage } from '@/api/client'
+import { joinCrew } from '@/api/crewParticipants'
 import { getCrews } from '@/api/crews'
 import { getLocations } from '@/api/locations'
-import { Button, Checkbox, EmptyState, Input, PageTitle, SelectSheet } from '@/components/common'
+import { Button, Checkbox, EmptyState, Input, Notice, PageTitle, SelectSheet } from '@/components/common'
 import Icon from '@/components/icons/Icon'
+import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
+import { CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE } from '@/constants/meeting'
+import { meetingRoomPath, PATHS } from '@/constants/navigation'
+import useAuthStore from '@/stores/useAuthStore'
 import styles from './MeetingListPage.module.css'
 
-// 정렬 값은 서버 CrewSort 와 같은 이름. 버튼을 누를 때마다 서로 바뀜
+// 정렬 값은 서버 CrewSort 와 같은 이름. 버튼을 누를 때마다 이 순서대로 바뀜
+const SORT_ORDER = ['START_ASC', 'START_DESC', 'DISTANCE']
 const SORT_LABELS = {
   START_ASC: '출발 예정순',
   START_DESC: '늦은 출발순',
+  DISTANCE: '거리 가까운순',
 }
-const nextSort = (sort) => (sort === 'START_ASC' ? 'START_DESC' : 'START_ASC')
+const nextSort = (sort) => SORT_ORDER[(SORT_ORDER.indexOf(sort) + 1) % SORT_ORDER.length]
+
+// 거리순에서 쓰는 내 위치는 한 번만 가져와요 (1분 안에 받은 위치가 있으면 그걸 다시 씀)
+const POSITION_OPTIONS = { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
 
 const ALL_LOCATIONS = '' // 서울 전체 (서버에 locationCode 를 보내지 않음)
 const ALL_LOCATIONS_OPTION = { value: ALL_LOCATIONS, label: '서울 전체' }
@@ -22,13 +34,24 @@ const SEARCH_DELAY_MS = 300 // 입력이 멈추고 이만큼 지나면 검색
 // "한ㄱ"처럼 자음·모음만 친 글자로 끝나면 아직 입력 중이라 검색하지 않음
 const endsWithJamo = (text) => /[ㄱ-ㅎㅏ-ㅣ]$/.test(text)
 
+// 참가에 실패하면 목록이 실제 상태와 달라진 것이라(삭제·마감·정원 참) 목록을 다시 불러와요
+const STALE_LIST_ERRORS = ['CREW_NOT_FOUND', 'RECRUITMENT_CLOSED', 'CREW_FULL']
+
 export default function MeetingListPage() {
+  const navigate = useNavigate()
+  const isLoggedIn = useAuthStore((state) => state.user !== null)
+  const [joiningId, setJoiningId] = useState(null) // 참가 요청을 보내는 중인 모임
+  const [joinError, setJoinError] = useState(null) // 참가 실패 안내 문구
+  const [alreadyInOtherCrew, setAlreadyInOtherCrew] = useState(false)
+
   const [keyword, setKeyword] = useState('') // 입력창에 보이는 글자
   const [searchKeyword, setSearchKeyword] = useState('') // 실제로 서버에 보내는 검색어
   const [locationCode, setLocationCode] = useState(ALL_LOCATIONS)
   const [sort, setSort] = useState('START_ASC') // 기본: 출발이 임박한 모임이 맨 위
   const [hideFull, setHideFull] = useState(false) // 마감된 모임 제외
   const [locationOptions, setLocationOptions] = useState([ALL_LOCATIONS_OPTION])
+  const [myPosition, setMyPosition] = useState(null) // 거리순에서 쓰는 내 위치 { lat, lng }
+  const [positionError, setPositionError] = useState(null) // 내 위치를 못 가져왔을 때 안내 문구
 
   const [crews, setCrews] = useState([])
   const [totalElements, setTotalElements] = useState(0)
@@ -58,7 +81,14 @@ export default function MeetingListPage() {
     const requestId = nextPage === 0 ? ++requestIdRef.current : requestIdRef.current
     const isLatest = () => requestId === requestIdRef.current
 
-    getCrews({ keyword: searchKeyword, locationCode, sort, includeFull: !hideFull, page: nextPage })
+    getCrews({
+      keyword: searchKeyword,
+      locationCode,
+      sort,
+      includeFull: !hideFull,
+      page: nextPage,
+      position: sort === 'DISTANCE' ? myPosition : undefined,
+    })
       .then((data) => {
         if (!isLatest()) return
         setCrews((prev) => {
@@ -75,11 +105,37 @@ export default function MeetingListPage() {
       .catch(() => isLatest() && setStatus(nextPage === 0 ? 'error' : 'moreError'))
   }
 
-  // 검색어·자치구·정렬·마감 제외가 바뀌면 첫 페이지부터 다시 불러옴
-  const fetchFirstPage = useEffectEvent(() => fetchCrews(0))
+  // 검색어·자치구·정렬·마감 제외(·거리순이면 내 위치)가 바뀌면 첫 페이지부터 다시 불러옴
+  // 거리순인데 아직 내 위치를 모르면 위치를 받은 뒤에 불러옴
+  const fetchFirstPage = useEffectEvent(() => {
+    if (sort === 'DISTANCE' && !myPosition) return
+    fetchCrews(0)
+  })
   useEffect(() => {
     fetchFirstPage()
-  }, [searchKeyword, locationCode, sort, hideFull])
+  }, [searchKeyword, locationCode, sort, hideFull, myPosition])
+
+  // 내 위치를 한 번 가져옴. 못 가져오면 안내하고 출발 예정순으로 돌아감
+  const requestMyPosition = () => {
+    const fail = (message) => {
+      setPositionError(message)
+      setSort('START_ASC')
+    }
+    if (!navigator.geolocation) {
+      fail('이 브라우저는 위치 정보를 지원하지 않아요.')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => setMyPosition({ lat: coords.latitude, lng: coords.longitude }),
+      (error) =>
+        fail(
+          error.code === error.PERMISSION_DENIED
+            ? '위치 권한을 허용하면 가까운 모임부터 볼 수 있어요.'
+            : '내 위치를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
+        ),
+      POSITION_OPTIONS,
+    )
+  }
 
   // 검색어는 입력이 0.3초 멈추면 반영. 1글자는 서버가 받지 않아서 2글자부터 검색
   useEffect(() => {
@@ -101,8 +157,11 @@ export default function MeetingListPage() {
   }
 
   const toggleSort = () => {
-    setSort(nextSort)
+    const next = nextSort(sort)
+    setSort(next)
+    setPositionError(null)
     setStatus('refreshing')
+    if (next === 'DISTANCE' && !myPosition) requestMyPosition()
   }
 
   const changeHideFull = (checked) => {
@@ -134,6 +193,35 @@ export default function MeetingListPage() {
   const loadMore = () => {
     setStatus('loadingMore')
     fetchCrews(page + 1)
+  }
+
+  // [참가] → POST /api/crews/:crewId/participants → 성공하면 대기화면으로 이동
+  const join = (crew) => {
+    if (!isLoggedIn) {
+      navigate(`${PATHS.LOGIN}?tab=login`)
+      return
+    }
+    setJoiningId(crew.crewId)
+    joinCrew(crew.crewId)
+      .then(() => navigate(meetingRoomPath(crew.crewId)))
+      .catch((error) => {
+        setJoiningId(null)
+        // 이미 이 모임에 참가 중이면 대기화면으로 가면 돼요
+        if (error.serverMessage === 'ALREADY_JOINED') {
+          navigate(meetingRoomPath(crew.crewId))
+          return
+        }
+        if (error.serverMessage === 'ALREADY_IN_OTHER_CREW') {
+          setAlreadyInOtherCrew(true)
+          return
+        }
+        if (error.status === 401) {
+          setJoinError('로그인이 필요해요. 다시 로그인해 주세요.')
+          return
+        }
+        setJoinError(getErrorMessage(error, CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE))
+        if (STALE_LIST_ERRORS.includes(error.serverMessage)) refresh()
+      })
   }
 
   // 불러오는 중이 아닐 때만 맨 아래를 지켜봄. 맨 아래가 보이면 다음 페이지를 불러옴
@@ -177,7 +265,11 @@ export default function MeetingListPage() {
             aria-label={`정렬: ${SORT_LABELS[sort]} (누르면 ${SORT_LABELS[nextSort(sort)]})`}
           >
             {SORT_LABELS[sort]}
-            <Icon name="chevronDown" size={16} strokeWidth={2.4} className={sort === 'START_DESC' ? styles.flipped : ''} />
+            {sort === 'DISTANCE' ? (
+              <Icon name="mapPin" size={16} strokeWidth={2.4} />
+            ) : (
+              <Icon name="chevronDown" size={16} strokeWidth={2.4} className={sort === 'START_DESC' ? styles.flipped : ''} />
+            )}
           </button>
         </div>
       </div>
@@ -199,6 +291,8 @@ export default function MeetingListPage() {
         </div>
       </div>
 
+      {positionError && <Notice title="거리순으로 볼 수 없어요">{positionError}</Notice>}
+      {sort === 'DISTANCE' && !myPosition && <p className={styles.status}>내 위치를 확인하고 있어요…</p>}
       {status === 'loading' && <p className={styles.status}>모임을 불러오는 중이에요…</p>}
 
       {status === 'error' && (
@@ -230,7 +324,12 @@ export default function MeetingListPage() {
         <ul className={`${styles.list} ${status === 'refreshing' ? styles.refreshing : ''}`}>
           {crews.map((crew) => (
             <li key={crew.crewId}>
-              <MeetingListCard crew={crew} />
+              <MeetingListCard
+                crew={crew}
+                onJoin={join}
+                joining={joiningId === crew.crewId}
+                disabled={joiningId !== null}
+              />
             </li>
           ))}
         </ul>
@@ -243,6 +342,20 @@ export default function MeetingListPage() {
           더 불러오지 못했어요. 다시 시도
         </Button>
       )}
+
+      <Modal
+        open={joinError !== null}
+        onClose={() => setJoinError(null)}
+        title="모임에 참가하지 못했어요"
+        footer={
+          <Button fullWidth onClick={() => setJoinError(null)}>
+            확인
+          </Button>
+        }
+      >
+        <p className={styles.modalText}>{joinError}</p>
+      </Modal>
+      <AlreadyJoinedModal open={alreadyInOtherCrew} onClose={() => setAlreadyInOtherCrew(false)} />
     </>
   )
 }

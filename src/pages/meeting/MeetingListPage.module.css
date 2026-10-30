@@ -105,3 +105,11 @@
 .sentinel {
   height: 1px;
 }
+
+/* 참가 실패 안내창 문구 */
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
