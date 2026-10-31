@@ -7,6 +7,8 @@ import com.runb.api.exception.NotFoundException;
 import com.runb.api.global.dto.CoordinateResponse;
 import com.runb.api.global.util.DistanceUtils;
 import com.runb.api.modules.crew.entity.Crew;
+import com.runb.api.modules.crew.entity.CrewParticipant;
+import com.runb.api.modules.crew.entity.CrewParticipantId;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -88,9 +90,10 @@ public class RunningRecordService {
         CrewSchedule crew = runningCrewScheduleRepository.findSchedule(crewId)
                 .filter(schedule -> schedule.getDeletedAt() == null)
                 .orElseThrow(() -> new NotFoundException("모임을 찾을 수 없습니다."));
-        if (!crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(crewId, memberId)) {
-            throw new ForbiddenException("모임 참가자만 이용할 수 있습니다.");
-        }
+        // 참가 확인과 내 모임 닉네임 조회를 한 번에 한다 (참가 취소한 사람은 참가자가 아님)
+        CrewParticipant me = crewParticipantRepository.findById(new CrewParticipantId(crewId, memberId))
+                .filter(participant -> participant.getCanceledAt() == null)
+                .orElseThrow(() -> new ForbiddenException("모임 참가자만 이용할 수 있습니다."));
 
         OffsetDateTime startAt = crew.getStartAt() == null
                 ? null
@@ -110,7 +113,8 @@ public class RunningRecordService {
                 new CoordinateResponse(crew.getStartLatitude(), crew.getStartLongitude()),
                 new CoordinateResponse(crew.getEndLatitude(), crew.getEndLongitude()),
                 ALLOWED_RADIUS_METERS,
-                OffsetDateTime.now(clock)
+                OffsetDateTime.now(clock),
+                me.getRandomNickname()
         );
     }
 

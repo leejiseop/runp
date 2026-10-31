@@ -16,6 +16,8 @@ import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.util.GeometryUtils;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.crew.entity.Crew;
+import com.runb.api.modules.crew.entity.CrewParticipant;
+import com.runb.api.modules.crew.entity.CrewParticipantId;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.course.repository.CourseRepository;
@@ -167,13 +169,29 @@ class RunningRecordServiceTest {
         // 약속 10분 전에 준비 화면을 연다
         private final OffsetDateTime now = CREW_START_AT.minusMinutes(10);
 
+        private static final String MY_NICKNAME = "달리는 치타";
+
+        // 이 모임의 내 참가 행 (canceledAt 이 있으면 참가 취소)
+        private void givenParticipant(OffsetDateTime canceledAt) {
+            CrewParticipant me = CrewParticipant.builder()
+                    .crew(crew).member(member).isHost(false).randomNickname(MY_NICKNAME)
+                    .joinedAt(CREW_START_AT.minusDays(1)).canceledAt(canceledAt)
+                    .build();
+            given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_ID)))
+                    .willReturn(Optional.of(me));
+        }
+
         private void givenParticipant(boolean participant) {
-            given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_ID))
-                    .willReturn(participant);
+            if (participant) {
+                givenParticipant((OffsetDateTime) null);
+            } else {
+                given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_ID)))
+                        .willReturn(Optional.empty());
+            }
         }
 
         @Test
-        @DisplayName("참가자는 약속·시작 가능·마감 시각, 출발·도착 좌표, 반경, 서버 시각을 받는다 (판정 상수와 같은 값)")
+        @DisplayName("참가자는 약속·시작 가능·마감 시각, 출발·도착 좌표, 반경, 서버 시각, 내 모임 닉네임을 받는다 (판정 상수와 같은 값)")
         void success() {
             given(runningCrewScheduleRepository.findSchedule(CREW_ID))
                     .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT)));
@@ -192,17 +210,28 @@ class RunningRecordServiceTest {
             assertThat(response.endPoint().longitude()).isEqualTo(END_LNG);
             assertThat(response.allowedRadiusMeters()).isEqualTo(RunningRecordService.ALLOWED_RADIUS_METERS);
             assertThat(response.serverTime()).isEqualTo(now);
+            assertThat(response.myNickname()).isEqualTo(MY_NICKNAME);
             // 준비 정보는 기록을 만들지 않는다
             verify(runningRecordRepository, never()).save(any());
         }
 
         @Test
-        @DisplayName("참가자가 아니거나 참가를 취소했으면 403")
+        @DisplayName("참가자가 아니면 403")
         void notParticipant_forbidden() {
             given(runningCrewScheduleRepository.findSchedule(CREW_ID))
                     .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT)));
-            // 취소한 사람도 canceled_at IS NULL 조건에 걸려 false 가 된다
             givenParticipant(false);
+
+            assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
+                    .isInstanceOf(ForbiddenException.class);
+        }
+
+        @Test
+        @DisplayName("참가를 취소한 사람은 참가 행이 남아 있어도 403")
+        void canceledParticipant_forbidden() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT)));
+            givenParticipant(CREW_START_AT.minusHours(2));
 
             assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
                     .isInstanceOf(ForbiddenException.class);
@@ -215,7 +244,7 @@ class RunningRecordServiceTest {
 
             assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
                     .isInstanceOf(NotFoundException.class);
-            verify(crewParticipantRepository, never()).existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(any(), any());
+            verify(crewParticipantRepository, never()).findById(any());
         }
 
         @Test

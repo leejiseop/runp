@@ -14,6 +14,7 @@ import java.time.OffsetDateTime;
  * @param endPoint            모임 도착지 — 이 반경 안에서 끝내야 완주로 인정한다
  * @param allowedRadiusMeters 출발·도착 반경 (m)
  * @param serverTime          서버 현재 시각
+ * @param myNickname          이 모임에서 내 랜덤 닉네임 (대기화면 참가자 닉네임과 같은 값). 출발 인사 화면용
  */
 public record RunningReadyResponse(
         Long crewId,
@@ -24,6 +25,7 @@ public record RunningReadyResponse(
         CoordinateResponse startPoint,
         CoordinateResponse endPoint,
         double allowedRadiusMeters,
-        OffsetDateTime serverTime
+        OffsetDateTime serverTime,
+        String myNickname
 ) {
 }
