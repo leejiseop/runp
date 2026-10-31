@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, BottomCTA, Button, Card, EmptyState, Modal, Notice, StatGrid } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
 import Icon from '@/components/icons/Icon'
 import CrewRunMap from '@/components/meeting/CrewRunMap'
+import RunCountdown from '@/components/meeting/RunCountdown'
+import RunGreeting from '@/components/meeting/RunGreeting'
 import { getErrorMessage } from '@/api/client'
 import { finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
@@ -97,18 +99,26 @@ function RunInProgressScreen({ crewId, run }) {
   const { ready, error, reload } = useCrewRunReady(hasSavedInfo ? null : crewId)
   const info = hasSavedInfo ? run : ready
   const { course } = useCourseDetail(info?.courseId)
+  // 시작 직후 3·2·1 카운트다운 (새로고침해도 끝나는 시각이 저장돼 있어서 남은 숫자부터 이어서 보여줘요)
+  const [counting, setCounting] = useState(() => run.timerStartMs !== undefined && Date.now() < run.timerStartMs)
+  const finishCountdown = useCallback(() => setCounting(false), [])
 
+  if (counting) return <RunCountdown endsAtMs={run.timerStartMs} onDone={finishCountdown} />
   if (!info) return error ? <ReadyError error={error} reload={reload} /> : <ReadyLoading />
   return <RunInProgress info={info} course={course} run={run} />
 }
 
-/** 준비: 시작 가능 시각(약속 5분 전) 이후 + 출발지 반경 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버) */
+/**
+ * 준비: 시작 가능 시각(약속 5분 전) 이후 + 출발지 반경 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버)
+ * [러닝 시작] → 인사 화면(서버 요청 없음) → [출발하기] 에서 서버에 시작을 요청해요. 인사 단계는 화면 상태라 새로고침하면 준비로 돌아와요
+ */
 function RunReady({ ready, receivedAt, course, runningCrewId }) {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const startRun = useCrewRunStore((state) => state.startRun)
   const { position, gpsError } = useCurrentPosition()
   const [now, setNow] = useState(() => Date.now())
+  const [greeting, setGreeting] = useState(false) // 인사 화면을 보고 있는지
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const submittingRef = useRef(false) // 버튼 연타 방지 (상태 갱신 전에 두 번 눌려도 한 번만 요청)
@@ -128,7 +138,9 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
   if (!user) blockedReason = '로그인하면 러닝을 시작할 수 있어요.'
   else if (runningCrewId !== null) blockedReason = '다른 모임에서 러닝 중이에요.'
   else if (!availability.canStart) blockedReason = availability.reason
+  const blockedTitle = availability.closed && blockedReason === availability.reason ? '시작할 수 없어요' : '아직 시작할 수 없어요'
 
+  // [출발하기]: 서버 시작 요청. 성공하면 진행 중 기록이 생겨서 3·2·1 카운트다운 화면으로 바뀌어요
   const handleStart = async () => {
     if (blockedReason || submittingRef.current) return
     submittingRef.current = true
@@ -150,6 +162,26 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
       submittingRef.current = false
       setSubmitting(false)
     }
+  }
+
+  if (greeting) {
+    return (
+      <RunGreeting
+        nickname={ready.myNickname}
+        distanceToStartM={availability.distanceToStartM}
+        radiusM={radiusM}
+        blockedReason={blockedReason}
+        blockedTitle={blockedTitle}
+        gpsError={gpsError}
+        error={error}
+        submitting={submitting}
+        onStart={handleStart}
+        onBack={() => {
+          setGreeting(false)
+          setError('')
+        }}
+      />
+    )
   }
 
   return (
@@ -184,7 +216,7 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
 
         {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
         {blockedReason && (
-          <Notice tone="info" title={availability.closed && blockedReason === availability.reason ? '시작할 수 없어요' : '아직 시작할 수 없어요'}>
+          <Notice tone="info" title={blockedTitle}>
             {blockedReason}
           </Notice>
         )}
@@ -201,8 +233,9 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
             로그인하러 가기
           </Button>
         ) : (
-          <Button size="lg" fullWidth leftIcon="play" disabled={Boolean(blockedReason) || submitting} onClick={handleStart}>
-            {submitting ? '시작하는 중…' : '러닝 시작'}
+          // 서버 요청 없이 인사 화면으로 (켜지는 조건은 [출발하기] 와 같아요)
+          <Button size="lg" fullWidth leftIcon="play" disabled={Boolean(blockedReason)} onClick={() => setGreeting(true)}>
+            러닝 시작
           </Button>
         )}
       </BottomCTA>
