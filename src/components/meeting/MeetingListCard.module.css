@@ -5,6 +5,17 @@
   padding: var(--space-4);
 }
 
+/* 날짜·시간 + 정보. 참가 중인 모임 칸에서는 눌러서 대기화면으로 가는 버튼 */
+.body {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-4);
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
 /* 왼쪽: 날짜 + 시간 */
 .when {
   display: flex;
@@ -75,4 +86,10 @@
   align-items: flex-end;
   justify-content: space-between;
   flex-shrink: 0;
+}
+
+/* [참가중] 버튼: 참가 버튼 파란색에 회색을 섞은 색 (.card 를 붙여 Button 의 기본 파란색보다 우선) */
+.card .joined {
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-text-sub));
+  color: var(--color-text-inverse);
 }

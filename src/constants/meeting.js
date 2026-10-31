@@ -4,10 +4,11 @@ export const MAX_MEETING_MEMBERS = 4
 
 // 모임 대기화면을 다시 불러오는 간격 — 새 참가자를 반영해요 (폴링)
 export const WAITING_ROOM_POLL_MS = 5000
-// 서버 모집 상태(recruitmentStatus) → 배지
+// 서버 모집 상태(recruitmentStatus) → 배지. 정원 참(FULL)·참가확정시간 지남(CLOSED) 모두 "마감"
 export const RECRUITMENT_BADGES = {
   RECRUITING: { label: '모집중', tone: 'primary' },
   FULL: { label: '마감', tone: 'gray' },
+  CLOSED: { label: '마감', tone: 'gray' },
 }
 
 // 모임 참가 실패 문구 (서버 message → 화면 문구). ALREADY_JOINED·ALREADY_IN_OTHER_CREW 는 화면에서 따로 처리해요
