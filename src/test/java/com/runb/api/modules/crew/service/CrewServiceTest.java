@@ -108,7 +108,7 @@ class CrewServiceTest {
 
     private void givenCourseAndMember() {
         given(courseRepository.findByIdForUpdate(COURSE_ID)).willReturn(Optional.of(course));
-        given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.of(member));
+        given(memberRepository.findByIdForUpdate(MEMBER_ID)).willReturn(Optional.of(member));
     }
 
     private void givenSaveSucceeds() {
@@ -268,6 +268,20 @@ class CrewServiceTest {
         assertThatThrownBy(() -> crewService.createCrew(MEMBER_ID, basicRequest(FUTURE_DATE)))
                 .isInstanceOf(ConflictException.class);
         verify(crewRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("참가 중인 모임과 출발 시각이 4시간 미만으로 가까우면 409, 방장 참가 행도 만들지 않는다")
+    void createCrew_tooCloseToJoinedCrew() {
+        givenCourseAndMember();
+        OffsetDateTime startAt = FUTURE_DATE.atZone(SEOUL).toOffsetDateTime();
+        given(crewParticipantRepository.existsJoinedCrewNear(MEMBER_ID, startAt)).willReturn(true);
+
+        assertThatThrownBy(() -> crewService.createCrew(MEMBER_ID, basicRequest(FUTURE_DATE)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("4시간");
+        verify(crewRepository, never()).save(any());
+        verify(crewParticipantRepository, never()).save(any());
     }
 
     // ===== 모임 목록 조회 =====

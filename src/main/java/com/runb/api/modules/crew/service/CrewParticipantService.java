@@ -44,6 +44,7 @@ public class CrewParticipantService {
      * 모임 참가
      * 여러 조건에 걸리면 이 순서로 먼저 걸린 에러를 준다 (노션 명세)
      * 404 CREW_NOT_FOUND -> ALREADY_JOINED -> RECRUITMENT_CLOSED -> CREW_FULL -> MANNER_SCORE_TOO_LOW -> ALREADY_IN_OTHER_CREW
+     * ALREADY_IN_OTHER_CREW: 참가 중인 다른 모임과 출발 시각이 4시간 미만으로 가까움 (앞뒤 모두, 정확히 4시간은 허용)
      * 나갔다가 다시 참가하면 기존 참가 행을 다시 쓴다 (참가 시각 = 지금, 새 닉네임 -> 대기화면 맨 뒤)
      * 차단한 사용자가 있는 모임도 참가할 수 있다 (목록·대기화면에서 경고만 표시)
      */
@@ -76,11 +77,12 @@ public class CrewParticipantService {
 
         validateMannerScore(memberId, crew.getMannerscoreLimit());
 
-        // 같은 회원이 서로 다른 모임에 동시에 참가해도 둘 다 들어가지 않도록 회원 행도 잠근다
-        // (잠금 순서는 항상 모임 -> 회원이라 교착이 생기지 않는다)
+        // 같은 회원이 시간이 가까운 두 모임에 동시에 참가해도 둘 다 들어가지 않도록 회원 행도 잠근다
+        // (잠금 순서는 항상 모임·코스 -> 회원이라 교착이 생기지 않는다)
         Member member = memberRepository.findByIdForUpdate(memberId)
                 .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
-        if (crewParticipantRepository.existsInOtherUpcomingCrew(memberId, crewId, now)) {
+        // 여러 모임에 참가할 수 있지만, 참가 중인 모임과 출발 시각이 앞뒤 4시간 이상 떨어져 있어야 한다
+        if (crewParticipantRepository.existsJoinedCrewNear(memberId, crew.getStartAt())) {
             throw new ConflictException("ALREADY_IN_OTHER_CREW");
         }
 

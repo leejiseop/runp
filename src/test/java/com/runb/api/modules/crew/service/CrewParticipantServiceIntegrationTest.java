@@ -156,7 +156,7 @@ class CrewParticipantServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("출발 전인 다른 모임에 참가 중이면 ALREADY_IN_OTHER_CREW, 그 모임에서 나가면 참가할 수 있다")
+    @DisplayName("같은 시간대 다른 모임에 참가 중이면 ALREADY_IN_OTHER_CREW, 그 모임에서 나가면 참가할 수 있다")
     void alreadyInOtherCrew() {
         Crew joined = saveCrewWithHost(4);
         Crew other = saveCrewWithHost(4);
@@ -168,6 +168,28 @@ class CrewParticipantServiceIntegrationTest {
 
         crewParticipantService.leave(joined.getId(), runner.getId());
         assertThat(crewParticipantService.join(other.getId(), runner.getId()).currentParticipants()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("여러 모임에 참가할 수 있고, 참가 중인 모든 모임과 출발 시각이 앞뒤 4시간 이상(정확히 4시간 포함) 떨어져야 한다")
+    void joinMultipleCrewsWithFourHourGap() {
+        // 기준: 이틀 뒤 15:00, 19:00 모임에 참가 중 -> 11:00 이전·23:00 이후만 가능
+        OffsetDateTime base = OffsetDateTime.now().plusDays(2).withHour(15).withMinute(0).withSecond(0).withNano(0);
+        Member runner = saveMember("crew-join-gap-runner");
+        crewParticipantService.join(saveCrewWithHostAt(base).getId(), runner.getId());
+        crewParticipantService.join(saveCrewWithHostAt(base.plusHours(4)).getId(), runner.getId()); // 19:00, 정확히 4시간
+
+        for (OffsetDateTime tooClose : List.of(
+                base.minusHours(4).plusMinutes(5),   // 11:05 (15:00 과 3시간 55분)
+                base.plusHours(2),                   // 17:00 (둘 다와 2시간)
+                base.plusHours(8).minusMinutes(5))) { // 22:55 (19:00 과 3시간 55분)
+            Crew crew = saveCrewWithHostAt(tooClose);
+            assertThatThrownBy(() -> crewParticipantService.join(crew.getId(), runner.getId()))
+                    .isInstanceOf(ConflictException.class).hasMessage("ALREADY_IN_OTHER_CREW");
+        }
+
+        crewParticipantService.join(saveCrewWithHostAt(base.minusHours(4)).getId(), runner.getId()); // 11:00
+        crewParticipantService.join(saveCrewWithHostAt(base.plusHours(8)).getId(), runner.getId());  // 23:00
     }
 
     @Test
@@ -249,8 +271,16 @@ class CrewParticipantServiceIntegrationTest {
     }
 
     private Crew saveCrewWithHost(int maxParticipants) {
+        return saveCrewWithHost(OffsetDateTime.now().plusDays(1), maxParticipants);
+    }
+
+    private Crew saveCrewWithHostAt(OffsetDateTime startAt) {
+        return saveCrewWithHost(startAt, 4);
+    }
+
+    private Crew saveCrewWithHost(OffsetDateTime startAt, int maxParticipants) {
         Crew crew = crewRepository.save(Crew.builder()
-                .course(course).name("참가 테스트 런").startAt(OffsetDateTime.now().plusDays(1))
+                .course(course).name("참가 테스트 런").startAt(startAt)
                 .maxParticipants(maxParticipants)
                 .startPoint(course.getStartPoint()).endPoint(course.getEndPoint())
                 .build());

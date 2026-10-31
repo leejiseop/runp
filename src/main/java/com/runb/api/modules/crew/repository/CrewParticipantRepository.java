@@ -2,6 +2,7 @@ package com.runb.api.modules.crew.repository;
 
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.entity.CrewParticipantId;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -30,21 +31,33 @@ public interface CrewParticipantRepository extends JpaRepository<CrewParticipant
             """)
     List<CrewParticipant> findAllByCrewIdInJoinOrder(@Param("crewId") Long crewId);
 
+    // 한 회원이 참가하는 모임끼리 떨어져 있어야 하는 출발 시각 간격 (정확히 4시간 차이는 허용)
+    Duration MIN_GAP_BETWEEN_JOINED_CREWS = Duration.ofHours(4);
+
     /**
-     * [모임 참가용] 출발 전인(아직 출발 시각이 안 된) 다른 모임에 참가 중인지
-     * 삭제된 모임과 참가 취소한 모임은 세지 않는다
+     * [모임 참가·개설용] 참가 중인 모임 중 출발 시각이 startAt 과 4시간 미만으로 가까운 모임이 있는지 (앞뒤 모두)
+     * 예: 16:00 모임에 참가 중이면 12:00 이전·20:00 이후에 출발하는 모임만 새로 참가할 수 있다
+     */
+    default boolean existsJoinedCrewNear(Long memberId, OffsetDateTime startAt) {
+        return existsJoinedCrewStartingBetween(memberId,
+                startAt.minus(MIN_GAP_BETWEEN_JOINED_CREWS), startAt.plus(MIN_GAP_BETWEEN_JOINED_CREWS));
+    }
+
+    /**
+     * 참가 중인 모임 중 출발 시각이 :from 과 :to 사이(양 끝 제외)인 모임이 있는지
+     * 삭제된 모임과 참가 취소한 모임은 세지 않는다. 이미 출발한 모임도 삭제(출발 + 4시간) 전까지는 센다
      */
     @Query("""
             SELECT COUNT(p) > 0 FROM CrewParticipant p
             JOIN p.crew c
             WHERE p.member.id = :memberId
               AND p.canceledAt IS NULL
-              AND c.id <> :crewId
               AND c.deletedAt IS NULL
-              AND c.startAt > :now
+              AND c.startAt > :from
+              AND c.startAt < :to
             """)
-    boolean existsInOtherUpcomingCrew(@Param("memberId") Long memberId, @Param("crewId") Long crewId,
-                                      @Param("now") OffsetDateTime now);
+    boolean existsJoinedCrewStartingBetween(@Param("memberId") Long memberId, @Param("from") OffsetDateTime from,
+                                            @Param("to") OffsetDateTime to);
 
     /**
      * [모임 대기화면용] 참가 취소하지 않은 참가자를 참여한 순서대로 (참가 시각이 같으면 회원 ID 순)

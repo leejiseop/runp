@@ -162,6 +162,7 @@ public class CrewService {
     /**
      * 모임을 저장하고 요청자를 방장이자 첫 참가자로 등록한다
      * 코스 행에 잠금을 건 상태에서 "모임 수 확인 -> 저장"을 해서 동시 요청에도 3개를 넘지 않는다
+     * 방장도 참가자라서 모임 참가와 같은 4시간 간격 규칙을 지켜야 한다 (회원 행을 잠가 참가 요청과 동시에 와도 지킴)
      */
     @Transactional
     public CrewCreateResponse createCrew(Long memberId, CrewCreateRequest request) {
@@ -172,16 +173,21 @@ public class CrewService {
         Integer goalPaceSeconds = toPaceSeconds(request.goalPace());
         int confirmMinutes = resolveConfirmMinutes(request.confirmMinutes());
 
-        /* 코스잠금, 회원, 매너점수 검사 */
+        /* 코스잠금, 회원잠금, 매너점수 검사 (잠금 순서는 모임 참가와 같이 코스·모임 -> 회원) */
         Course course = courseRepository.findByIdForUpdate(request.courseId())
                 .orElseThrow(() -> new NotFoundException("코스를 찾을 수 없습니다."));
-        Member member = memberRepository.findById(memberId)
+        Member member = memberRepository.findByIdForUpdate(memberId)
                 .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
         validateMannerLimit(memberId, request.mannerLimit());
 
         /* 같은 시간 모임 3개 제한 */
         if (crewRepository.countByCourse_IdAndStartAtAndDeletedAtIsNull(course.getId(), startAt) >= MAX_CREWS_PER_COURSE_AND_TIME) {
             throw new ConflictException("같은 코스·같은 출발 시간에는 모임을 " + MAX_CREWS_PER_COURSE_AND_TIME + "개까지 개설할 수 있습니다.");
+        }
+
+        /* 참가 중인 모임과 출발 시각 4시간 간격 */
+        if (crewParticipantRepository.existsJoinedCrewNear(memberId, startAt)) {
+            throw new ConflictException("참가 중인 모임과 출발 시간이 4시간 이상 차이 나야 모임을 개설할 수 있습니다.");
         }
 
         List<String> nicknameList = crewNicknameGenerator.generate(maxParticipants);
