@@ -53,13 +53,13 @@ class CrewControllerTest {
     void 토큰_없이_모임_목록을_조회하면_비로그인으로_조회한다() throws Exception {
         // 모임 목록은 코스 상세("이 코스에서 모집중")에서 비로그인에게도 보여줘서 로그인 없이 허용
         // 비로그인이면 memberId 자리에 null 이 들어감
-        given(crewService.getCrews(null, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10))
+        given(crewService.getCrews(null, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10, null, null))
                 .willReturn(new CrewListResponse(List.of(), 0, 10, 0, false));
 
         mockMvc.perform(get("/api/crews/crewsList"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(401));
-        verify(crewService, never()).getCrews(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt(), any(), any());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+        verify(crewService).getCrews(null, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10, null, null);
     }
 
     @Test
