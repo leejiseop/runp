@@ -6,7 +6,7 @@ import client from './client'
  * @returns { crewId, nickname(이 모임에서 받은 랜덤 닉네임), currentParticipants(참가한 뒤 인원), maxParticipants }
  * 실패 (여러 개에 걸리면 이 순서로 먼저 걸린 것):
  *   404 CREW_NOT_FOUND · 409 ALREADY_JOINED · 409 RECRUITMENT_CLOSED(참가 확정 시간 지남) · 409 CREW_FULL
- *   · 403 MANNER_SCORE_TOO_LOW · 409 ALREADY_IN_OTHER_CREW(출발 전인 다른 모임에 참가 중) · 401(로그인 필요)
+ *   · 403 MANNER_SCORE_TOO_LOW · 409 ALREADY_IN_OTHER_CREW(참가 중인 모임과 출발 시간이 4시간 미만으로 가까움) · 401(로그인 필요)
  */
 export const joinCrew = (crewId) => client.post(`/api/crews/${crewId}/participants`)
 
