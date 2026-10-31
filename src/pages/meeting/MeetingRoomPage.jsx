@@ -27,7 +27,7 @@ const formatGoalPace = (goalPace) => {
 /** 참가 확정 마감이 지나면 자리가 남아도 새 참가자를 받지 않아요 */
 const getRecruitBadge = (crew, serverTime) => {
   if (crew.recruitmentStatus === 'FULL' || toMs(serverTime) >= toMs(crew.confirmDeadline)) {
-    return { tone: 'gray', label: '모집 마감' }
+    return { tone: 'gray', label: '마감' }
   }
   return { tone: 'primary', label: '모집중' }
 }
