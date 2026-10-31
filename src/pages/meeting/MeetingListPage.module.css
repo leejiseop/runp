@@ -101,6 +101,24 @@
   transition: opacity 0.2s;
 }
 
+/* 참가 중인 모임 칸 (목록 맨 위) */
+.mySection {
+  margin-bottom: var(--space-5);
+}
+
+.mySectionTitle {
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-md);
+  font-weight: 800;
+  color: var(--color-navy);
+}
+
+/* 참가 취소 창의 [아니오] [예] */
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
 /* 무한 스크롤: 이 줄이 화면에 보이면 다음 페이지를 부르기 */
 .sentinel {
   height: 1px;

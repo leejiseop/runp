@@ -1,14 +1,19 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
-import { joinCrew } from '@/api/crewParticipants'
+import { joinCrew, leaveCrew } from '@/api/crewParticipants'
 import { getCrews } from '@/api/crews'
 import { getLocations } from '@/api/locations'
 import { Button, Checkbox, EmptyState, Input, Modal, Notice, PageTitle, SelectSheet } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
-import { CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE } from '@/constants/meeting'
+import {
+  CREW_JOIN_ERROR_MESSAGES,
+  CREW_JOIN_FALLBACK_MESSAGE,
+  CREW_LEAVE_ERROR_MESSAGES,
+  CREW_LEAVE_FALLBACK_MESSAGE,
+} from '@/constants/meeting'
 import { meetingRoomPath, PATHS } from '@/constants/navigation'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './MeetingListPage.module.css'
@@ -37,12 +42,18 @@ const endsWithJamo = (text) => /[ㄱ-ㅎㅏ-ㅣ]$/.test(text)
 // 참가에 실패하면 목록이 실제 상태와 달라진 것이라(삭제·마감·정원 참) 목록을 다시 불러와요
 const STALE_LIST_ERRORS = ['CREW_NOT_FOUND', 'RECRUITMENT_CLOSED', 'CREW_FULL']
 
+// 참가 취소 실패 중 이미 내 모임이 아닌 경우(나갔거나 삭제됨) → 안내 없이 참가 중인 모임 칸에서 빼요
+const ALREADY_LEFT_ERRORS = ['NOT_CREW_PARTICIPANT', 'CREW_NOT_FOUND']
+
 export default function MeetingListPage() {
   const navigate = useNavigate()
   const isLoggedIn = useAuthStore((state) => state.user !== null)
   const [joiningId, setJoiningId] = useState(null) // 참가 요청을 보내는 중인 모임
   const [joinError, setJoinError] = useState(null) // 참가 실패 안내 문구
   const [alreadyInOtherCrew, setAlreadyInOtherCrew] = useState(false)
+  const [cancelTarget, setCancelTarget] = useState(null) // "참가를 취소하겠습니까?" 창을 연 모임
+  const [leaving, setLeaving] = useState(false) // 참가 취소 요청을 보내는 중
+  const [leaveError, setLeaveError] = useState(null) // 참가 취소 실패 안내 문구
 
   const [keyword, setKeyword] = useState('') // 입력창에 보이는 글자
   const [searchKeyword, setSearchKeyword] = useState('') // 실제로 서버에 보내는 검색어
@@ -54,6 +65,8 @@ export default function MeetingListPage() {
   const [positionError, setPositionError] = useState(null) // 내 위치를 못 가져왔을 때 안내 문구
 
   const [crews, setCrews] = useState([])
+  // 내가 참가 중인 출발 전 모임 — 첫 페이지 응답에만 와요. 검색·필터와 상관없이 목록 맨 위에 보여줘요
+  const [myCrews, setMyCrews] = useState([])
   const [totalElements, setTotalElements] = useState(0)
   const [hasNext, setHasNext] = useState(false)
   const [page, setPage] = useState(0) // 마지막으로 불러온 페이지 번호
@@ -77,7 +90,8 @@ export default function MeetingListPage() {
   }, [])
 
   // 모임 목록 요청. page 0 이면 목록을 새로 바꾸고, 아니면 아래에 이어 붙임
-  const fetchCrews = (nextPage) => {
+  // silent: 화면을 흐리게 하거나 오류 화면으로 바꾸지 않고 뒤에서 조용히 바꿔요 (참가 취소 뒤)
+  const fetchCrews = (nextPage, { silent = false } = {}) => {
     const requestId = nextPage === 0 ? ++requestIdRef.current : requestIdRef.current
     const isLatest = () => requestId === requestIdRef.current
 
@@ -97,12 +111,18 @@ export default function MeetingListPage() {
           const loadedIds = new Set(prev.map((crew) => crew.crewId))
           return [...prev, ...data.crews.filter((crew) => !loadedIds.has(crew.crewId))]
         })
+        // 다음 페이지에는 빈 목록이 와서, 첫 페이지일 때만 바꿔요 (myCrews 가 없는 옛 서버면 빈 칸)
+        if (nextPage === 0) setMyCrews(data.myCrews ?? [])
         setTotalElements(data.totalElements)
         setHasNext(data.hasNext)
         setPage(data.page)
         setStatus('idle')
       })
-      .catch(() => isLatest() && setStatus(nextPage === 0 ? 'error' : 'moreError'))
+      .catch(() => {
+        // 조용히 다시 불러오다 실패하면 지금 화면을 그대로 둬요
+        if (!isLatest() || silent) return
+        setStatus(nextPage === 0 ? 'error' : 'moreError')
+      })
   }
 
   // 검색어·자치구·정렬·마감 제외(·거리순이면 내 위치)가 바뀌면 첫 페이지부터 다시 불러옴
@@ -224,6 +244,44 @@ export default function MeetingListPage() {
       })
   }
 
+  // 참가 중인 모임 카드 본문 → 그 모임의 대기화면
+  const openRoom = (crew) => navigate(meetingRoomPath(crew.crewId))
+
+  // [참가중] → "참가를 취소하겠습니까?" → [예] → DELETE /api/crews/:crewId/participants/me
+  // 성공하면 참가 중인 모임 칸에서 바로 빼고, 첫 페이지를 조용히 다시 불러와요
+  // → 그 모임이 일반 목록의 원래 자리에 인원·모집 상태가 바뀐 채로 다시 보여요 (마지막 참가자였으면 모임이 삭제돼 안 보여요)
+  // 참가확정시간 조건은 서버가 확인해요 (지났으면 CONFIRM_DEADLINE_PASSED)
+  const leftCrew = (crewId) => {
+    setMyCrews((prev) => prev.filter((crew) => crew.crewId !== crewId))
+    fetchCrews(0, { silent: true })
+  }
+
+  const confirmCancel = () => {
+    const crew = cancelTarget
+    setLeaving(true)
+    leaveCrew(crew.crewId)
+      .then(() => leftCrew(crew.crewId))
+      .catch((error) => {
+        if (ALREADY_LEFT_ERRORS.includes(error.serverMessage)) {
+          leftCrew(crew.crewId)
+          return
+        }
+        // 화면을 띄워 둔 사이 참가확정시간이 지났으면 카드도 [마감]으로 바꿔요
+        if (error.serverMessage === 'CONFIRM_DEADLINE_PASSED') {
+          setMyCrews((prev) => prev.map((c) => (c.crewId === crew.crewId ? { ...c, recruitmentStatus: 'CLOSED' } : c)))
+        }
+        if (error.status === 401) {
+          setLeaveError('로그인이 필요해요. 다시 로그인해 주세요.')
+          return
+        }
+        setLeaveError(getErrorMessage(error, CREW_LEAVE_ERROR_MESSAGES, CREW_LEAVE_FALLBACK_MESSAGE))
+      })
+      .finally(() => {
+        setLeaving(false)
+        setCancelTarget(null)
+      })
+  }
+
   // 불러오는 중이 아닐 때만 맨 아래를 지켜봄. 맨 아래가 보이면 다음 페이지를 불러옴
   const onSentinelVisible = useEffectEvent(loadMore)
   useEffect(() => {
@@ -273,6 +331,20 @@ export default function MeetingListPage() {
           </button>
         </div>
       </div>
+
+      {/* 참가 중인 모임: 검색·필터와 상관없이 항상 맨 위. 카드 본문을 누르면 대기화면 */}
+      {showList && myCrews.length > 0 && (
+        <section className={styles.mySection}>
+          <h2 className={styles.mySectionTitle}>참가 중인 모임</h2>
+          <ul className={styles.list}>
+            {myCrews.map((crew) => (
+              <li key={crew.crewId}>
+                <MeetingListCard crew={crew} onOpen={openRoom} onCancel={setCancelTarget} disabled={leaving} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className={styles.listHeader}>
         <span>{showList && <>모임 <strong>{totalElements}</strong>개</>}</span>
@@ -327,6 +399,7 @@ export default function MeetingListPage() {
               <MeetingListCard
                 crew={crew}
                 onJoin={join}
+                onCancel={setCancelTarget}
                 joining={joiningId === crew.crewId}
                 disabled={joiningId !== null}
               />
@@ -356,6 +429,39 @@ export default function MeetingListPage() {
         <p className={styles.modalText}>{joinError}</p>
       </Modal>
       <AlreadyJoinedModal open={alreadyInOtherCrew} onClose={() => setAlreadyInOtherCrew(false)} />
+
+      {/* [아니오]는 창만 닫아요. 목록은 다시 불러오지 않아요 */}
+      <Modal
+        open={cancelTarget !== null}
+        onClose={() => !leaving && setCancelTarget(null)}
+        title="참가를 취소하겠습니까?"
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={() => setCancelTarget(null)} disabled={leaving}>
+              아니오
+            </Button>
+            <Button fullWidth onClick={confirmCancel} disabled={leaving}>
+              {leaving ? '취소하는 중…' : '예'}
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.modalText}>
+          방장이 취소하면 다음 참가자에게 방장이 넘어가고, 마지막 참가자가 취소하면 모임이 사라져요.
+        </p>
+      </Modal>
+      <Modal
+        open={leaveError !== null}
+        onClose={() => setLeaveError(null)}
+        title="참가를 취소하지 못했어요"
+        footer={
+          <Button fullWidth onClick={() => setLeaveError(null)}>
+            확인
+          </Button>
+        }
+      >
+        <p className={styles.modalText}>{leaveError}</p>
+      </Modal>
     </>
   )
 }
