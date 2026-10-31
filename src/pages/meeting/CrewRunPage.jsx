@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, BottomCTA, Button, Card, EmptyState, Modal, Notice, StatGrid } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
 import CrewRunMap from '@/components/meeting/CrewRunMap'
+import RunCountdown from '@/components/meeting/RunCountdown'
 import { getErrorMessage } from '@/api/client'
 import { finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
@@ -96,7 +97,11 @@ function RunInProgressScreen({ crewId, run }) {
   const { ready, error, reload } = useCrewRunReady(hasSavedInfo ? null : crewId)
   const info = hasSavedInfo ? run : ready
   const { course } = useCourseDetail(info?.courseId)
+  // 시작 직후 3·2·1 카운트다운 (새로고침해도 끝나는 시각이 저장돼 있어서 남은 숫자부터 이어서 보여줘요)
+  const [counting, setCounting] = useState(() => run.timerStartMs !== undefined && Date.now() < run.timerStartMs)
+  const finishCountdown = useCallback(() => setCounting(false), [])
 
+  if (counting) return <RunCountdown endsAtMs={run.timerStartMs} onDone={finishCountdown} />
   if (!info) return error ? <ReadyError error={error} reload={reload} /> : <ReadyLoading />
   return <RunInProgress info={info} course={course} run={run} />
 }
