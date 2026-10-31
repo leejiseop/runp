@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, BottomCTA, Button, Card, EmptyState, Modal, Notice, StatGrid } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
+import Icon from '@/components/icons/Icon'
 import CrewRunMap from '@/components/meeting/CrewRunMap'
 import { getErrorMessage } from '@/api/client'
 import { finishRunning, startRunning } from '@/api/runningRecords'
@@ -297,17 +298,22 @@ function RunInProgress({ info, course, run }) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <span className={isPaused ? styles.paused : styles.live}>{isPaused ? '일시정지' : '러닝 중'}</span>
+        <span className={isPaused ? styles.paused : styles.live}>
+          <StableLabel labels={['러닝 중', '일시정지']} active={isPaused ? 1 : 0} />
+        </span>
         <h1 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h1>
       </header>
 
-      <StatGrid
-        items={[
-          { label: '이동 거리', value: `${distanceKm.toFixed(2)}km`, tone: 'primary' },
-          { label: '시간', value: formatElapsed(elapsedSec) },
-          { label: '평균 페이스', value: averagePace },
-        ]}
-      />
+      {/* 매초 바뀌는 숫자는 폭을 고정해서 글자가 흔들리지 않게 해요 */}
+      <div className={styles.numbers}>
+        <StatGrid
+          items={[
+            { label: '이동 거리', value: `${distanceKm.toFixed(2)}km`, tone: 'primary' },
+            { label: '시간', value: formatElapsed(elapsedSec) },
+            { label: '평균 페이스', value: averagePace },
+          ]}
+        />
+      </div>
 
       {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
       {!wakeLockSupported && (
@@ -330,17 +336,34 @@ function RunInProgress({ info, course, run }) {
         currentPosition={position}
       />
 
-      <p className={styles.hint}>
+      <p className={`${styles.hint} ${styles.numbers}`}>
         {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
         {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
       </p>
 
       <BottomCTA>
         <div className={styles.buttons}>
-          <Button size="lg" variant="outline" leftIcon={isPaused ? 'play' : undefined} onClick={isPaused ? resume : pause} disabled={finishing}>
-            {isPaused ? '다시 달리기' : '일시정지'}
+          {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
+          <Button size="lg" variant="outline" className={styles.control} onClick={isPaused ? resume : pause} disabled={finishing}>
+            <StableLabel
+              labels={[
+                '일시정지',
+                <span key="resume" className={styles.withIcon}>
+                  <Icon name="play" size={20} strokeWidth={2.2} />
+                  다시 달리기
+                </span>,
+              ]}
+              active={isPaused ? 1 : 0}
+            />
           </Button>
-          <Button size="lg" fullWidth variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'} onClick={() => setConfirmOpen(true)} disabled={finishing}>
+          <Button
+            size="lg"
+            fullWidth
+            className={styles.control}
+            variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
+            onClick={() => setConfirmOpen(true)}
+            disabled={finishing}
+          >
             {finishing ? '종료하는 중…' : finishText.button}
           </Button>
         </div>
@@ -378,6 +401,22 @@ function RunInProgress({ info, course, run }) {
         </p>
       </Modal>
     </div>
+  )
+}
+
+/**
+ * 상태에 따라 바뀌는 글자를 같은 자리에 겹쳐 두고 active 만 보여줘요 → 폭은 항상 가장 긴 글자에 맞춰져서 화면이 흔들리지 않아요
+ * 숨긴 글자는 aria-hidden 이라 스크린리더가 한 번만 읽어요
+ */
+function StableLabel({ labels, active }) {
+  return (
+    <span className={styles.stack}>
+      {labels.map((label, index) => (
+        <span key={index} className={index === active ? undefined : styles.hiddenLabel} aria-hidden={index !== active}>
+          {label}
+        </span>
+      ))}
+    </span>
   )
 }
 
