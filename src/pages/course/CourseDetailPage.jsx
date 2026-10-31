@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
-import { joinCrew } from '@/api/crewParticipants'
+import { joinCrew, leaveCrew } from '@/api/crewParticipants'
 import { getCrews } from '@/api/crews'
 import { getCourse, likeCourse, unlikeCourse } from '@/api/courses'
 import { getReviews } from '@/api/reviews'
@@ -13,7 +13,12 @@ import ReviewModal from '@/components/course/ReviewModal'
 import SubHeader from '@/components/layout/SubHeader'
 import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
-import { CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE } from '@/constants/meeting'
+import {
+    CREW_JOIN_ERROR_MESSAGES,
+    CREW_JOIN_FALLBACK_MESSAGE,
+    CREW_LEAVE_ERROR_MESSAGES,
+    CREW_LEAVE_FALLBACK_MESSAGE,
+} from '@/constants/meeting'
 import { meetingCreatePath, meetingRoomPath, PATHS } from '@/constants/navigation'
 import useAuthStore from '@/stores/useAuthStore'
 import { formatDistance, formatNumber } from '@/utils/format'
@@ -21,10 +26,12 @@ import { formatReviewDate } from '@/utils/review'
 import styles from './CourseDetailPage.module.css'
 
 const LATEST_REVIEW_COUNT = 3 // 상세 화면에 보여줄 최신 후기 개수 (명세 3.3)
-const OPEN_CREW_COUNT = 3 // 상세 화면에 보여줄 모집 중인 모임 개수
+const OPEN_CREW_COUNT = 3 // 상세 화면에 보여줄 모임 개수
 
-// 참가 실패 중 "목록이 바뀌었다"는 뜻인 에러 -> 모임 목록을 다시 불러옴 (모임 목록 화면과 같은 기준)
+// 참가 실패 중 "목록이 바뀌었다"는 뜻인 에러 -> 모임을 다시 불러옴 (모임 목록 화면과 같은 기준)
 const STALE_CREW_ERRORS = ['CREW_NOT_FOUND', 'RECRUITMENT_CLOSED', 'CREW_FULL']
+// 참가 취소 실패 중 이미 내 모임이 아닌 경우(나갔거나 삭제됨) -> 안내 없이 다시 불러옴 (모임 목록 화면과 같은 기준)
+const ALREADY_LEFT_ERRORS = ['NOT_CREW_PARTICIPANT', 'CREW_NOT_FOUND']
 
 const shareCourse = async (title) => {
     const url = window.location.href
@@ -48,13 +55,16 @@ export default function CourseDetailPage() {
     const [liking, setLiking] = useState(false) // 좋아요 요청 중 (응답이 올 때까지 하트를 다시 못 누르게)
     const [loginDescription, setLoginDescription] = useState(null) // 로그인 안내 창 문구 (null 이면 창 닫힘)
 
-    // 이 코스에서 모집 중인 모임
-    const [crews, setCrews] = useState([]) // 화면에 보여줄 모임 (최대 3개)
-    const [crewCount, setCrewCount] = useState(0) // 이 코스의 모집 중인 모임 전체 수 (제목 옆 숫자)
-    const [crewVersion, setCrewVersion] = useState(0) // 바뀌면 모임 목록을 다시 불러옴 (참가 실패로 목록이 바뀐 경우)
+    // 이 코스에서 모집중
+    const [crews, setCrews] = useState([]) // 화면에 보여줄 모임 (최대 3개, 내 모임 포함)
+    const [crewCount, setCrewCount] = useState(0) // 이 코스의 모임 전체 수 (제목 옆 숫자, 내 모임 포함)
+    const [crewVersion, setCrewVersion] = useState(0) // 바뀌면 모임을 다시 불러옴 (참가·취소 뒤)
     const [joiningId, setJoiningId] = useState(null) // 참가 요청을 보내는 중인 모임
     const [joinError, setJoinError] = useState(null) // 참가 실패 안내 문구
     const [alreadyInOtherCrew, setAlreadyInOtherCrew] = useState(false) // 다른 모임에 이미 참가 중
+    const [cancelTarget, setCancelTarget] = useState(null) // "참가를 취소하겠습니까?" 창을 연 모임
+    const [leaving, setLeaving] = useState(false) // 참가 취소 요청을 보내는 중
+    const [leaveError, setLeaveError] = useState(null) // 참가 취소 실패 안내 문구
 
     // 코스 상세 불러오기 (화면이 열릴 때, courseVersion 이 바뀔 때)
     useEffect(() => {
@@ -86,15 +96,21 @@ export default function CourseDetailPage() {
         }
     }, [courseId, courseVersion])
 
-    // 이 코스에서 모집 중인 모임 (서버가 출발했거나 참가 확정 시간이 지난 모임은 빼고 줌)
-    // - courseId: 이 코스의 모임만 / includeFull: false 면 정원이 찬 모임은 뺌
+    // 이 코스의 모임 3개 (모임 목록 기본 필터와 같게: 출발 예정순, 정원 찬 모임도 [마감]으로 포함)
+    // 서버가 이미 출발했거나 참가 확정 시간이 지난 모임은 빼고 줌
     useEffect(() => {
         let ignore = false
-        getCrews({ courseId, includeFull: false, size: OPEN_CREW_COUNT })
+        getCrews({ courseId, size: OPEN_CREW_COUNT })
             .then((data) => {
                 if (ignore) return
-                setCrews(data.crews)
-                setCrewCount(data.totalElements)
+                // 내가 참가 중인 모임은 crews 에서 빠지고 myCrews 로 따로 옴 (로그인했을 때만, 모든 코스)
+                // -> myCrews 중 이 코스 모임만 골라서 crews 와 합침
+                const myCourseCrews = (data.myCrews ?? []).filter((crew) => crew.courseId === courseId)
+                // 합친 뒤 출발 예정순으로 다시 줄 세우고 3개만
+                // crewDate 는 "2026-11-04T06:30:00" 모양이라 글자 순서 = 시간 순서
+                const merged = [...myCourseCrews, ...data.crews].sort((a, b) => a.crewDate.localeCompare(b.crewDate))
+                setCrews(merged.slice(0, OPEN_CREW_COUNT))
+                setCrewCount(data.totalElements + myCourseCrews.length) // totalElements 에는 내 모임이 빠져 있어서 더함
             })
             .catch(() => {
                 // 불러오지 못하면 모임이 없는 것처럼 보여줌 (코스 정보는 그대로 볼 수 있게)
@@ -152,7 +168,10 @@ export default function CourseDetailPage() {
         }
     }
 
-    // 모임 참가 (모임 목록 화면의 참가와 같은 방식)
+    // 카드 본문(내가 참가 중인 모임) -> 그 모임의 대기화면 (모임 목록과 같음)
+    const openRoom = (crew) => navigate(meetingRoomPath(crew.crewId))
+
+    // [참가] -> 성공하면 대기화면 (모임 목록과 같은 방식)
     const join = (crew) => {
         // 비로그인이면 서버에 보내지 않고 로그인 안내 창만 띄움
         if (!isLoggedIn) {
@@ -180,8 +199,34 @@ export default function CourseDetailPage() {
                 }
                 // 정원 참·모집 마감·매너점수 부족 등 -> 실패 문구
                 setJoinError(getErrorMessage(error, CREW_JOIN_ERROR_MESSAGES, CREW_JOIN_FALLBACK_MESSAGE))
-                // 그사이 모임이 마감되거나 없어졌으면 목록을 다시 불러옴
+                // 그사이 모임이 마감되거나 없어졌으면 다시 불러옴
                 if (STALE_CREW_ERRORS.includes(error.serverMessage)) setCrewVersion((version) => version + 1)
+            })
+    }
+
+    // [참가중] -> "참가를 취소하겠습니까?" -> [예] -> 참가 취소 (모임 목록과 같은 방식)
+    // 성공하면 이 코스 모임을 다시 불러옴 (내 모임이 [참가]로 바뀌거나, 마지막 참가자였으면 사라짐)
+    const confirmCancel = () => {
+        const crew = cancelTarget
+        setLeaving(true)
+        leaveCrew(crew.crewId)
+            .then(() => setCrewVersion((version) => version + 1))
+            .catch((error) => {
+                // 이미 나갔거나 모임이 없어졌으면 안내 없이 다시 불러옴
+                if (ALREADY_LEFT_ERRORS.includes(error.serverMessage)) {
+                    setCrewVersion((version) => version + 1)
+                    return
+                }
+                if (error.status === 401) {
+                    setLoginDescription('로그인이 만료됐어요. 다시 로그인해 주세요.')
+                    return
+                }
+                // 참가 확정 시간이 지났거나 이미 시작한 모임 등
+                setLeaveError(getErrorMessage(error, CREW_LEAVE_ERROR_MESSAGES, CREW_LEAVE_FALLBACK_MESSAGE))
+            })
+            .finally(() => {
+                setLeaving(false)
+                setCancelTarget(null)
             })
     }
 
@@ -304,7 +349,7 @@ export default function CourseDetailPage() {
                             이 코스에서 모집중 <span className={styles.highlight}>{crewCount}</span>
                         </>
                     }
-                    // 전체보기: 모임 목록으로 이동하면서 이 코스 번호를 넘김 (모임 목록이 courseId 로 거르는 건 모임 담당 작업)
+                    // 전체보기: 모임 목록으로 가면서 이 코스 번호를 넘김 -> 모임 목록이 이 코스 모임만 보여줌
                     moreTo={`${PATHS.MEETING_LIST}?courseId=${course.courseId}`}
                 />
                 {crews.length === 0 ? (
@@ -313,12 +358,16 @@ export default function CourseDetailPage() {
                     <ul className={styles.meetings}>
                         {crews.map((crew) => (
                             <li key={crew.crewId}>
-                                {/* 모임 목록 화면과 같은 카드 (참가 버튼, 차단한 러너 표시 포함) */}
+                                {/* 모임 목록 화면과 같은 카드
+                                    - 내가 참가 중인 모임: 카드 본문은 대기화면, [참가중]은 참가 취소
+                                    - 그 밖의 모임: [참가] */}
                                 <MeetingListCard
                                     crew={crew}
                                     onJoin={join}
+                                    onOpen={crew.joined ? openRoom : undefined}
+                                    onCancel={setCancelTarget}
                                     joining={joiningId === crew.crewId}
-                                    disabled={joiningId !== null}
+                                    disabled={joiningId !== null || leaving}
                                 />
                             </li>
                         ))}
@@ -355,6 +404,39 @@ export default function CourseDetailPage() {
                 <p className={styles.modalText}>{joinError}</p>
             </Modal>
             <AlreadyJoinedModal open={alreadyInOtherCrew} onClose={() => setAlreadyInOtherCrew(false)} />
+
+            {/* [참가중]을 눌렀을 때 참가 취소 확인 창 (모임 목록 화면과 같은 문구) */}
+            <Modal
+                open={cancelTarget !== null}
+                onClose={() => !leaving && setCancelTarget(null)}
+                title="참가를 취소하겠습니까?"
+                footer={
+                    <div className={styles.modalButtons}>
+                        <Button variant="outline" fullWidth onClick={() => setCancelTarget(null)} disabled={leaving}>
+                            아니오
+                        </Button>
+                        <Button fullWidth onClick={confirmCancel} disabled={leaving}>
+                            {leaving ? '취소하는 중…' : '예'}
+                        </Button>
+                    </div>
+                }
+            >
+                <p className={styles.modalText}>
+                    방장이 취소하면 다음 참가자에게 방장이 넘어가고, 마지막 참가자가 취소하면 모임이 사라져요.
+                </p>
+            </Modal>
+            <Modal
+                open={leaveError !== null}
+                onClose={() => setLeaveError(null)}
+                title="참가를 취소하지 못했어요"
+                footer={
+                    <Button fullWidth onClick={() => setLeaveError(null)}>
+                        확인
+                    </Button>
+                }
+            >
+                <p className={styles.modalText}>{leaveError}</p>
+            </Modal>
         </>
     )
 }
