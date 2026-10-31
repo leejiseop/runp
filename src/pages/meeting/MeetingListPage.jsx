@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { joinCrew, leaveCrew } from '@/api/crewParticipants'
 import { getCrews } from '@/api/crews'
 import { getLocations } from '@/api/locations'
-import { Button, Checkbox, EmptyState, Input, Modal, Notice, PageTitle, SelectSheet } from '@/components/common'
+import { Button, Checkbox, EmptyState, IconButton, Input, Modal, Notice, PageTitle, SelectSheet } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
@@ -48,6 +48,9 @@ const ALREADY_LEFT_ERRORS = ['NOT_CREW_PARTICIPANT', 'CREW_NOT_FOUND']
 export default function MeetingListPage() {
   const navigate = useNavigate()
   const isLoggedIn = useAuthStore((state) => state.user !== null)
+  // 코스 상세의 "이 코스에서 모집중 > 전체보기"로 들어오면 주소에 ?courseId=코스번호 가 붙음 -> 그 코스 모임만 보임
+  const [searchParams, setSearchParams] = useSearchParams()
+  const courseId = searchParams.get('courseId') ?? '' // 없으면 '' (전체 모임)
   const [joiningId, setJoiningId] = useState(null) // 참가 요청을 보내는 중인 모임
   const [joinError, setJoinError] = useState(null) // 참가 실패 안내 문구
   const [alreadyInOtherCrew, setAlreadyInOtherCrew] = useState(false)
@@ -96,6 +99,7 @@ export default function MeetingListPage() {
     const isLatest = () => requestId === requestIdRef.current
 
     getCrews({
+      courseId,
       keyword: searchKeyword,
       locationCode,
       sort,
@@ -125,7 +129,7 @@ export default function MeetingListPage() {
       })
   }
 
-  // 검색어·자치구·정렬·마감 제외(·거리순이면 내 위치)가 바뀌면 첫 페이지부터 다시 불러옴
+  // 코스·검색어·자치구·정렬·마감 제외(·거리순이면 내 위치)가 바뀌면 첫 페이지부터 다시 불러옴
   // 거리순인데 아직 내 위치를 모르면 위치를 받은 뒤에 불러옴
   const fetchFirstPage = useEffectEvent(() => {
     if (sort === 'DISTANCE' && !myPosition) return
@@ -133,7 +137,7 @@ export default function MeetingListPage() {
   })
   useEffect(() => {
     fetchFirstPage()
-  }, [searchKeyword, locationCode, sort, hideFull, myPosition])
+  }, [courseId, searchKeyword, locationCode, sort, hideFull, myPosition])
 
   // 내 위치를 한 번 가져옴. 못 가져오면 안내하고 출발 예정순으로 돌아감
   const requestMyPosition = () => {
@@ -189,9 +193,27 @@ export default function MeetingListPage() {
     setStatus('refreshing')
   }
 
+    // 주소에서 courseId 만 지움 (다른 값은 그대로 둠) → 전체 모임으로 돌아감
+  const removeCourseParam = () =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('courseId')
+        return next
+      },
+      { replace: true }, // 방문 기록을 쌓지 않음 (뒤로 가기를 눌러도 다시 코스 필터로 돌아오지 않게)
+    )
+
+  // 코스 칩의 ✕: 이 코스만 보기를 끄고 전체 모임 보기
+  const clearCourse = () => {
+    removeCourseParam()
+    setStatus('refreshing')
+  }
+
   const resetFilters = () => {
     setKeyword('')
-    if (!searchKeyword && locationCode === ALL_LOCATIONS && !hideFull) return
+    if (!courseId && !searchKeyword && locationCode === ALL_LOCATIONS && !hideFull) return
+    if (courseId) removeCourseParam() // 필터 초기화는 코스 필터도 같이 풂
     setSearchKeyword('')
     setLocationCode(ALL_LOCATIONS)
     setHideFull(false)
@@ -293,6 +315,9 @@ export default function MeetingListPage() {
 
   const showList = status !== 'loading' && status !== 'error'
   const isFetching = status === 'loading' || status === 'refreshing' || status === 'loadingMore'
+  // 참가 중인 모임 중 화면에 보여줄 것
+  // 코스 상세에서 전체보기로 들어오면 그 코스 모임만, 아니면 전부 보여줌
+  const shownMyCrews = courseId ? myCrews.filter((crew) => String(crew.courseId) === courseId) : myCrews
 
   return (
     <>
@@ -331,13 +356,26 @@ export default function MeetingListPage() {
           </button>
         </div>
       </div>
+        {/* 코스 필터 칩: 코스 상세의 전체보기로 들어왔을 때만 보여요. ✕를 누르면 전체 모임 */}
+      {courseId && (
+        <div className={styles.courseFilter}>
+          <span className={styles.courseChip}>
+            {/* 코스 이름은 받은 모임에서 꺼내요 (모임이 없으면 '선택한 코스') */}
+            {crews.find((crew) => String(crew.courseId) === courseId)?.courseName ?? '선택한 코스'}
+            <IconButton icon="close" label="코스 필터 해제" size={14} onClick={clearCourse} className={styles.courseChipClear} />
+          </span>
+          <span className={styles.courseFilterHint}>이 코스의 모임만 보는 중</span>
+        </div>
+      )}
+
+
 
       {/* 참가 중인 모임: 검색·필터와 상관없이 항상 맨 위. 카드 본문을 누르면 대기화면 */}
-      {showList && myCrews.length > 0 && (
+      {showList && shownMyCrews.length > 0 && (
         <section className={styles.mySection}>
           <h2 className={styles.mySectionTitle}>참가 중인 모임</h2>
           <ul className={styles.list}>
-            {myCrews.map((crew) => (
+            {shownMyCrews.map((crew) => (
               <li key={crew.crewId}>
                 <MeetingListCard crew={crew} onOpen={openRoom} onCancel={setCancelTarget} disabled={leaving} />
               </li>
