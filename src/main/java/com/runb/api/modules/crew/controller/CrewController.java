@@ -56,7 +56,9 @@ public class CrewController {
      *          &startAfter=2026-10-25T18:00:00&sort=START_ASC&includeFull=false&page=0&size=10
      *          &latitude=37.5260&longitude=126.9340 (모두 선택, 단 sort=DISTANCE 면 latitude·longitude 필수)
      * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": CrewListResponse }
-     * - 이미 출발했거나 삭제된 모임은 빠지고, 정원이 찬 모임은 recruitmentStatus=FULL 로 포함 (includeFull=false 면 제외)
+     * - 이미 출발했거나 삭제된 모임은 빠지고, 정원이 찬 모임은 recruitmentStatus=FULL,
+     *   참가 확정 시간이 지난 모임은 CLOSED 로 포함 (includeFull=false 면 둘 다 제외)
+     * - 각 모임의 joined: 내가 참가 중인지. 내가 참가 중인 모임은 crews 에서 빠지고 첫 페이지의 myCrews 로 온다
      * - sort: START_ASC(출발 빠른 순) | START_DESC(출발 늦은 순) | DISTANCE(내 위치에서 출발지가 가까운 순, distanceMeters 포함)
      * - sort 에 정의되지 않은 값, date/startAfter 형식 오류, page/size 에 숫자가 아닌 값,
      *   거리순인데 latitude·longitude 가 없거나 범위를 벗어나면 400

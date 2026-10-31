@@ -73,12 +73,13 @@ public class CrewService {
      * 2. courseId 가 있으면 코스가 있는지 확인 (없으면 404)
      * 3. 조회 시작 시각 = max(현재 시각, startAfter, date 의 0시) -> 이미 출발한 모임은 빠진다
      *    date 가 있으면 다음 날 0시 전까지만
-     *    참가확정시간(출발 confirmMinute 분 전)이 지난 모임도 모집이 끝났으므로 빠진다 (현재 시각 기준)
-     * 4. DB에서 조건에 맞는 모임을 정렬 기준대로 한 페이지만 가져와서 응답 모양으로 바꿈
+     *    참가확정시간(출발 confirmMinute 분 전)이 지난 모임도 출발 전까지는 보여준다 (모집 상태 CLOSED)
+     * 4. DB에서 조건에 맞는 모임을 정렬 기준대로 한 페이지만 가져와서 응답 모양으로 바꿈 (내가 참가 중인 모임은 빠짐)
      *    거리순(DISTANCE)이면 내 위치(latitude·longitude)에서 모임 출발지까지 거리로 정렬하고 거리도 함께 돌려줌
+     * 5. 첫 페이지(page=0)이고 로그인했으면 참가 중인 출발 전 모임(myCrews)을 필터와 상관없이 함께 돌려줌
      *
-     * @param memberId    로그인한 회원 (차단한 참가자가 있는지 계산용)
-     * @param includeFull false 면 정원이 찬 모임 제외
+     * @param memberId    로그인한 회원 (차단 여부·참가 여부·참가 중인 모임 계산용, 비로그인이면 null)
+     * @param includeFull false 면 참가할 수 없는 모임(정원 참 FULL, 참가 확정 시간 지남 CLOSED) 제외
      * @param latitude    내 위치 위도 (거리순일 때 필수)
      * @param longitude   내 위치 경도 (거리순일 때 필수)
      */
@@ -122,7 +123,14 @@ public class CrewService {
                         includeFull, latitude, longitude, pageable)
                 : crewRepository.searchCrews(memberId, courseId, code, trimmedKeyword, now, startFrom, startTo,
                         includeFull, pageable);
-        return CrewListResponse.from(summaries.map(CrewSummaryResponse::from));
+
+        // 참가 중인 모임은 일반 목록에서 빠지고, 첫 페이지에만 필터와 상관없이 따로 준다 (비로그인이면 없음)
+        List<CrewSummaryResponse> myCrews = (page == 0 && memberId != null)
+                ? crewRepository.findMyUpcomingCrews(memberId, now).stream()
+                        .map(crew -> CrewSummaryResponse.from(crew, now))
+                        .toList()
+                : List.of();
+        return CrewListResponse.from(summaries.map(crew -> CrewSummaryResponse.from(crew, now)), myCrews);
     }
 
     // 거리순은 내 위치가 있어야 계산할 수 있다. 위도 -90~90, 경도 -180~180
