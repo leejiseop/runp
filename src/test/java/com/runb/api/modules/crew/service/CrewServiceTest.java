@@ -308,17 +308,24 @@ class CrewServiceTest {
         givenNow();
         CrewSummary full = new CrewSummary(CREW_ID, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
                 "https://example.com/thumb.jpg", "영등포구", OffsetDateTime.parse("2026-10-24T22:30:00Z"),
-                60, 4, 4L, 330, true);
+                60, 4, 4L, 330, true, 30, false);
         CrewSummary recruiting = new CrewSummary(205L, 31L, "퇴근 후 가볍게", "석촌호수 한 바퀴",
                 null, "송파구", OffsetDateTime.parse("2026-10-25T19:00:00+09:00"),
-                null, 6, 1L, null, false);
+                null, 6, 1L, null, false, 30, false);
+        // 12:20 출발, 참가 확정 30분 -> 11:50 에 마감. 지금(12:00)은 자리가 있어도 CLOSED
+        CrewSummary closed = new CrewSummary(206L, 31L, "점심 런", "석촌호수 한 바퀴",
+                null, "송파구", OffsetDateTime.parse("2026-10-24T12:20:00+09:00"),
+                null, 4, 1L, null, false, 30, false);
         Pageable pageable = PageRequest.of(0, 10, CrewSort.START_ASC.toSort());
         given(crewRepository.searchCrews(eq(MEMBER_ID), isNull(), eq(""), eq(""), eq(LIST_NOW), any(), isNull(), eq(true), eq(pageable)))
-                .willReturn(new PageImpl<>(List.of(full, recruiting), pageable, 2));
+                .willReturn(new PageImpl<>(List.of(full, recruiting, closed), pageable, 3));
 
         CrewListResponse response = getCrews(null, null, null, null);
 
-        assertThat(response.totalElements()).isEqualTo(2);
+        assertThat(response.totalElements()).isEqualTo(3);
+        assertThat(response.crews()).extracting(CrewSummaryResponse::recruitmentStatus)
+                .containsExactly(RecruitmentStatus.FULL, RecruitmentStatus.RECRUITING, RecruitmentStatus.CLOSED);
+        assertThat(response.crews()).extracting(CrewSummaryResponse::joined).containsOnly(false);
         assertThat(response.hasNext()).isFalse();
         CrewSummaryResponse first = response.crews().getFirst();
         assertThat(first.crewDate()).isEqualTo(LocalDateTime.of(2026, 10, 25, 7, 30));
@@ -330,6 +337,27 @@ class CrewServiceTest {
         assertThat(second.goalPace()).isNull();
         assertThat(second.courseThumbnailUrl()).isNull();
         assertThat(second.recruitmentStatus()).isEqualTo(RecruitmentStatus.RECRUITING);
+    }
+
+    @Test
+    @DisplayName("모임 목록: 첫 페이지면 참가 중인 출발 전 모임(myCrews)을 함께 주고, 다음 페이지·비로그인이면 빈 목록")
+    void getCrews_myCrewsOnlyOnFirstPage() {
+        givenNow();
+        given(crewRepository.searchCrews(any(), any(), anyString(), anyString(), any(), any(), any(), anyBoolean(), any()))
+                .willReturn(Page.empty());
+        CrewSummary mine = new CrewSummary(301L, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
+                null, "영등포구", OffsetDateTime.parse("2026-10-24T18:00:00+09:00"), null, 4, 2L, null, false, 30, true);
+        given(crewRepository.findMyUpcomingCrews(MEMBER_ID, LIST_NOW)).willReturn(List.of(mine));
+
+        CrewListResponse first = getCrews(null, null, null, null);
+        CrewListResponse second = crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 1, 10, null, null);
+        CrewListResponse guest = crewService.getCrews(null, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10, null, null);
+
+        assertThat(first.myCrews()).extracting(CrewSummaryResponse::crewId).containsExactly(301L);
+        assertThat(first.myCrews().getFirst().joined()).isTrue();
+        assertThat(second.myCrews()).isEmpty();
+        assertThat(guest.myCrews()).isEmpty();
+        verify(crewRepository).findMyUpcomingCrews(any(), any());
     }
 
     @Test
@@ -411,7 +439,7 @@ class CrewServiceTest {
         givenNow();
         CrewSummary near = new CrewSummary(CREW_ID, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
                 null, "영등포구", OffsetDateTime.parse("2026-10-25T07:30:00+09:00"),
-                null, 4, 1L, null, false, 1234.6);
+                null, 4, 1L, null, false, 30, false, 1234.6);
         Pageable pageable = PageRequest.of(0, 10);
         given(crewRepository.searchCrewsByDistance(eq(MEMBER_ID), isNull(), eq(""), eq(""), eq(LIST_NOW), eq(LIST_NOW),
                 isNull(), eq(true), eq(37.526), eq(126.934), eq(pageable)))
@@ -428,7 +456,7 @@ class CrewServiceTest {
     void getCrews_startSortHasNoDistance() {
         givenNow();
         CrewSummary crew = new CrewSummary(CREW_ID, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
-                null, "영등포구", OffsetDateTime.parse("2026-10-25T07:30:00+09:00"), null, 4, 1L, null, false);
+                null, "영등포구", OffsetDateTime.parse("2026-10-25T07:30:00+09:00"), null, 4, 1L, null, false, 30, false);
         given(crewRepository.searchCrews(anyLong(), any(), anyString(), anyString(), any(), any(), any(), anyBoolean(), any()))
                 .willReturn(new PageImpl<>(List.of(crew)));
 

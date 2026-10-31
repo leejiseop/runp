@@ -3,6 +3,7 @@ package com.runb.api.modules.crew.repository;
 import com.runb.api.modules.crew.entity.Crew;
 import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,17 +39,20 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
      * - 모임 이름: 코스 이름을 그대로 쓴다 (crew.name 대신 co.name. 예전에 다른 이름으로 저장된 모임도 코스 이름으로 보임)
      * - 현재 인원: 참가 취소하지 않은 참가자 수 (방장 포함)
      * - 차단 여부: 이 모임의 참가자 중 :memberId 가 차단한(해제하지 않은) 사람이 있는지
-     * 코스명·썸네일·자치구 이름·인원·차단 여부를 한 쿼리에서 가져와서 모임마다 따로 조회하지 않는다 (N+1 방지)
+     * - 참가 확정 시간(confirmMinute): 모집 상태 CLOSED 계산용
+     * - 참가 여부(joined): :memberId 가 참가 중인지 (비로그인이면 :memberId 가 null 이라 false)
+     * 코스명·썸네일·자치구 이름·인원·차단 여부·참가 여부를 한 쿼리에서 가져와서 모임마다 따로 조회하지 않는다 (N+1 방지)
      *
      * [CREW_LIST_FROM_WHERE] 조건
      * - 삭제된 모임·삭제된 코스의 모임 제외, 출발 시각이 :startFrom 이상인 모임만 (이미 출발한 모임 제외)
-     * - 참가확정시간(출발 confirmMinute 분 전)이 :now 기준으로 지난 모임 제외 (모집 종료)
-     *   (출발까지 남은 초 > 참가확정시간(초)로 비교. "startAt - n minute" 은 Hibernate 가 timestamp(시간대 없음)로 바꿔서 시간대가 어긋남)
+     * - 참가 확정 시간이 지나도 출발 전까지는 보여준다 (모집 상태 CLOSED. 같은 시간 모임 3개 제한에 걸린 이유를 볼 수 있게)
      * - :startTo 가 있으면 그 시각 전에 출발하는 모임만 (date 필터: 그날 하루)
      * - :courseId 가 있으면 그 코스의 모임만
      * - 자치구 코드: 모임이 속한 코스의 대표 자치구(course.location) 기준, ''이면 조건을 건너뜀
      * - 검색어: 코스명 부분 일치 (모임 이름 = 코스 이름), ''이면 '%%' = 전부 통과
-     * - :includeFull 이 false 면 정원이 찬 모임 제외
+     * - :includeFull 이 false 면 참가할 수 없는 모임 제외: 정원이 찬 모임(FULL) + 참가 확정 시간이 지난 모임(CLOSED)
+     *   (출발까지 남은 초 > 참가확정시간(초)로 비교. "startAt - n minute" 은 Hibernate 가 timestamp(시간대 없음)로 바꿔서 시간대가 어긋남)
+     * - 내가 참가 중인 모임은 제외 (첫 페이지의 myCrews 로 따로 준다. findMyUpcomingCrews)
      * :courseId·:startTo 는 null 이면 조건을 건너뛴다. null 만 넘어오면 PostgreSQL 이 타입을 몰라서 오류가 나므로 CAST 로 타입을 알려준다
      *
      * [CREW_DISTANCE] 내 위치(:longitude, :latitude)에서 모임 출발지(crew.start_point)까지 거리(m)
@@ -64,6 +68,11 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
                 SELECT 1 FROM CrewParticipant bp, MemberBlock b
                 WHERE bp.crew = c AND bp.canceledAt IS NULL
                   AND b.blocker.id = :memberId AND b.blocked = bp.member AND b.deletedAt IS NULL
+            ) THEN true ELSE false END,
+            c.confirmMinute,
+            CASE WHEN EXISTS (
+                SELECT 1 FROM CrewParticipant jp
+                WHERE jp.crew = c AND jp.canceledAt IS NULL AND jp.member.id = :memberId
             ) THEN true ELSE false END
             """;
 
@@ -74,13 +83,16 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
             WHERE c.deletedAt IS NULL
               AND co.deletedAt IS NULL
               AND c.startAt >= :startFrom
-              AND (c.startAt - :now) by second > c.confirmMinute * 60
               AND (CAST(:startTo AS OffsetDateTime) IS NULL OR c.startAt < :startTo)
               AND (CAST(:courseId AS Long) IS NULL OR co.id = :courseId)
               AND (:locationCode = '' OR l.code = :locationCode)
               AND co.name LIKE CONCAT('%', :keyword, '%')
               AND (:includeFull = true
-                   OR (SELECT COUNT(fp) FROM CrewParticipant fp WHERE fp.crew = c AND fp.canceledAt IS NULL) < c.maxParticipants)
+                   OR ((SELECT COUNT(fp) FROM CrewParticipant fp WHERE fp.crew = c AND fp.canceledAt IS NULL) < c.maxParticipants
+                       AND (c.startAt - :now) by second > c.confirmMinute * 60))
+              AND NOT EXISTS (
+                  SELECT 1 FROM CrewParticipant mp
+                  WHERE mp.crew = c AND mp.canceledAt IS NULL AND mp.member.id = :memberId)
             """;
 
     String CREW_LIST_COUNT = "SELECT COUNT(c) " + CREW_LIST_FROM_WHERE;
@@ -132,4 +144,23 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
             @Param("longitude") double longitude,
             Pageable pageable
     );
+
+    /**
+     * [모임 목록 조회 - 참가 중인 모임] 내가 참가 중이고 아직 출발하지 않은 모임 전체를 출발이 빠른 순으로
+     * 검색어·자치구·날짜·마감 제외 조건과 상관없이 목록 맨 위 "참가 중인 모임" 칸에 보여준다 (일반 목록에서는 빠짐)
+     * 4시간 간격 규칙 때문에 하루에 몇 개 안 되므로 페이지 없이 전부 가져온다
+     */
+    @Query("SELECT new com.runb.api.modules.crew.repository.CrewSummary(" + CREW_LIST_SELECT + ") "
+            + """
+            FROM Crew c
+            JOIN c.course co
+            JOIN co.location l
+            WHERE c.deletedAt IS NULL
+              AND c.startAt > :now
+              AND EXISTS (
+                  SELECT 1 FROM CrewParticipant mp
+                  WHERE mp.crew = c AND mp.canceledAt IS NULL AND mp.member.id = :memberId)
+            ORDER BY c.startAt ASC, c.id ASC
+            """)
+    List<CrewSummary> findMyUpcomingCrews(@Param("memberId") Long memberId, @Param("now") OffsetDateTime now);
 }
