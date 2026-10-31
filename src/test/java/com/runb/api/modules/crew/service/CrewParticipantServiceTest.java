@@ -102,7 +102,7 @@ class CrewParticipantServiceTest {
 
         private void givenMemberCanJoin() {
             given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(Member.builder().id(ME).build()));
-            given(crewParticipantRepository.existsInOtherUpcomingCrew(ME, CREW_ID, NOW)).willReturn(false);
+            given(crewParticipantRepository.existsJoinedCrewNear(ME, START_AT)).willReturn(false);
         }
 
         @Test
@@ -211,7 +211,7 @@ class CrewParticipantServiceTest {
             assertThatThrownBy(() -> crewParticipantService.join(CREW_ID, ME))
                     .isInstanceOf(ForbiddenException.class)
                     .hasMessage("MANNER_SCORE_TOO_LOW");
-            verify(crewParticipantRepository, never()).existsInOtherUpcomingCrew(anyLong(), anyLong(), any());
+            verify(crewParticipantRepository, never()).existsJoinedCrewNear(anyLong(), any());
         }
 
         @Test
@@ -229,13 +229,13 @@ class CrewParticipantServiceTest {
         }
 
         @Test
-        @DisplayName("출발 전인 다른 모임에 참가 중이면 ALREADY_IN_OTHER_CREW")
+        @DisplayName("참가 중인 모임과 출발 시각이 4시간 미만으로 가까우면 ALREADY_IN_OTHER_CREW")
         void join_alreadyInOtherCrew() {
             Crew crew = crew(4, null);
             givenCrew(crew, List.of(participant(crew, 2L, true, "달리는 치타", 30, null)));
             givenNow(NOW);
             given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(Member.builder().id(ME).build()));
-            given(crewParticipantRepository.existsInOtherUpcomingCrew(ME, CREW_ID, NOW)).willReturn(true);
+            given(crewParticipantRepository.existsJoinedCrewNear(ME, START_AT)).willReturn(true);
 
             assertThatThrownBy(() -> crewParticipantService.join(CREW_ID, ME))
                     .isInstanceOf(ConflictException.class)
