@@ -30,7 +30,7 @@ public record MemberSignupRequest(
 
         // 010-1234-5678 / 01012345678 모두 허용, 저장할 때는 숫자만 남긴다.
         @NotBlank(message = "휴대폰 번호를 입력해 주세요.")
-        @Pattern(regexp = "^01[016789]-?\\d{3,4}-?\\d{4}$", message = "휴대폰 번호 형식이 올바르지 않습니다.")
+        @Pattern(regexp = "^01[016789]-?\\d{4}-?\\d{4}$", message = "휴대폰 번호 형식이 올바르지 않습니다.")
         String phone,
 
         // 동의한 약관 유형 (예: ["SERVICE", "PRIVACY_COLLECTION"])
