@@ -18,3 +18,10 @@ export const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z\d])[\x21-\x7E
 export const PASSWORD_MAX_LENGTH = 64
 export const PASSWORD_HINT = '영문·숫자·특수문자 포함 8~64자'
 export const PASSWORD_RULE_ERROR = '영문, 숫자, 특수문자를 모두 포함해 8~64자 입력해 주세요'
+
+// 이메일 형식 — 회원가입·아이디 찾기·비밀번호 찾기에서 같이 써요
+export const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// 아이디·비밀번호 찾기 이메일 인증번호 — 서버 검증(runp-api EmailCodeVerifyRequest)과 같은 값
+export const EMAIL_CODE_RULE = /^\d{6}$/
+export const EMAIL_CODE_LENGTH = 6

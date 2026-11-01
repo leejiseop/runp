@@ -14,18 +14,25 @@ import styles from './MyPage.module.css'
 /** 마이페이지: 계정정보 → 매너점수 → 러닝 기록 → 계정 관리 */
 export default function MyPage() {
   const user = useAuthStore((state) => state.user)
-  const logout = useAuthStore((state) => state.logout)
-  const [logoutOpen, setLogoutOpen] = useState(false) // "로그아웃할까요?" 확인 창
-  const [loggingOut, setLoggingOut] = useState(false)
-  const isLoggedIn = user !== null
-  const myRunCount = useMyCount(isLoggedIn, fetchMyRunCount)
-  const myCourseCount = useMyCount(isLoggedIn, fetchMyCourseCount)
-  const myReviewCount = useMyCount(isLoggedIn, fetchMyReviewCount)
 
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
 
-  // logout 은 실패해도 던지지 않고 user 를 지워요 → 위의 Navigate 로 로그인 화면에 가요
+  // 하단 탭 화면은 <Activity>로 숨겨 둘 뿐 사라지지 않아요(TabPanels). 화면 상태를 여기(MyPage)에 두면
+  // 로그아웃해도 남아 있다가 다시 로그인했을 때 그대로 보여요 ("로그아웃 중…" 확인 창 등).
+  // 그래서 상태는 로그인한 동안에만 그리는 MyPageContent 에 두고, 회원이 바뀌면 key 로 새로 그려요.
+  return <MyPageContent key={user.id} user={user} />
+}
+
+function MyPageContent({ user }) {
+  const logout = useAuthStore((state) => state.logout)
+  const [logoutOpen, setLogoutOpen] = useState(false) // "로그아웃할까요?" 확인 창
+  const [loggingOut, setLoggingOut] = useState(false)
+  const myRunCount = useMyCount(fetchMyRunCount)
+  const myCourseCount = useMyCount(fetchMyCourseCount)
+  const myReviewCount = useMyCount(fetchMyReviewCount)
+
+  // logout 은 실패해도 던지지 않고 user 를 지워요 → MyPage 의 Navigate 로 로그인 화면에 가고, 이 화면의 상태는 사라져요
   const confirmLogout = async () => {
     setLoggingOut(true)
     await logout()
@@ -165,14 +172,13 @@ const fetchMyReviewCount = () => getMyReviews({ size: 1 }).then((data) => data.t
 /**
  * 마이페이지 "N개" 표시용 개수 (내가 달린 코스 · 내가 만든 코스 · 내가 쓴 후기)
  * 불러오기 전이거나 실패하면 null (개수를 표시하지 않아요)
- * @param enabled     로그인했을 때만 요청해요 (로그아웃 직후 화면이 바뀌기 전에 요청하지 않게)
+ * 로그인한 동안에만 그리는 MyPageContent 에서 써서, 로그아웃하면 요청·개수가 같이 사라져요
  * @param fetchCount  개수를 돌려주는 요청 함수 (위의 fetchMyCourseCount 등)
  */
-function useMyCount(enabled, fetchCount) {
+function useMyCount(fetchCount) {
   const [count, setCount] = useState(null)
 
   useEffect(() => {
-    if (!enabled) return
     let ignore = false
     fetchCount()
       .then((value) => !ignore && setCount(value))
@@ -180,7 +186,7 @@ function useMyCount(enabled, fetchCount) {
     return () => {
       ignore = true
     }
-  }, [enabled, fetchCount])
+  }, [fetchCount])
 
   return count
 }

@@ -1,0 +1,58 @@
+/* 아이디 · 비밀번호 찾기 화면 */
+.tabs {
+  margin-bottom: var(--space-5);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.guide {
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
+
+/* 서버에서 거절했을 때 문구 (인증번호가 틀림, 너무 자주 받음 등) */
+.formError {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+/* 찾은 아이디 */
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-light);
+}
+
+.resultLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.resultValue {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--color-primary);
+  word-break: break-all;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}

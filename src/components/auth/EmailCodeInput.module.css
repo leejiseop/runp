@@ -1,0 +1,20 @@
+/* 이메일 인증번호 입력칸 (아이디 찾기 · 비밀번호 찾기) */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* 안내 문구 ............ [다시 받기] */
+.resendRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.resendRow button {
+  flex-shrink: 0;
+}

@@ -14,3 +14,16 @@
   font-size: var(--font-size-sm);
   color: var(--color-danger);
 }
+
+/* 로그인 버튼 아래 [아이디 찾기 | 비밀번호 찾기] */
+.findLinks {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.findLinks a {
+  padding: var(--space-1) 0;
+}

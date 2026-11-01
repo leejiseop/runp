@@ -22,6 +22,7 @@ export const PATHS = {
   WITHDRAW: '/mypage/withdraw', // 마이페이지 [회원 탈퇴]
   MY_TERMS: '/mypage/terms', // 마이페이지 [약관 동의 관리]
   LOGIN: '/login', // 로그인 · 회원가입 ?tab=login | signup
+  FIND_ACCOUNT: '/find-account', // 로그인 화면 [아이디 찾기] · [비밀번호 찾기] ?tab=id | password
   GUIDE: '/guide',
   TERMS: '/terms/:type',
   NOTICES: '/support/notices',
@@ -35,6 +36,7 @@ export const PATHS = {
 export const guidePath = (tab) => `${PATHS.GUIDE}?tab=${tab}`
 export const termsPath = (type) => PATHS.TERMS.replace(':type', type)
 export const myRecordsPath = (tab) => `${PATHS.MY_RECORDS}?tab=${tab}`
+export const findAccountPath = (tab) => `${PATHS.FIND_ACCOUNT}?tab=${tab}`
 export const courseConfirmPath = (method) => `${PATHS.COURSE_CONFIRM}?method=${method}`
 export const courseDetailPath = (id) => PATHS.COURSE_DETAIL.replace(':id', id)
 export const meetingCreatePath = (courseId) => `${PATHS.MEETING_CREATE}?courseId=${courseId}`

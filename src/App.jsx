@@ -8,6 +8,7 @@ import TabPanels from '@/components/layout/TabPanels'
 // TAB_ROOT_PATHS: 하단 탭 화면 주소 목록 (dev 병합 중 빠져서 다시 추가)
 // AuthPage, CourseCreatePage 는 TabPanels.jsx 에서 불러오므로 여기서는 지움
 import { PATHS, TAB_ROOT_PATHS } from '@/constants/navigation'
+import FindAccountPage from '@/pages/auth/FindAccountPage'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
 import CourseGpsReadyPage from '@/pages/course/CourseGpsReadyPage'
@@ -63,6 +64,7 @@ const router = createBrowserRouter(
 
       {/* 하위 화면: 페이지에서 <SubHeader /> 사용 */}
       <Route element={<AppLayout showHeader={false} />}>
+        <Route path={PATHS.FIND_ACCOUNT} element={<FindAccountPage />} />
         <Route path={PATHS.COURSE_DETAIL} element={<CourseDetailPage />} />
         {/* 코스 생성 하위 화면도 로그인 필요 (주소로 바로 들어오는 경우 대비) */}
         <Route element={<RequireLogin />}>
