@@ -8,7 +8,7 @@ import com.runb.api.modules.auth.dto.SignupEmailCodeRequest;
 import com.runb.api.modules.auth.dto.SignupEmailVerifiedResponse;
 import com.runb.api.modules.auth.repository.SignupEmailTokenRepository;
 import com.runb.api.modules.member.repository.MemberRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,9 +22,10 @@ import java.util.UUID;
  *
  * 왜 필요한가: 소셜 로그인은 같은 이메일로 가입한 회원에 자동으로 연동된다 (OAuthAccountService).
  * 이메일 주인을 확인하지 않고 가입받으면, 남의 이메일로 먼저 가입해 둔 계정에 그 이메일 주인의 구글 계정이 연동될 수 있다.
+ *
+ * 개발·시연 중에는 signup.email-verification-enabled=false 로 꺼 둘 수 있다 (가입 때 확인만 건너뛴다). 운영 전에는 켠다.
  */
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SignupEmailService {
 
@@ -36,6 +37,21 @@ public class SignupEmailService {
     private final MemberRepository memberRepository;
     private final EmailCodeService emailCodeService;
     private final SignupEmailTokenRepository signupEmailTokenRepository;
+
+    // false 면 회원가입 때 이메일 인증을 확인하지 않는다 (개발·시연용). application.yml 의 signup.email-verification-enabled
+    private final boolean verificationEnabled;
+
+    public SignupEmailService(
+            MemberRepository memberRepository,
+            EmailCodeService emailCodeService,
+            SignupEmailTokenRepository signupEmailTokenRepository,
+            @Value("${signup.email-verification-enabled}") boolean verificationEnabled
+    ) {
+        this.memberRepository = memberRepository;
+        this.emailCodeService = emailCodeService;
+        this.signupEmailTokenRepository = signupEmailTokenRepository;
+        this.verificationEnabled = verificationEnabled;
+    }
 
     /**
      * 1단계: 인증번호를 메일로 보낸다.
@@ -61,11 +77,18 @@ public class SignupEmailService {
 
     /**
      * 회원가입 때: 이 토큰이 이 이메일로 인증을 마친 것인지 확인한다. 아니면 400.
+     * 이메일 인증을 꺼 두었으면(signup.email-verification-enabled=false) 확인하지 않는다.
      * 토큰은 여기서 지우지 않는다 — 아이디 중복 등으로 가입이 실패해도 인증을 다시 받지 않고 고쳐서 보낼 수 있게.
      * @param email 소문자로 바꾼 이메일
      */
     public void checkVerified(String email, String token) {
-        boolean verified = token != null && signupEmailTokenRepository.findEmail(token)
+        if (!verificationEnabled) {
+            return;
+        }
+        if (token == null || token.isBlank()) {
+            throw new BadRequestException("이메일 인증을 해 주세요.");
+        }
+        boolean verified = signupEmailTokenRepository.findEmail(token)
                 .map(email::equals)
                 .orElse(false);
         if (!verified) {
@@ -75,7 +98,9 @@ public class SignupEmailService {
 
     /** 가입이 끝나면 토큰을 지운다 (같은 토큰으로 다시 가입하지 못하게) */
     public void markUsed(String token) {
-        signupEmailTokenRepository.delete(token);
+        if (token != null && !token.isBlank()) {
+            signupEmailTokenRepository.delete(token);
+        }
     }
 
     // 회원가입과 같은 기준으로 저장된 이메일과 비교한다 (MemberService.signup)

@@ -38,6 +38,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 인증 없이 호출할 수 있는 API 허용 목록. 나머지는 모두 인증이 필요하다.
                         .requestMatchers(HttpMethod.POST, "/api/members").permitAll()
+                        // 회원가입 이메일 인증 (가입 전에 쓰는 화면)
+                        .requestMatchers(HttpMethod.POST, "/api/auth/signup-email/code", "/api/auth/signup-email/verify").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/reviews").permitAll()
                         // 로그인, 소셜 로그인(/api/auth/oauth/google 등), access token 재발급 (로그아웃은 access token 이 필요하다)
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/oauth/*", "/api/auth/refresh").permitAll()

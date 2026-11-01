@@ -45,7 +45,7 @@ class SignupEmailServiceTest {
 
     @BeforeEach
     void setUp() {
-        signupEmailService = new SignupEmailService(memberRepository, emailCodeService, signupEmailTokenRepository);
+        signupEmailService = new SignupEmailService(memberRepository, emailCodeService, signupEmailTokenRepository, true);
     }
 
     // ---- 인증번호 받기 ----
@@ -115,6 +115,24 @@ class SignupEmailServiceTest {
 
         assertThatThrownBy(() -> signupEmailService.checkVerified(EMAIL, "token"))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void 이메일_인증_토큰_없이_가입하면_400() {
+        assertThatThrownBy(() -> signupEmailService.checkVerified(EMAIL, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("이메일 인증을 해 주세요.");
+        verify(signupEmailTokenRepository, never()).findEmail(any());
+    }
+
+    @Test
+    void 이메일_인증을_꺼_두면_토큰_없이도_가입할_수_있다() {
+        SignupEmailService disabled = new SignupEmailService(memberRepository, emailCodeService, signupEmailTokenRepository, false);
+
+        assertThatCode(() -> disabled.checkVerified(EMAIL, null)).doesNotThrowAnyException();
+        disabled.markUsed(null);
+        verify(signupEmailTokenRepository, never()).findEmail(any());
+        verify(signupEmailTokenRepository, never()).delete(any());
     }
 
     @Test

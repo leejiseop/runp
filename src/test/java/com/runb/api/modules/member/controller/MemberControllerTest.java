@@ -51,6 +51,7 @@ class MemberControllerTest {
               "loginId": "runner01",
               "password": "runP@1234",
               "email": "runner@runp.kr",
+              "emailVerificationToken": "verified-token",
               "phone": "010-1234-5678",
               "agreedTerms": ["SERVICE", "PRIVACY_COLLECTION", "LOCATION", "PRIVACY_POLICY"]
             }
@@ -82,6 +83,20 @@ class MemberControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("특수문자")));
         verify(memberService, never()).signup(any());
+    }
+
+    @Test
+    void 이메일_인증_토큰이_없어도_요청은_서비스로_넘긴다_인증을_켰는지는_서비스가_판단한다() throws Exception {
+        String body = VALID_BODY.replace("\"emailVerificationToken\": \"verified-token\",", "");
+        when(memberService.signup(any())).thenReturn(
+                new MemberSignupResponse(1L, "runner01", "runner@runp.kr", OffsetDateTime.now())
+        );
+
+        mockMvc.perform(post("/api/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+        verify(memberService).signup(any());
     }
 
     @Test

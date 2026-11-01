@@ -374,6 +374,7 @@ IDE 에서 앱을 띄울 때는 `postgres redis` 만 올리고, 실행 설정에
 | `CLOUDFRONT_DOMAIN` | 이미지 공개 URL 도메인 | 기능 필수 | `dxxxx.cloudfront.net` | 동일 형식 |
 | `ORS_API_KEY` | OpenRouteService 키 (코스 직접 그리기 보행자 경로) | 기능 필수 (비밀) | dev 용 키 | prod 용 키 |
 | `ORS_RATE_LIMIT_PER_MINUTE` | 회원 1명의 분당 경로 요청 상한 | 선택 (20) | `20` | `20` |
+| `SIGNUP_EMAIL_VERIFICATION_ENABLED` | 아이디 회원가입 전 이메일 인증번호 확인. 프론트 `VITE_SIGNUP_EMAIL_VERIFICATION` 과 같이 켠다 | 선택 (false) | `false` (개발·시연) | `true` |
 | `OAUTH_GOOGLE_CLIENT_ID` | 구글 로그인 OAuth 클라이언트 ID (프론트와 같은 값, 비밀 아님) | 기능 필수 (비면 구글 로그인 400) | dev 용 클라이언트 ID | prod 용 클라이언트 ID |
 | `ADMIN_MEMBER_IDS` | 관리자 API(민원 답변, 약관 생성·개정)를 호출할 수 있는 회원 id, 쉼표 구분 | 선택 (비면 관리자 API 403) | `1` | 운영 관리자 회원 id |
 | `DISCORD_ERROR_WEBHOOK_URL` | ERROR 로그(500 등)를 보낼 Discord 웹훅. 알림 켜 둘 채널 | 선택 (비면 전송 안 함, 비밀) | dev 에러 채널 웹훅 | prod 에러 채널 웹훅 |

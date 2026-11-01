@@ -5,6 +5,7 @@ import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.auth.oauth.OAuthProvider;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.SignupEmailService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
@@ -35,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -57,6 +59,9 @@ class MemberServiceTest {
     @Mock
     private AuthService authService;
 
+    @Mock
+    private SignupEmailService signupEmailService;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     private MemberService memberService;
@@ -64,11 +69,11 @@ class MemberServiceTest {
     @BeforeEach
     void setUp() {
         memberService = new MemberService(memberRepository, memberSocialAccountRepository, mannerscoreRepository,
-                memberTermsService, passwordEncoder, authService);
+                memberTermsService, passwordEncoder, authService, signupEmailService);
     }
 
     private MemberSignupRequest request(String loginId, String email, List<TermsType> agreedTerms) {
-        return new MemberSignupRequest(loginId, "runP@1234", email, "010-1234-5678", agreedTerms);
+        return new MemberSignupRequest(loginId, "runP@1234", email, "verified-token", "010-1234-5678", agreedTerms);
     }
 
     @Test
@@ -103,6 +108,30 @@ class MemberServiceTest {
         verify(memberTermsService).agreeOnSignup(member, EnumSet.of(TermsType.SERVICE, TermsType.LOCATION));
         assertThat(response.loginId()).isEqualTo("runner01");
         assertThat(response.email()).isEqualTo("runner@runp.kr");
+
+        // 소문자로 바꾼 이메일로 인증을 확인하고, 가입이 끝나면 인증 토큰을 다시 쓰지 못하게 지운다
+        verify(signupEmailService).checkVerified("runner@runp.kr", "verified-token");
+        verify(signupEmailService).markUsed("verified-token");
+    }
+
+    @Test
+    void 이메일_인증을_하지_않았으면_400_이고_저장하지_않는다() {
+        doThrow(new BadRequestException("이메일 인증이 만료되었습니다. 이메일 인증을 다시 해 주세요."))
+                .when(signupEmailService).checkVerified("runner@runp.kr", "verified-token");
+
+        assertThatThrownBy(() -> memberService.signup(request("runner01", "runner@runp.kr", List.of())))
+                .isInstanceOf(BadRequestException.class);
+        verify(memberRepository, never()).saveAndFlush(any());
+        verify(signupEmailService, never()).markUsed(any());
+    }
+
+    @Test
+    void 아이디가_중복이면_이메일_인증_토큰을_지우지_않아_고쳐서_다시_보낼_수_있다() {
+        when(memberRepository.existsByLoginIdAndDeletedAtIsNull("runner01")).thenReturn(true);
+
+        assertThatThrownBy(() -> memberService.signup(request("runner01", "runner@runp.kr", List.of())))
+                .isInstanceOf(ConflictException.class);
+        verify(signupEmailService, never()).markUsed(any());
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.auth.oauth.OAuthProvider;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.SignupEmailService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
@@ -40,14 +41,17 @@ public class MemberService {
     private final MemberTermsService memberTermsService;
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
+    private final SignupEmailService signupEmailService;
 
     /**
-     * 회원가입: 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 매너 점수 초기값 저장 → 약관 동의 저장
+     * 회원가입: 이메일 인증 확인 → 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 매너 점수 초기값 저장 → 약관 동의 저장
      * 약관 동의 저장이 실패하면 회원 저장도 함께 취소된다.
+     * 이메일 인증을 받는 이유는 SignupEmailService 참고 (소셜 로그인 자동 연동).
      */
     @Transactional
     public MemberSignupResponse signup(MemberSignupRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
+        signupEmailService.checkVerified(email, request.emailVerificationToken());
 
         if (memberRepository.existsByLoginIdAndDeletedAtIsNull(request.loginId())) {
             throw new ConflictException("이미 사용 중인 아이디입니다.");
@@ -67,6 +71,7 @@ public class MemberService {
         // 매너 점수 초기값 (좋아요 20, 싫어요 20, 점수 100)
         mannerscoreRepository.save(Mannerscore.createDefault(savedMember));
         memberTermsService.agreeOnSignup(savedMember, toTermsTypes(request.agreedTerms()));// 약관 동의
+        signupEmailService.markUsed(request.emailVerificationToken());
 
         return MemberSignupResponse.from(savedMember);
     }

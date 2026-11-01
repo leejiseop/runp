@@ -130,6 +130,12 @@ jwt:
     # 완전히 다른 도메인이면 None(secure=true 필수). 단, iOS Safari 등은 다른 사이트 쿠키를 막을 수 있다.
     same-site: ${JWT_REFRESH_COOKIE_SAME_SITE:Lax}
 
+signup:
+  # 아이디 회원가입 때 이메일 인증번호 확인 (SignupEmailService). 개발·시연 중에는 꺼 둔다 (기본값 false).
+  # 끄면 남의 이메일로도 가입할 수 있고, 그 이메일 주인이 구글로 로그인하면 그 계정에 자동 연동된다 → 운영 전에 켠다.
+  # 프론트의 VITE_SIGNUP_EMAIL_VERIFICATION 과 같이 켜고 끈다 (서버만 켜면 가입이 400 "이메일 인증을 해 주세요.").
+  email-verification-enabled: ${SIGNUP_EMAIL_VERIFICATION_ENABLED:false}
+
 oauth:
   # 소셜 로그인 (POST /api/auth/oauth/{provider}). 애플·카카오도 같은 모양으로 아래에 추가한다.
   # client-id 를 비워 두면 앱은 뜨고, 그 제공사 로그인만 400 을 낸다 (ERROR 로그).
