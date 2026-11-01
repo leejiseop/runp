@@ -40,6 +40,34 @@ export const findNearestOnLine = (target, boxPoints) => {
 /** 두 좌표 사이를 t(0~1)만큼 간 좌표 */
 export const interpolatePoint = (a, b, t) => ({ lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t })
 
+/** a에서 b로 가는 방향(도) — 북쪽 0, 동쪽 90, 남쪽 180, 서쪽 270 (짧은 거리용 근사) */
+const getBearing = (a, b) => {
+  const dLng = (b.lng - a.lng) * Math.cos(toRadian(a.lat))
+  const dLat = b.lat - a.lat
+  return ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360
+}
+
+/**
+ * 경로를 따라 intervalM(m)마다 화살표 자리와 방향을 구해요 (첫 화살표는 간격의 절반 지점)
+ * @returns [{ lat, lng, angle }] — angle은 그 지점의 진행 방향(도)
+ */
+export const getRouteArrows = (points, intervalM) => {
+  const arrows = []
+  let walkedM = 0 // 지금 구간 시작까지 온 거리
+  let nextArrowM = intervalM / 2 // 다음 화살표를 놓을 거리
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    const lengthM = getDistanceKm(a, b) * 1000
+    while (lengthM > 0 && nextArrowM <= walkedM + lengthM) {
+      arrows.push({ ...interpolatePoint(a, b, (nextArrowM - walkedM) / lengthM), angle: getBearing(a, b) })
+      nextArrowM += intervalM
+    }
+    walkedM += lengthM
+  }
+  return arrows
+}
+
 /**
  * 위도·경도 좌표들을 width×height 그림 안의 { x, y }로 바꿔요 (경로 미리보기용, 간단한 근사)
  * 경로가 그림 가운데에 오도록 맞추고, 위도는 위로 갈수록 커지므로 y는 뒤집어요.

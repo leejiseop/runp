@@ -47,6 +47,21 @@
   background: var(--color-danger);
 }
 
+/* 경로 방향 화살표 */
+.arrow {
+  display: block;
+  width: 14px;
+  height: 14px;
+  pointer-events: none; /* 지도 터치를 가로채지 않게 */
+}
+
+.arrow path {
+  fill: var(--color-primary);
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
 /* 내 현재 위치 */
 .myDot {
   width: 18px;

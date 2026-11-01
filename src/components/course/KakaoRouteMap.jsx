@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { getRouteArrows } from '@/utils/geo'
 import loadKakaoMap from '@/utils/loadKakaoMap'
 import styles from './KakaoRouteMap.module.css'
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 } // 현재 위치를 못 가져오면 서울시청
+const DEFAULT_LEVEL = 4 // 숫자가 작을수록 확대
+
+/** 방향 화살표 간격(m): 지도를 축소할수록 넓혀서 화면에서 비슷한 간격으로 보여요 (기본 확대 수준에서 200m) */
+const getArrowIntervalM = (level) => 100 * 2 ** Math.max(level - 3, 0)
 
 const STATUS_MESSAGES = {
   loading: '지도를 불러오는 중이에요…',
@@ -18,15 +23,18 @@ const STATUS_MESSAGES = {
  *                         (직접 그리기: 선은 보행자 경로 전체, 번호는 사용자가 찍은 지점만)
  * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요
  * @param currentPosition  (선택) 내 현재 위치 { lat, lng } — 파란 점으로 표시하고 지도 가운데로 따라가요
+ * @param showArrows       (선택) true면 경로를 따라 방향 화살표를 그려요. 화살표는 진행 방향 오른쪽으로 밀려서, 왕복 구간은 선 양쪽으로 갈라져 보여요
  * @param locked           (선택) true면 지도를 끌거나 확대·축소할 수 없어요 (GPS 기록 화면 잠금). 내 위치 따라가기는 그대로
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, locked = false }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, showArrows = false, locked = false }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
+  const arrowsRef = useRef([]) // 지금 지도에 그려진 방향 화살표
   const myDotRef = useRef(null) // 현재 위치 점
   const onMapClickRef = useRef(onMapClick) // 지도 클릭 연결은 한 번만 하고, 부를 함수는 항상 최신으로
   const [status, setStatus] = useState('loading') // loading | ready | noKey | error
+  const [level, setLevel] = useState(DEFAULT_LEVEL) // 지도 확대 수준 — 바뀌면 화살표 간격을 다시 계산해요
 
   useEffect(() => {
     onMapClickRef.current = onMapClick
@@ -41,7 +49,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         if (isLeaving) return
         const map = new kakao.maps.Map(containerRef.current, {
           center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
-          level: 4, // 숫자가 작을수록 확대
+          level: DEFAULT_LEVEL,
           disableDoubleClickZoom: true,
         })
         mapRef.current = map
@@ -49,6 +57,8 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         kakao.maps.event.addListener(map, 'click', (event) => {
           onMapClickRef.current?.({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
         })
+
+        kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
 
         navigator.geolocation?.getCurrentPosition(({ coords }) => {
           map.setCenter(new kakao.maps.LatLng(coords.latitude, coords.longitude))
@@ -86,11 +96,31 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         new kakao.maps.CustomOverlay({
           map,
           position: new kakao.maps.LatLng(marker.lat, marker.lng),
+          zIndex: 1, // 방향 화살표보다 위로
           content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index + 1}</div>`,
         }),
     )
     drawnRef.current = [line, ...dots]
   }, [points, markers, status])
+
+  // 경로나 확대 수준이 바뀔 때마다: 방향 화살표 다시 그리기
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map) return
+    const { kakao } = window
+
+    arrowsRef.current.forEach((arrow) => arrow.setMap(null))
+    const arrows = showArrows ? getRouteArrows(points, getArrowIntervalM(level)) : []
+    arrowsRef.current = arrows.map(
+      ({ lat, lng, angle }) =>
+        new kakao.maps.CustomOverlay({
+          map,
+          position: new kakao.maps.LatLng(lat, lng),
+          // rotate로 진행 방향을 보게 한 뒤 translateX로 진행 방향 오른쪽으로 밀어요
+          content: `<svg class="${styles.arrow}" style="transform: rotate(${angle}deg) translateX(10px)" viewBox="0 0 14 14"><path d="M7 1 12 12 7 9 2 12Z" /></svg>`,
+        }),
+    )
+  }, [points, showArrows, level, status])
 
   // 잠금: 손으로 지도를 움직이지 못하게 (끌기·확대/축소)
   useEffect(() => {
