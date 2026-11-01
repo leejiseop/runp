@@ -8,14 +8,14 @@
 /* 지도 왼쪽 위 상태 표시 */
 .status {
   position: absolute;
-  top: var(--space-3);
-  left: var(--space-3);
+  top: var(--space-5);
+  left: var(--space-5);
   z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-3);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 700;
   color: var(--color-text-inverse);
   background: var(--color-danger);
@@ -24,8 +24,8 @@
 
 .status::before {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: currentColor;
   animation: blink 1s infinite;
