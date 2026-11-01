@@ -19,12 +19,9 @@ const TAB_PAGES = {
   ),
   [PATHS.COURSE_LIST]: <CourseListPage />,
   [PATHS.HOME]: <HomePage />,
-  // 모임 목록은 로그인 필요 (차단한 러너가 있는 모임을 알려주려고 서버가 로그인을 요구해요)
-  [PATHS.MEETING_LIST]: (
-    <RequireLogin description="모임 목록을 보려면 먼저 로그인해 주세요.">
-      <MeetingListPage />
-    </RequireLogin>
-  ),
+  // 모임 목록은 비로그인도 볼 수 있어요 (서버가 차단·참가 여부를 모두 false 로, 참가 중인 모임은 빈 목록으로 보내요)
+  // 비로그인으로 [참가]를 누르면 로그인 화면으로 가요 (MeetingListPage)
+  [PATHS.MEETING_LIST]: <MeetingListPage />,
   [PATHS.MYPAGE]: <MyPage />,
   [PATHS.LOGIN]: <AuthPage />, // 로그인 전 마이페이지 자리
 }
