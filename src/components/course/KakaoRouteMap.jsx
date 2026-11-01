@@ -24,9 +24,10 @@ const STATUS_MESSAGES = {
  * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요
  * @param currentPosition  (선택) 내 현재 위치 { lat, lng } — 파란 점으로 표시하고 지도 가운데로 따라가요
  * @param showArrows       (선택) true면 경로를 따라 방향 화살표를 그려요. 화살표는 진행 방향 오른쪽으로 밀려서, 왕복 구간은 선 양쪽으로 갈라져 보여요
+ * @param isLoop           (선택) true면 순환 코스예요 — 출발 지점이 ↻ 모양으로 바뀌고, 위에 말풍선이 잠깐 떠요 (직접 그리기)
  * @param locked           (선택) true면 지도를 끌거나 확대·축소할 수 없어요 (GPS 기록 화면 잠금). 내 위치 따라가기는 그대로
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, showArrows = false, locked = false }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, showArrows = false, isLoop = false, locked = false }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
@@ -35,6 +36,9 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
   const onMapClickRef = useRef(onMapClick) // 지도 클릭 연결은 한 번만 하고, 부를 함수는 항상 최신으로
   const [status, setStatus] = useState('loading') // loading | ready | noKey | error
   const [level, setLevel] = useState(DEFAULT_LEVEL) // 지도 확대 수준 — 바뀌면 화살표 간격을 다시 계산해요
+  // 말풍선 자리: markers 는 화면이 다시 그려질 때마다 새 배열일 수 있어서, 좌표 값으로 비교해요 (안 그러면 말풍선이 다시 떠요)
+  const startLat = markers[0]?.lat
+  const startLng = markers[0]?.lng
 
   useEffect(() => {
     onMapClickRef.current = onMapClick
@@ -97,11 +101,27 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
           map,
           position: new kakao.maps.LatLng(marker.lat, marker.lng),
           zIndex: 1, // 방향 화살표보다 위로
-          content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index + 1}</div>`,
+          content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index === 0 && isLoop ? '↻' : index + 1}</div>`,
         }),
     )
     drawnRef.current = [line, ...dots]
-  }, [points, markers, status])
+  }, [points, markers, isLoop, status])
+
+  // 순환 코스가 되면: 출발 지점 위에 말풍선 띄우기 (CSS 애니메이션으로 3초 뒤 사라져요). 되돌리기로 풀리면 지워요
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || !isLoop || startLat === undefined) return
+    const { kakao } = window
+
+    const bubble = new kakao.maps.CustomOverlay({
+      map,
+      position: new kakao.maps.LatLng(startLat, startLng),
+      yAnchor: 1, // 말풍선 아래 끝을 출발 지점에 맞춰요
+      zIndex: 2, // 번호 지점보다 위로
+      content: `<div class="${styles.loopBubble}">순환 코스예요</div>`,
+    })
+    return () => bubble.setMap(null)
+  }, [isLoop, startLat, startLng, status])
 
   // 경로나 확대 수준이 바뀔 때마다: 방향 화살표 다시 그리기
   useEffect(() => {
@@ -117,7 +137,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
           map,
           position: new kakao.maps.LatLng(lat, lng),
           // rotate로 진행 방향을 보게 한 뒤 translateX로 진행 방향 오른쪽으로 밀어요
-          content: `<svg class="${styles.arrow}" style="transform: rotate(${angle}deg) translateX(10px)" viewBox="0 0 14 14"><path d="M7 1 12 12 7 9 2 12Z" /></svg>`,
+          content: `<svg class="${styles.arrow}" style="transform: rotate(${angle}deg) translateX(12px)" viewBox="0 0 14 14"><path d="M7 1 12 12 7 9 2 12Z" /></svg>`,
         }),
     )
   }, [points, showArrows, level, status])

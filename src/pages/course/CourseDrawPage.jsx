@@ -34,7 +34,7 @@ export default function CourseDrawPage() {
       <p className={`${styles.hint} ${drawer.isRouting ? styles.routing : ''}`}>{getHint(drawer)}</p>
 
       <div className={styles.mapArea}>
-        <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} showArrows />
+        <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} showArrows isLoop={drawer.isLoop} />
 
         {/* 처음 5초: 그리기 규칙 안내 */}
         {showGuide && (
