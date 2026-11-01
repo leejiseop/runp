@@ -57,8 +57,11 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
+  min-width: 80px;
   height: 56px;
+  font-variant-numeric: tabular-nums;
   padding: 0 var(--space-4);
   font-family: inherit;
   font-size: var(--font-size-md);
