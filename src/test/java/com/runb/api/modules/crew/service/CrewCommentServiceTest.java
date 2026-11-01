@@ -25,6 +25,7 @@ import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import java.lang.reflect.RecordComponent;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -74,10 +75,14 @@ class CrewCommentServiceTest {
     }
 
     private CrewParticipant participant(Member member, String nickname, OffsetDateTime canceledAt) {
+        return participant(member, nickname, canceledAt, false);
+    }
+
+    private CrewParticipant participant(Member member, String nickname, OffsetDateTime canceledAt, boolean isHost) {
         return CrewParticipant.builder()
                 .crew(crew)
                 .member(member)
-                .isHost(false)
+                .isHost(isHost)
                 .randomNickname(nickname)
                 .joinedAt(OffsetDateTime.now())
                 .canceledAt(canceledAt)
@@ -89,7 +94,7 @@ class CrewCommentServiceTest {
     }
 
     @Test
-    @DisplayName("댓글 목록에 작성자 닉네임과 내 댓글 여부가 들어간다 (나간 참가자는 닉네임 그대로)")
+    @DisplayName("댓글 목록에 작성자 닉네임·방장 여부와 내 댓글 여부가 들어간다 (나간 참가자는 닉네임 그대로)")
     void getComments_withNicknameAndMine() {
         given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
         given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_A_ID))
@@ -101,17 +106,17 @@ class CrewCommentServiceTest {
                         comment(12L, memberA, "천천히 오세요")));
         given(crewParticipantRepository.findById_CrewIdAndId_MemberIdIn(CREW_ID, Set.of(MEMBER_A_ID, MEMBER_B_ID)))
                 .willReturn(List.of(
-                        participant(memberA, "달리는 치타", null),
+                        participant(memberA, "달리는 치타", null, true), // A 가 방장
                         participant(memberB, "쉬어가는 표범", OffsetDateTime.now())));
 
         CrewCommentSliceResponse response = crewCommentService.getComments(CREW_ID, MEMBER_A_ID, null, null);
 
         assertThat(response.comments())
-                .extracting(CrewCommentResponse::authorNickname, CrewCommentResponse::mine)
+                .extracting(CrewCommentResponse::authorNickname, CrewCommentResponse::isHost, CrewCommentResponse::mine)
                 .containsExactly(
-                        tuple("달리는 치타", true),
-                        tuple("쉬어가는 표범", false),
-                        tuple("달리는 치타", true));
+                        tuple("달리는 치타", true, true),
+                        tuple("쉬어가는 표범", false, false),
+                        tuple("달리는 치타", true, true));
         // 댓글 수와 상관없이 닉네임 조회는 한 번
         verify(crewParticipantRepository, times(1)).findById_CrewIdAndId_MemberIdIn(anyLong(), anyCollection());
     }
@@ -130,6 +135,7 @@ class CrewCommentServiceTest {
         CrewCommentSliceResponse response = crewCommentService.getComments(CREW_ID, MEMBER_A_ID, null, null);
 
         assertThat(response.comments().getFirst().authorNickname()).isEqualTo(CrewCommentService.UNKNOWN_NICKNAME);
+        assertThat(response.comments().getFirst().isHost()).isFalse();
         assertThat(response.comments().getFirst().mine()).isFalse();
     }
 
@@ -165,11 +171,34 @@ class CrewCommentServiceTest {
         CrewCommentResponse response = crewCommentService.createComment(CREW_ID, MEMBER_A_ID, "6시 55분에 모여요");
 
         assertThat(response.content()).isEqualTo("6시 55분에 모여요");
-        assertThat(response.memberId()).isEqualTo(MEMBER_A_ID);
         assertThat(response.authorNickname()).isEqualTo("달리는 치타");
+        assertThat(response.isHost()).isFalse();
         assertThat(response.mine()).isTrue();
         assertThat(response.createdAt()).isEqualTo(OffsetDateTime.of(2026, 10, 30, 21, 10, 0, 0, ZoneOffset.ofHours(9)));
         verify(crewCommentRepository).save(any(CrewComment.class));
+    }
+
+    @Test
+    @DisplayName("댓글 응답에는 작성자 회원 id(memberId)가 없다")
+    void commentResponse_hasNoMemberId() {
+        assertThat(CrewCommentResponse.class.getRecordComponents())
+                .extracting(RecordComponent::getName)
+                .doesNotContain("memberId")
+                .contains("isHost");
+    }
+
+    @Test
+    @DisplayName("방장이 댓글을 작성하면 응답의 isHost 가 true")
+    void createComment_byHost() {
+        given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
+        given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_A_ID)))
+                .willReturn(Optional.of(participant(memberA, "달리는 치타", null, true)));
+        given(memberRepository.findById(MEMBER_A_ID)).willReturn(Optional.of(memberA));
+        given(crewCommentRepository.save(any(CrewComment.class))).willAnswer(invocation -> invocation.getArgument(0));
+
+        CrewCommentResponse response = crewCommentService.createComment(CREW_ID, MEMBER_A_ID, "제가 방장이에요");
+
+        assertThat(response.isHost()).isTrue();
     }
 
     @Test

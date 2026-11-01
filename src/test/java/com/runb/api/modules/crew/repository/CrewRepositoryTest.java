@@ -84,12 +84,13 @@ class CrewRepositoryTest {
     @Test
     @DisplayName("출발 전·삭제 안 된 모임만, 참가 취소를 뺀 인원으로 가져온다")
     void search_countsActiveParticipants() {
+        Member runner = saveMember("crew-list-runner");
         Crew recruiting = saveCrew(yeouido, "아침 런", NOW.plusHours(1), 4);
-        join(recruiting, me, null);
+        join(recruiting, runner, null);
         join(recruiting, other, NOW.minusHours(1)); // 참가 취소한 사람은 인원에서 뺀다
 
         Crew past = saveCrew(yeouido, "이미 출발한 런", NOW.minusMinutes(5), 4);
-        join(past, me, null);
+        join(past, runner, null);
         Crew deleted = saveCrew(yeouido, "삭제된 런", NOW.plusHours(2), 4);
         deleted.delete();
 
@@ -103,16 +104,19 @@ class CrewRepositoryTest {
         assertThat(crew.courseThumbnailUrl()).isEqualTo("https://cdn.test/course/thumb/test.png");
         assertThat(crew.currentParticipants()).isEqualTo(1L);
         assertThat(crew.hasBlockedParticipant()).isFalse();
+        assertThat(crew.confirmMinute()).isEqualTo(30);
+        assertThat(crew.joined()).isFalse();
     }
 
     @Test
     @DisplayName("includeFull=false 면 정원이 찬 모임을 뺀다")
     void search_excludeFull() {
+        Member runner = saveMember("crew-list-full-runner");
         Crew full = saveCrew(yeouido, "꽉 찬 런", NOW.plusHours(1), 2);
-        join(full, me, null);
+        join(full, runner, null);
         join(full, other, null);
         Crew open = saveCrew(yeouido, "여유 런", NOW.plusHours(2), 2);
-        join(open, me, null);
+        join(open, runner, null);
 
         assertThat(search(null, "", null, true).getContent())
                 .extracting(CrewSummary::crewId).containsExactly(full.getId(), open.getId());
@@ -122,13 +126,17 @@ class CrewRepositoryTest {
     }
 
     @Test
-    @DisplayName("검색어는 모임명 또는 코스명에 부분 일치, courseId 는 그 코스만")
+    @DisplayName("모임 이름은 코스 이름으로 나오고, 검색어는 코스명에 부분 일치, courseId 는 그 코스만")
     void search_keywordAndCourse() {
+        // 예전처럼 crew.name 에 다른 이름이 저장돼 있어도 모임 이름은 코스 이름으로 나온다
         Crew sweetPotato = saveCrew(yeouido, "고구마 런", NOW.plusHours(1), 4);
         Crew lake = saveCrew(seokchon, "퇴근 후 가볍게", NOW.plusHours(2), 4);
 
-        assertThat(search(null, "고구마", null, true).getContent())
-                .extracting(CrewSummary::crewId).containsExactly(sweetPotato.getId());
+        List<CrewSummary> yeouidoCrews = search(null, "여의도", null, true).getContent();
+        assertThat(yeouidoCrews).extracting(CrewSummary::crewId).containsExactly(sweetPotato.getId());
+        assertThat(yeouidoCrews.getFirst().crewName()).isEqualTo("여의도 한강공원 코스");
+        // crew.name 으로는 더 이상 검색하지 않는다
+        assertThat(search(null, "고구마", null, true).getContent()).isEmpty();
         assertThat(search(null, "석촌호수", null, true).getContent())
                 .extracting(CrewSummary::crewId).containsExactly(lake.getId());
         assertThat(search(seokchon.getId(), "", null, true).getContent())
@@ -165,19 +173,66 @@ class CrewRepositoryTest {
     }
 
     @Test
-    @DisplayName("참가확정시간(출발 confirmMinute 분 전)이 지난 모임은 모집이 끝나서 뺀다")
-    void search_excludeAfterConfirmDeadline() {
-        // 기본 참가확정시간 30분: 20분 뒤 출발이면 이미 마감, 40분 뒤 출발이면 아직 모집 중
-        saveCrew(yeouido, "마감된 런", NOW.plusMinutes(20), 4);
+    @DisplayName("비로그인(memberId=null)이면 오류 없이 조회되고 hasBlockedParticipant=false")
+    void search_withoutLogin() {
+        Member blocked = saveMember("crew-list-blocked-guest");
+        Crew crew = saveCrew(yeouido, "비로그인 조회 런", NOW.plusHours(1), 4);
+        join(crew, blocked, null);
+        // 다른 회원(me)이 차단한 사람이 참가해 있어도, 비로그인에게는 차단 여부를 계산하지 않음
+        memberBlockRepository.save(MemberBlock.builder().blocker(me).blocked(blocked).build());
+        flushAndClear();
+
+        // memberId 자리에 null (비로그인)
+        List<CrewSummary> crews = crewRepository.searchCrews(null, yeouido.getId(), LOCATION_CODE, "", NOW, NOW, null, false,
+                PageRequest.of(0, 10, CrewSort.START_ASC.toSort())).getContent();
+
+        assertThat(crews).extracting(CrewSummary::crewId).containsExactly(crew.getId());
+        assertThat(crews.getFirst().hasBlockedParticipant()).isFalse();
+    }
+
+    @Test
+    @DisplayName("참가확정시간이 지난 모임도 출발 전이면 보여주고, includeFull=false 면 뺀다")
+    void search_afterConfirmDeadline() {
+        // 기본 참가확정시간 30분: 20분 뒤 출발이면 이미 마감(CLOSED), 40분 뒤 출발이면 아직 모집 중
+        Crew closed = saveCrew(yeouido, "마감된 런", NOW.plusMinutes(20), 4);
         Crew open = saveCrew(yeouido, "모집 중인 런", NOW.plusMinutes(40), 4);
-        // 참가확정시간 10분: 20분 뒤 출발이어도 아직 모집 중
+        // 참가확정시간 10분: 25분 뒤 출발이면 아직 모집 중
         Crew shortConfirm = crewRepository.save(Crew.builder()
-                .course(yeouido).name("확정시간 짧은 런").startAt(NOW.plusMinutes(20)).maxParticipants(4).confirmMinute(10)
+                .course(yeouido).name("확정시간 짧은 런").startAt(NOW.plusMinutes(25)).maxParticipants(4).confirmMinute(10)
                 .startPoint(yeouido.getStartPoint()).endPoint(yeouido.getEndPoint())
                 .build());
 
         assertThat(search(null, "", null, true).getContent())
-                .extracting(CrewSummary::crewId).containsExactly(shortConfirm.getId(), open.getId());
+                .extracting(CrewSummary::crewId).containsExactly(closed.getId(), shortConfirm.getId(), open.getId());
+        Page<CrewSummary> joinable = search(null, "", null, false);
+        assertThat(joinable.getContent()).extracting(CrewSummary::crewId).containsExactly(shortConfirm.getId(), open.getId());
+        assertThat(joinable.getTotalElements()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("내가 참가 중인 모임은 목록에서 빠지고, findMyUpcomingCrews 로 출발 전인 것만 출발 빠른 순으로 나온다")
+    void myCrews_separatedFromList() {
+        Crew mineLater = saveCrew(seokchon, "내 저녁 런", NOW.plusHours(6), 4);
+        join(mineLater, me, null);
+        Crew mineSoon = saveCrew(yeouido, "내 마감된 런", NOW.plusMinutes(20), 4); // 참가 확정 시간 지남
+        join(mineSoon, me, null);
+        Crew canceled = saveCrew(yeouido, "나간 런", NOW.plusHours(2), 4);
+        join(canceled, me, NOW.minusHours(1));
+        Crew started = saveCrew(yeouido, "이미 출발한 내 런", NOW.minusMinutes(10), 4);
+        join(started, me, null);
+        Crew othersCrew = saveCrew(yeouido, "남의 런", NOW.plusHours(3), 4);
+        join(othersCrew, other, null);
+        flushAndClear();
+
+        // 일반 목록: 내가 참가 중인 모임은 빠지고, 나간 모임은 다시 보인다
+        assertThat(search(null, "", null, true).getContent())
+                .extracting(CrewSummary::crewId).containsExactly(canceled.getId(), othersCrew.getId());
+
+        // 내 모임: 검색 조건과 상관없이, 출발 전·참가 중인 모임만
+        List<CrewSummary> mine = crewRepository.findMyUpcomingCrews(me.getId(), NOW);
+        assertThat(mine).extracting(CrewSummary::crewId).containsExactly(mineSoon.getId(), mineLater.getId());
+        assertThat(mine).extracting(CrewSummary::joined).containsOnly(true);
+        assertThat(mine.getFirst().currentParticipants()).isEqualTo(1L);
     }
 
     @Test
@@ -191,6 +246,34 @@ class CrewRepositoryTest {
                 PageRequest.of(0, 10, CrewSort.START_DESC.toSort()));
 
         assertThat(page.getContent()).extracting(CrewSummary::crewId).containsExactly(late.getId(), early.getId());
+    }
+
+    @Test
+    @DisplayName("거리순이면 내 위치에서 모임 출발지가 가까운 모임부터, 거리(m)도 함께 가져온다")
+    void search_distance() {
+        // 내 위치: 위도 34.010, 경도 125.046. 같은 위도에서 경도 0.001 차이는 약 92m
+        Crew far = saveCrewAt(NOW.plusHours(1), 125.035);   // 약 1,014m
+        Crew near = saveCrewAt(NOW.plusHours(3), 125.045);  // 약 92m
+        Crew middle = saveCrewAt(NOW.plusHours(2), 125.040); // 약 553m
+        flushAndClear();
+
+        Page<CrewSummary> page = crewRepository.searchCrewsByDistance(me.getId(), null, LOCATION_CODE, "", NOW, NOW,
+                null, true, 34.010, 125.046, PageRequest.of(0, 10, CrewSort.DISTANCE.toSort()));
+
+        assertThat(page.getContent()).extracting(CrewSummary::crewId)
+                .containsExactly(near.getId(), middle.getId(), far.getId());
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getContent().getFirst().distanceMeters()).isBetween(80.0, 105.0);
+        assertThat(page.getContent().getLast().distanceMeters()).isBetween(980.0, 1050.0);
+    }
+
+    // 출발지만 코스 위의 다른 지점(위도 34.010, 주어진 경도)으로 정한 모임
+    private Crew saveCrewAt(OffsetDateTime startAt, double longitude) {
+        return crewRepository.save(Crew.builder()
+                .course(yeouido).name("거리 테스트 런").startAt(startAt).maxParticipants(4)
+                .startPoint(GeometryUtils.toPoint(new CoordinateRequest(34.010, longitude)))
+                .endPoint(yeouido.getEndPoint())
+                .build());
     }
 
     @Test

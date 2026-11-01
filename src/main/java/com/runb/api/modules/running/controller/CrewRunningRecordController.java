@@ -2,6 +2,7 @@ package com.runb.api.modules.running.controller;
 
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartRequest;
 import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.service.RunningRecordService;
@@ -19,6 +20,15 @@ import org.springframework.web.bind.annotation.*;
 public class CrewRunningRecordController {
 
     private final RunningRecordService runningRecordService;
+
+    // 준비 정보: 약속·시작 가능·마감 시각, 출발·도착 좌표와 반경, 서버 시각 (참가자만)
+    @GetMapping("/ready")
+    public DataResponse<RunningReadyResponse> ready(
+            @PathVariable Long crewId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        return DataResponse.of(runningRecordService.getReady(crewId, memberId));
+    }
 
     @PostMapping("/start")
     @ResponseStatus(HttpStatus.CREATED)

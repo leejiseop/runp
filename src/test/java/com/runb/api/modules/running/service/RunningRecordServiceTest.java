@@ -16,6 +16,8 @@ import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.util.GeometryUtils;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.crew.entity.Crew;
+import com.runb.api.modules.crew.entity.CrewParticipant;
+import com.runb.api.modules.crew.entity.CrewParticipantId;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.course.repository.CourseRepository;
@@ -24,6 +26,7 @@ import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartRequest;
 import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
@@ -114,8 +117,13 @@ class RunningRecordServiceTest {
         return schedule(courseId, startAt, END_LAT, END_LNG);
     }
 
-    // 모임 일정 (native 조회 결과 흉내). 도착지는 모임에 저장된 좌표
     private static CrewSchedule schedule(Long courseId, OffsetDateTime startAt, Double endLatitude, Double endLongitude) {
+        return schedule(courseId, startAt, START_LAT, START_LNG, endLatitude, endLongitude, null);
+    }
+
+    // 모임 일정 (native 조회 결과 흉내). 출발지·도착지는 모임에 저장된 좌표, deletedAt 은 모임 삭제 시각
+    private static CrewSchedule schedule(Long courseId, OffsetDateTime startAt, Double startLatitude, Double startLongitude,
+                                         Double endLatitude, Double endLongitude, OffsetDateTime deletedAt) {
         return new CrewSchedule() {
             @Override
             public Long getCourseId() {
@@ -124,7 +132,17 @@ class RunningRecordServiceTest {
 
             @Override
             public Instant getStartAt() {
-                return startAt.toInstant();
+                return startAt == null ? null : startAt.toInstant();
+            }
+
+            @Override
+            public Double getStartLatitude() {
+                return startLatitude;
+            }
+
+            @Override
+            public Double getStartLongitude() {
+                return startLongitude;
             }
 
             @Override
@@ -136,7 +154,132 @@ class RunningRecordServiceTest {
             public Double getEndLongitude() {
                 return endLongitude;
             }
+
+            @Override
+            public Instant getDeletedAt() {
+                return deletedAt == null ? null : deletedAt.toInstant();
+            }
         };
+    }
+
+    @Nested
+    @DisplayName("러닝 준비 정보")
+    class Ready {
+
+        // 약속 10분 전에 준비 화면을 연다
+        private final OffsetDateTime now = CREW_START_AT.minusMinutes(10);
+
+        private static final String MY_NICKNAME = "달리는 치타";
+
+        // 이 모임의 내 참가 행 (canceledAt 이 있으면 참가 취소)
+        private void givenParticipant(OffsetDateTime canceledAt) {
+            CrewParticipant me = CrewParticipant.builder()
+                    .crew(crew).member(member).isHost(false).randomNickname(MY_NICKNAME)
+                    .joinedAt(CREW_START_AT.minusDays(1)).canceledAt(canceledAt)
+                    .build();
+            given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_ID)))
+                    .willReturn(Optional.of(me));
+        }
+
+        private void givenParticipant(boolean participant) {
+            if (participant) {
+                givenParticipant((OffsetDateTime) null);
+            } else {
+                given(crewParticipantRepository.findById(new CrewParticipantId(CREW_ID, MEMBER_ID)))
+                        .willReturn(Optional.empty());
+            }
+        }
+
+        @Test
+        @DisplayName("참가자는 약속·시작 가능·마감 시각, 출발·도착 좌표, 반경, 서버 시각, 내 모임 닉네임을 받는다 (판정 상수와 같은 값)")
+        void success() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT)));
+            givenParticipant(true);
+
+            RunningReadyResponse response = serviceAt(now).getReady(CREW_ID, MEMBER_ID);
+
+            assertThat(response.crewId()).isEqualTo(CREW_ID);
+            assertThat(response.courseId()).isEqualTo(COURSE_ID);
+            assertThat(response.startAt()).isEqualTo(CREW_START_AT);
+            assertThat(response.startOpensAt()).isEqualTo(CREW_START_AT.minus(RunningRecordService.START_OPEN_BEFORE));
+            assertThat(response.finishDeadlineAt()).isEqualTo(CREW_START_AT.plus(RunningRecordService.RUNNING_TIME_LIMIT));
+            assertThat(response.startPoint().latitude()).isEqualTo(START_LAT);
+            assertThat(response.startPoint().longitude()).isEqualTo(START_LNG);
+            assertThat(response.endPoint().latitude()).isEqualTo(END_LAT);
+            assertThat(response.endPoint().longitude()).isEqualTo(END_LNG);
+            assertThat(response.allowedRadiusMeters()).isEqualTo(RunningRecordService.ALLOWED_RADIUS_METERS);
+            assertThat(response.serverTime()).isEqualTo(now);
+            assertThat(response.myNickname()).isEqualTo(MY_NICKNAME);
+            // 준비 정보는 기록을 만들지 않는다
+            verify(runningRecordRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("참가자가 아니면 403")
+        void notParticipant_forbidden() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT)));
+            givenParticipant(false);
+
+            assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
+                    .isInstanceOf(ForbiddenException.class);
+        }
+
+        @Test
+        @DisplayName("참가를 취소한 사람은 참가 행이 남아 있어도 403")
+        void canceledParticipant_forbidden() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT)));
+            givenParticipant(CREW_START_AT.minusHours(2));
+
+            assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
+                    .isInstanceOf(ForbiddenException.class);
+        }
+
+        @Test
+        @DisplayName("모임이 없으면 404")
+        void crewNotFound() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID)).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
+                    .isInstanceOf(NotFoundException.class);
+            verify(crewParticipantRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("삭제된 모임이면 404 (종료와 달리 준비 정보는 막는다)")
+        void deletedCrew_notFound() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT, START_LAT, START_LNG, END_LAT, END_LNG,
+                            CREW_START_AT.minusDays(1))));
+
+            assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
+                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("출발지 좌표가 없는 모임이면 400")
+        void missingStartPoint_badRequest() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, CREW_START_AT, null, null, END_LAT, END_LNG, null)));
+            givenParticipant(true);
+
+            assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage(RunningRecordService.CREW_POINT_MISSING_MESSAGE);
+        }
+
+        @Test
+        @DisplayName("약속 시간이 없는 모임이면 400")
+        void missingStartAt_badRequest() {
+            given(runningCrewScheduleRepository.findSchedule(CREW_ID))
+                    .willReturn(Optional.of(schedule(COURSE_ID, null, START_LAT, START_LNG, END_LAT, END_LNG, null)));
+            givenParticipant(true);
+
+            assertThatThrownBy(() -> serviceAt(now).getReady(CREW_ID, MEMBER_ID))
+                    .isInstanceOf(BadRequestException.class);
+        }
     }
 
     @Nested

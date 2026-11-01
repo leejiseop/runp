@@ -17,6 +17,7 @@ import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
+import com.runb.api.modules.crew.repository.CrewSummary;
 import com.runb.api.modules.crew.repository.CrewWaitingParticipant;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
@@ -72,15 +73,19 @@ public class CrewService {
      * 2. courseId 가 있으면 코스가 있는지 확인 (없으면 404)
      * 3. 조회 시작 시각 = max(현재 시각, startAfter, date 의 0시) -> 이미 출발한 모임은 빠진다
      *    date 가 있으면 다음 날 0시 전까지만
-     *    참가확정시간(출발 confirmMinute 분 전)이 지난 모임도 모집이 끝났으므로 빠진다 (현재 시각 기준)
-     * 4. DB에서 조건에 맞는 모임을 정렬 기준대로 한 페이지만 가져와서 응답 모양으로 바꿈
+     *    참가확정시간(출발 confirmMinute 분 전)이 지난 모임도 출발 전까지는 보여준다 (모집 상태 CLOSED)
+     * 4. DB에서 조건에 맞는 모임을 정렬 기준대로 한 페이지만 가져와서 응답 모양으로 바꿈 (내가 참가 중인 모임은 빠짐)
+     *    거리순(DISTANCE)이면 내 위치(latitude·longitude)에서 모임 출발지까지 거리로 정렬하고 거리도 함께 돌려줌
+     * 5. 첫 페이지(page=0)이고 로그인했으면 참가 중인 출발 전 모임(myCrews)을 필터와 상관없이 함께 돌려줌
      *
-     * @param memberId    로그인한 회원 (차단한 참가자가 있는지 계산용)
-     * @param includeFull false 면 정원이 찬 모임 제외
+     * @param memberId    로그인한 회원 (차단 여부·참가 여부·참가 중인 모임 계산용, 비로그인이면 null)
+     * @param includeFull false 면 참가할 수 없는 모임(정원 참 FULL, 참가 확정 시간 지남 CLOSED) 제외
+     * @param latitude    내 위치 위도 (거리순일 때 필수)
+     * @param longitude   내 위치 경도 (거리순일 때 필수)
      */
     public CrewListResponse getCrews(Long memberId, Long courseId, String locationCode, String keyword,
                                      LocalDate date, LocalDateTime startAfter, CrewSort sort,
-                                     boolean includeFull, int page, int size) {
+                                     boolean includeFull, int page, int size, Double latitude, Double longitude) {
         String trimmedKeyword = keyword == null ? "" : keyword.strip();
         if (!trimmedKeyword.isEmpty()
                 && (trimmedKeyword.length() < MIN_KEYWORD_LENGTH || trimmedKeyword.length() > MAX_KEYWORD_LENGTH)) {
@@ -91,6 +96,9 @@ public class CrewService {
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestException("페이지 크기는 1~" + MAX_PAGE_SIZE + " 사이여야 합니다.");
+        }
+        if (sort == CrewSort.DISTANCE) {
+            validatePosition(latitude, longitude);
         }
         if (courseId != null && !courseRepository.existsByIdAndDeletedAtIsNull(courseId)) {
             throw new NotFoundException("코스를 찾을 수 없습니다.");
@@ -110,10 +118,29 @@ public class CrewService {
         String code = locationCode == null ? "" : locationCode.strip();
         Pageable pageable = PageRequest.of(page, size, sort.toSort());
 
-        Page<CrewSummaryResponse> crews = crewRepository
-                .searchCrews(memberId, courseId, code, trimmedKeyword, now, startFrom, startTo, includeFull, pageable)
-                .map(CrewSummaryResponse::from);
-        return CrewListResponse.from(crews);
+        Page<CrewSummary> summaries = sort == CrewSort.DISTANCE
+                ? crewRepository.searchCrewsByDistance(memberId, courseId, code, trimmedKeyword, now, startFrom, startTo,
+                        includeFull, latitude, longitude, pageable)
+                : crewRepository.searchCrews(memberId, courseId, code, trimmedKeyword, now, startFrom, startTo,
+                        includeFull, pageable);
+
+        // 참가 중인 모임은 일반 목록에서 빠지고, 첫 페이지에만 필터와 상관없이 따로 준다 (비로그인이면 없음)
+        List<CrewSummaryResponse> myCrews = (page == 0 && memberId != null)
+                ? crewRepository.findMyUpcomingCrews(memberId, now).stream()
+                        .map(crew -> CrewSummaryResponse.from(crew, now))
+                        .toList()
+                : List.of();
+        return CrewListResponse.from(summaries.map(crew -> CrewSummaryResponse.from(crew, now)), myCrews);
+    }
+
+    // 거리순은 내 위치가 있어야 계산할 수 있다. 위도 -90~90, 경도 -180~180
+    private void validatePosition(Double latitude, Double longitude) {
+        if (latitude == null || longitude == null) {
+            throw new BadRequestException("거리순 정렬에는 내 위치(latitude, longitude)가 필요합니다.");
+        }
+        if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+            throw new BadRequestException("위치 좌표가 올바르지 않습니다.");
+        }
     }
 
     /**
@@ -143,6 +170,7 @@ public class CrewService {
     /**
      * 모임을 저장하고 요청자를 방장이자 첫 참가자로 등록한다
      * 코스 행에 잠금을 건 상태에서 "모임 수 확인 -> 저장"을 해서 동시 요청에도 3개를 넘지 않는다
+     * 방장도 참가자라서 모임 참가와 같은 4시간 간격 규칙을 지켜야 한다 (회원 행을 잠가 참가 요청과 동시에 와도 지킴)
      */
     @Transactional
     public CrewCreateResponse createCrew(Long memberId, CrewCreateRequest request) {
@@ -153,10 +181,10 @@ public class CrewService {
         Integer goalPaceSeconds = toPaceSeconds(request.goalPace());
         int confirmMinutes = resolveConfirmMinutes(request.confirmMinutes());
 
-        /* 코스잠금, 회원, 매너점수 검사 */
+        /* 코스잠금, 회원잠금, 매너점수 검사 (잠금 순서는 모임 참가와 같이 코스·모임 -> 회원) */
         Course course = courseRepository.findByIdForUpdate(request.courseId())
                 .orElseThrow(() -> new NotFoundException("코스를 찾을 수 없습니다."));
-        Member member = memberRepository.findById(memberId)
+        Member member = memberRepository.findByIdForUpdate(memberId)
                 .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
         validateMannerLimit(memberId, request.mannerLimit());
 
@@ -165,12 +193,18 @@ public class CrewService {
             throw new ConflictException("같은 코스·같은 출발 시간에는 모임을 " + MAX_CREWS_PER_COURSE_AND_TIME + "개까지 개설할 수 있습니다.");
         }
 
+        /* 참가 중인 모임과 출발 시각 4시간 간격 */
+        if (crewParticipantRepository.existsJoinedCrewNear(memberId, startAt)) {
+            throw new ConflictException("참가 중인 모임과 출발 시간이 4시간 이상 차이 나야 모임을 개설할 수 있습니다.");
+        }
+
         List<String> nicknameList = crewNicknameGenerator.generate(maxParticipants);
 
         /*저장하고 응답 만들기*/
         Crew crew = crewRepository.save(Crew.builder()
                 .course(course)
-                .name(request.crewName())
+                // 모임 이름은 사용자가 정하지 않고 코스 이름을 그대로 쓴다 (요청의 crewName 은 쓰지 않음)
+                .name(course.getName())
                 .startAt(startAt)
                 .mannerscoreLimit(request.mannerLimit())
                 .goalPaceSeconds(goalPaceSeconds)

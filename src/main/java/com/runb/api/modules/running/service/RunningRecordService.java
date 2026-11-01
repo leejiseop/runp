@@ -4,8 +4,11 @@ import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.global.dto.CoordinateResponse;
 import com.runb.api.global.util.DistanceUtils;
 import com.runb.api.modules.crew.entity.Crew;
+import com.runb.api.modules.crew.entity.CrewParticipant;
+import com.runb.api.modules.crew.entity.CrewParticipantId;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.member.entity.Member;
@@ -17,6 +20,7 @@ import com.runb.api.modules.running.dto.MyRunningRecordListResponse;
 import com.runb.api.modules.running.dto.MyRunningRecordResponse;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
+import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartRequest;
 import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
@@ -75,6 +79,44 @@ public class RunningRecordService {
     private final CourseMatchService courseMatchService;    // 경로로 완주 판정 (GPS 코스 완주 기록과 같은 기준)
     private final CourseRepository courseRepository;    // 완주하면 코스 완주 수 +1
     private final Clock clock;
+
+    /**
+     * 모임 러닝 준비 정보: 준비·진행 화면이 시작 가능 시간, 출발·도착 반경을 서버와 같은 값으로 그리게 한다.
+     * 시작·종료 판정과 같은 모임 일정(findSchedule)·상수를 쓴다. 최종 판단은 시작·종료 요청에서 다시 한다.
+     * 실패: 404(모임 없음·삭제됨) · 403(참가자 아님·참가 취소) · 400(약속 시간·좌표가 없는 모임)
+     */
+    public RunningReadyResponse getReady(Long crewId, Long memberId) {
+        // findSchedule 은 종료를 위해 삭제된 모임도 돌려주므로 여기서 거른다
+        CrewSchedule crew = runningCrewScheduleRepository.findSchedule(crewId)
+                .filter(schedule -> schedule.getDeletedAt() == null)
+                .orElseThrow(() -> new NotFoundException("모임을 찾을 수 없습니다."));
+        // 참가 확인과 내 모임 닉네임 조회를 한 번에 한다 (참가 취소한 사람은 참가자가 아님)
+        CrewParticipant me = crewParticipantRepository.findById(new CrewParticipantId(crewId, memberId))
+                .filter(participant -> participant.getCanceledAt() == null)
+                .orElseThrow(() -> new ForbiddenException("모임 참가자만 이용할 수 있습니다."));
+
+        OffsetDateTime startAt = crew.getStartAt() == null
+                ? null
+                : OffsetDateTime.ofInstant(crew.getStartAt(), clock.getZone());
+        OffsetDateTime deadline = finishDeadlineAt(startAt); // 약속 시간이 없으면 400
+        if (crew.getStartLatitude() == null || crew.getStartLongitude() == null
+                || crew.getEndLatitude() == null || crew.getEndLongitude() == null) {
+            throw new BadRequestException(CREW_POINT_MISSING_MESSAGE);
+        }
+
+        return new RunningReadyResponse(
+                crewId,
+                crew.getCourseId(),
+                startAt,
+                startAt.minus(START_OPEN_BEFORE),
+                deadline,
+                new CoordinateResponse(crew.getStartLatitude(), crew.getStartLongitude()),
+                new CoordinateResponse(crew.getEndLatitude(), crew.getEndLongitude()),
+                ALLOWED_RADIUS_METERS,
+                OffsetDateTime.now(clock),
+                me.getRandomNickname()
+        );
+    }
 
     @Transactional
     public RunningStartResponse start(Long crewId, Long memberId, RunningStartRequest request) {
