@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /**
- * 이메일 인증번호 남은 시간 (아이디 찾기 · 비밀번호 찾기 공통)
+ * 이메일 인증번호 남은 시간 (회원가입 · 아이디 찾기 · 비밀번호 찾기 공통)
  * 인증번호를 보낸 뒤 start(서버 응답 { expiresIn, resendAvailableIn }) 를 부르면 1초마다 다시 계산해요.
  *
  * sent: 인증번호를 보냈는지

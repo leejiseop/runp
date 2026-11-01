@@ -44,7 +44,8 @@ const useAuthStore = create(
         set({ user: member, accessToken: tokens.accessToken })
       },
 
-      // POST /api/members ({ loginId, password, email, phone, agreedTerms: ['SERVICE', ...] })
+      // POST /api/members ({ loginId, password, email, emailVerificationToken, phone, agreedTerms: ['SERVICE', ...] })
+      // emailVerificationToken 은 이메일 인증을 마치고 받은 값이에요 (components/auth/SignupEmailVerification.jsx)
       // 가입에 성공하면 같은 아이디·비밀번호로 바로 로그인해요.
       signup: async (payload) => {
         await apiClient.post('/api/members', payload)

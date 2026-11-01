@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { Button, Input, PageTitle, Tabs } from '@/components/common'
+import SignupEmailVerification from '@/components/auth/SignupEmailVerification'
 import SocialLogin from '@/components/auth/SocialLogin'
 import TermsAgreement from '@/components/auth/TermsAgreement'
 import { findAccountPath, PATHS } from '@/constants/navigation'
@@ -21,6 +22,8 @@ const AUTH_TABS = [
 // 비밀번호·이메일 규칙은 비밀번호 변경·아이디 찾기 화면과 같이 쓰려고 constants/user.js 에 있어요.
 const LOGIN_ID_RULE = /^[a-z0-9]{4,20}$/ // 영문 소문자·숫자 4~20자
 const PHONE_RULE = /^01[016789]-\d{4}-\d{4}$/ // 010-1234-5678 (가운데 4자리 고정)
+// 서버(runp-api SignupEmailService)가 이메일 인증 토큰이 만료됐을 때 보내는 문구
+const EMAIL_VERIFICATION_EXPIRED_MESSAGE = '이메일 인증이 만료되었습니다. 이메일 인증을 다시 해 주세요.'
 
 /** 입력을 시작했는데 규칙에 맞지 않을 때만 에러 문구 */
 const errorOf = (value, rule, message) => (value && !rule.test(value) ? message : '')
@@ -119,6 +122,7 @@ function SignupForm() {
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
   const [email, setEmail] = useState('')
+  const [emailVerificationToken, setEmailVerificationToken] = useState(null) // 이메일 인증을 마치면 받아요
   const [phone, setPhone] = useState('')
   const [agreedTerms, setAgreedTerms] = useState([]) // 동의한 약관 key 목록
   const signupTerms = useSignupTerms() // 동의 항목 약관과 필수 여부 (서버 값)
@@ -138,7 +142,13 @@ function SignupForm() {
   const requiredAgreed =
     signupTerms.status === 'idle' &&
     signupTerms.terms.filter((item) => item.mandatory).every((item) => agreedTerms.includes(item.key))
-  const canSubmit = allFilled && noErrors && requiredAgreed && !submitting
+  const canSubmit = allFilled && noErrors && emailVerificationToken && requiredAgreed && !submitting
+
+  // 인증한 이메일에만 토큰을 쓸 수 있어요 → 이메일을 고치면 인증을 다시 해요
+  const changeEmail = (value) => {
+    setEmail(value)
+    setEmailVerificationToken(null)
+  }
 
   /**
    * 
@@ -164,12 +174,15 @@ function SignupForm() {
         loginId,
         password,
         email: email.trim(),
+        emailVerificationToken,
         phone,
         agreedTerms: agreedTerms.map((key) => TERMS[key].type), // 서버 TermsType 값으로 보내요 (예: 'SERVICE')
       })
       navigate(PATHS.MYPAGE, { replace: true })//회원가입 -> 자동로그인 -> 마이페이지로 이동
     } catch (error) {
       console.error('회원가입 요청 실패:', error)
+      // 이메일 인증 토큰(30분)이 만료됐으면 인증을 다시 하게 해요
+      if (error.serverMessage === EMAIL_VERIFICATION_EXPIRED_MESSAGE) setEmailVerificationToken(null)
       // 409면 서버 문구 "이미 사용 중인 아이디입니다." 등
       setFormError(getErrorMessage(error, null, '회원가입에 실패했어요. 다시 시도해 주세요.'))
       setSubmitting(false)
@@ -211,15 +224,12 @@ function SignupForm() {
         onChange={(e) => setPasswordConfirm(e.target.value)}
         error={errors.passwordConfirm}
       />
-      <Input
-        label="이메일"
-        type="email"
-        placeholder="runner@runp.kr"
-        maxLength={255}
-        autoComplete="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        error={errors.email}
+      <SignupEmailVerification
+        email={email}
+        onEmailChange={changeEmail}
+        emailError={errors.email}
+        verified={Boolean(emailVerificationToken)}
+        onVerified={setEmailVerificationToken}
       />
       <Input
         label="휴대폰 번호"

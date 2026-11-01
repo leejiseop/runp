@@ -22,6 +22,6 @@ export const PASSWORD_RULE_ERROR = '영문, 숫자, 특수문자를 모두 포�
 // 이메일 형식 — 회원가입·아이디 찾기·비밀번호 찾기에서 같이 써요
 export const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// 아이디·비밀번호 찾기 이메일 인증번호 — 서버 검증(runp-api EmailCodeVerifyRequest)과 같은 값
+// 이메일 인증번호 (회원가입·아이디 찾기·비밀번호 찾기) — 서버 검증(runp-api EmailCodeVerifyRequest)과 같은 값
 export const EMAIL_CODE_RULE = /^\d{6}$/
 export const EMAIL_CODE_LENGTH = 6

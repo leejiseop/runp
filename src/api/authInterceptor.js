@@ -6,6 +6,9 @@ const AUTH_FREE_URLS = [
   '/api/auth/login',
   '/api/auth/refresh',
   '/api/members',
+  // 회원가입 이메일 인증 (api/auth.js)
+  '/api/auth/signup-email/code',
+  '/api/auth/signup-email/verify',
   // 아이디 찾기 · 비밀번호 찾기 (api/auth.js)
   '/api/auth/find-login-id/code',
   '/api/auth/find-login-id',
