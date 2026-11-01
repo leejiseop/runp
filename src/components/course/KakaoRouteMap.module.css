@@ -47,6 +47,46 @@
   background: var(--color-danger);
 }
 
+/* 순환 코스 말풍선: 출발 지점 위에 떴다가 3초 뒤 사라져요 */
+.loopBubble {
+  position: relative;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--color-danger);
+  border-radius: var(--radius-full);
+  transform: translateY(-20px); /* 출발 지점 점 위로 */
+  pointer-events: none; /* 지도 터치를 가로채지 않게 */
+  animation: loopBubbleFade 3s ease forwards;
+}
+
+/* 말풍선 꼬리 */
+.loopBubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: var(--color-danger);
+}
+
+/* 3초 중: 앞 0.2초 나타나고, 뒤 0.5초 사라져요 */
+@keyframes loopBubbleFade {
+  0% {
+    opacity: 0;
+  }
+  7%,
+  83% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* 내 현재 위치 */
 .myDot {
   width: 18px;

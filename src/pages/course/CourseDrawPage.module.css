@@ -1,7 +1,9 @@
 /* 코스 직접 그리기 화면 */
 .hint {
+  min-height: 3em; /* 두 줄 높이로 고정: 문구가 짧아져도 지도가 위아래로 움직이지 않게 */
   margin-bottom: var(--space-3);
   font-size: var(--font-size-sm);
+  line-height: 1.5;
   color: var(--color-text-sub);
 }
 
@@ -40,7 +42,7 @@
   color: var(--color-primary);
 }
 
-/* 처음 5초 동안 지도 가운데에 뜨는 그리기 규칙 안내 (지도 터치는 그대로 돼요) */
+/* 처음 5초 동안 지도 가운데에 떴다가 서서히 사라지는 그리기 규칙 안내 (지도 터치는 그대로 돼요) */
 .guide {
   position: absolute;
   top: 50%;
@@ -53,7 +55,7 @@
   border-radius: var(--radius-lg);
   transform: translate(-50%, -50%);
   pointer-events: none;
-  animation: guideFadeIn 0.2s ease;
+  animation: guideFade 5s ease forwards; /* 끝나면 CourseDrawPage 의 onAnimationEnd 가 숨겨요 */
 }
 
 .guideList {
@@ -66,8 +68,16 @@
   list-style: disc;
 }
 
-@keyframes guideFadeIn {
-  from {
+/* 5초 중: 앞 0.2초 나타나고, 뒤 0.5초 사라져요 */
+@keyframes guideFade {
+  0% {
+    opacity: 0;
+  }
+  4%,
+  90% {
+    opacity: 1;
+  }
+  100% {
     opacity: 0;
   }
 }
