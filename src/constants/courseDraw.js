@@ -1,3 +1,5 @@
+import { GPS_COURSE_ERROR_MESSAGES } from './gpsCourse'
+
 // 코스 직접 그리기 규칙 (hooks/useCourseDrawer.js 에서 사용)
 export const LOOP_RADIUS_M = 30 // 출발 지점에서 이 거리 안을 터치하면 출발 지점으로 이어서 순환 코스 완성
 export const MAX_DRAW_POINTS = 20 // 찍을 수 있는 지점 개수 상한 (경로 API 호출 횟수 제한). 순환 코스로 출발 지점에 잇는 터치는 개수에 안 세요
@@ -31,4 +33,14 @@ export const ROUTE_ERROR_MESSAGES = {
     title: '경로를 불러오지 못했어요',
     description: '방금 찍은 지점은 취소했어요. 지점을 다시 찍어 주세요.',
   },
+}
+
+// 그리기 코스 등록 실패 안내 (서버 message → 문구). 이미지 관련 문구는 GPS 등록과 같아요
+export const DRAW_COURSE_ERROR_MESSAGES = {
+  ...GPS_COURSE_ERROR_MESSAGES,
+  'Bad Request - COURSE_DISTANCE_TOO_SHORT': `${MIN_DRAW_COURSE_KM}km 이상 그려야 코스로 만들 수 있어요.`,
+  COURSE_DISTANCE_MISMATCH: '코스 거리를 확인하지 못했어요. 다시 그려 주세요.',
+  COURSE_LOCATION_NOT_FOUND: '서울을 지나는 코스만 만들 수 있어요.',
+  INVALID_TAG_CATEGORY: '태그를 확인하지 못했어요. 태그를 다시 골라 주세요.',
+  TAG_NOT_FOUND: '없는 태그예요. 태그를 다시 골라 주세요.',
 }

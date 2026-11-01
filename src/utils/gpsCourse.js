@@ -217,6 +217,25 @@ export const refineRunPath = (points) => {
   return refined.map(({ lat, lng, time }) => ({ latitude: lat, longitude: lng, time: toIsoTime(time) }))
 }
 
+/**
+ * 직접 그린 경로 -> 서버 형식 { latitude, longitude } (2000개 이하)
+ * 보행자 도로를 따라온 경로라 튄 점 제거는 하지 않아요 (막다른 길을 갔다 오는 구간이 튄 점으로 지워질 수 있어요)
+ * 2000개를 넘을 때만 간격을 넓혀 줄여요
+ *
+ * [부르는 곳] CourseConfirmPage.jsx (그리기 코스 등록)
+ * @param {Array<{lat: number, lng: number}>} points 그린 경로
+ * @returns {Array<{latitude: number, longitude: number}>} 서버로 보낼 좌표
+ */
+export const toDrawCoursePath = (points) => {
+  let intervalM = 0
+  let path = points
+  while (path.length > MAX_PATH_POINTS) {
+    intervalM += INTERVAL_STEP_M
+    path = thinByDistance(points, intervalM)
+  }
+  return path.map(({ lat, lng }) => ({ latitude: lat, longitude: lng }))
+}
+
 // 밀리초 시각 -> "2026-10-30T01:23:45.000Z" (없으면 null)
 const toIsoTime = (time) => (time ? new Date(time).toISOString() : null)
 
