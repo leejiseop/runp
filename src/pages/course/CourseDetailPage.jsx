@@ -283,17 +283,6 @@ export default function CourseDetailPage() {
                         <Icon name="mapPin" size={14} />
                         서울 · {course.locationName}
                     </p>
-                    {/* 하트를 누르면 좋아요 등록·취소 (비로그인이면 로그인 안내 창) */}
-                    <button
-                        type="button"
-                        className={styles.likeChip}
-                        onClick={toggleLike}
-                        disabled={liking}
-                        aria-pressed={course.liked}
-                    >
-                        <Icon name="heart" size={14} filled={course.liked} className={course.liked ? styles.liked : ''} />
-                        좋아요 {formatNumber(course.likeCount)}
-                    </button>
                 </div>
                 {course.tags.length > 0 && (
                     <ul className={styles.tags}>
@@ -376,9 +365,24 @@ export default function CourseDetailPage() {
             </section>
 
             <BottomCTA>
-                <Button size="lg" fullWidth leftIcon="users" to={meetingCreatePath(course.courseId)}>
-                    함께 뛸 사람 모집하기
-                </Button>
+                {/* 왼쪽 좋아요 버튼 + 오른쪽 모집하기 버튼 */}
+                <div className={styles.ctaRow}>
+                    {/* 하트를 누르면 좋아요 등록·취소 (비로그인이면 로그인 안내 창) */}
+                    <button
+                        type="button"
+                        className={`${styles.likeButton} ${course.liked ? styles.likeOn : ''}`}
+                        onClick={toggleLike}
+                        disabled={liking}
+                        aria-pressed={course.liked}
+                        aria-label="좋아요"
+                    >
+                        <Icon name="heart" size={22} filled={course.liked} />
+                        {formatNumber(course.likeCount)}
+                    </button>
+                    <Button size="lg" fullWidth leftIcon="users" to={meetingCreatePath(course.courseId)}>
+                        함께 뛸 사람 모집하기
+                    </Button>
+                </div>
             </BottomCTA>
 
             <ReviewModal open={reviewOpen} onClose={closeReview} courseId={course.courseId} />
