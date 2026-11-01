@@ -3,6 +3,7 @@ package com.runb.api.modules.member.service;
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.modules.auth.oauth.OAuthProvider;
 import com.runb.api.modules.auth.service.AuthService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
@@ -11,7 +12,9 @@ import com.runb.api.modules.member.dto.MemberSignupResponse;
 import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.entity.Member;
+import com.runb.api.modules.member.entity.MemberSocialAccount;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.member.repository.MemberSocialAccountRepository;
 import com.runb.api.modules.terms.entity.TermsType;
 import com.runb.api.modules.terms.service.MemberTermsService;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +46,9 @@ class MemberServiceTest {
     private MemberRepository memberRepository;
 
     @Mock
+    private MemberSocialAccountRepository memberSocialAccountRepository;
+
+    @Mock
     private MannerscoreRepository mannerscoreRepository;
 
     @Mock
@@ -57,7 +63,8 @@ class MemberServiceTest {
 
     @BeforeEach
     void setUp() {
-        memberService = new MemberService(memberRepository, mannerscoreRepository, memberTermsService, passwordEncoder, authService);
+        memberService = new MemberService(memberRepository, memberSocialAccountRepository, mannerscoreRepository,
+                memberTermsService, passwordEncoder, authService);
     }
 
     private MemberSignupRequest request(String loginId, String email, List<TermsType> agreedTerms) {
@@ -210,6 +217,66 @@ class MemberServiceTest {
         assertThat(member.getLoginId()).isEqualTo("runner01");
         assertThat(member.getDeletedAt()).isNull();
         verify(authService, never()).logout(any());
+    }
+
+    @Test
+    void 비밀번호가_있는_회원이_비밀번호_없이_탈퇴하면_400() {
+        Member member = savedMember();
+        when(memberRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(member));
+
+        assertThatThrownBy(() -> memberService.withdraw(1L, new MemberWithdrawRequest(null)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("비밀번호를 입력해 주세요.");
+        assertThat(member.getDeletedAt()).isNull();
+    }
+
+    private Member socialMember() {
+        return Member.builder()
+                .id(2L)
+                .loginId("google_3f9a0c1b7e2d")
+                .email("runner@gmail.com")
+                .build();
+    }
+
+    @Test
+    void 소셜_가입_회원은_비밀번호_없이_탈퇴하고_소셜_연동도_지운다() {
+        Member member = socialMember();
+        MemberSocialAccount account = MemberSocialAccount.builder()
+                .id(10L).member(member).provider(OAuthProvider.GOOGLE).providerId("google-sub-123").build();
+        when(memberRepository.findByIdAndDeletedAtIsNull(2L)).thenReturn(Optional.of(member));
+        when(memberSocialAccountRepository.findAllByMemberIdAndDeletedAtIsNull(2L)).thenReturn(List.of(account));
+
+        memberService.withdraw(2L, new MemberWithdrawRequest(null));
+
+        assertThat(member.getDeletedAt()).isNotNull();
+        assertThat(member.getEmail()).isEqualTo("withdrawn_2@withdrawn.invalid");
+        // 구글 sub 도 개인정보라 남기지 않는다
+        assertThat(account.getDeletedAt()).isNotNull();
+        assertThat(account.getProviderId()).isEqualTo("withdrawn_10");
+        verify(authService).logout(2L);
+    }
+
+    @Test
+    void 소셜_가입_회원이_비밀번호를_바꾸려_하면_400() {
+        when(memberRepository.findByIdAndDeletedAtIsNull(2L)).thenReturn(Optional.of(socialMember()));
+
+        assertThatThrownBy(() -> memberService.changePassword(2L, new PasswordChangeRequest("runP@1234", "newPass@123")))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void 소셜_가입은_비밀번호와_휴대폰_없이_자동_아이디로_저장하고_매너_점수와_약관을_저장한다() {
+        when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Member member = memberService.socialSignup(OAuthProvider.GOOGLE, "runner@gmail.com",
+                List.of(TermsType.SERVICE, TermsType.SERVICE));
+
+        assertThat(member.getLoginId()).matches("google_[0-9a-f]{12}");
+        assertThat(member.getEmail()).isEqualTo("runner@gmail.com");
+        assertThat(member.getPassword()).isNull();
+        assertThat(member.getPhone()).isNull();
+        verify(mannerscoreRepository).save(any(Mannerscore.class));
+        verify(memberTermsService).agreeOnSignup(member, EnumSet.of(TermsType.SERVICE));
     }
 
     @Test

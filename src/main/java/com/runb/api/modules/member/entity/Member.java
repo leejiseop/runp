@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.util.UUID;
+
 @Entity
 @Table(name = "member")
 @Getter
@@ -25,14 +27,33 @@ public class Member extends BaseEntity {
     @Column(name = "login_id", length = 50, nullable = false)
     private String loginId;
 
-    @Column(name = "password", length = 255, nullable = false)
+    // 소셜 로그인으로 가입한 회원은 null (비밀번호 찾기로 정하면 아이디 로그인도 할 수 있다)
+    @Column(name = "password", length = 255)
     private String password;
 
     @Column(name = "email", length = 255, nullable = false)
     private String email;
 
-    @Column(name = "phone", length = 20, nullable = false)
+    // 소셜 로그인으로 가입한 회원은 null
+    @Column(name = "phone", length = 20)
     private String phone;
+
+    /**
+     * 소셜 로그인으로 가입: 비밀번호·휴대폰 번호 없이 만든다.
+     * 아이디는 "{제공사}_{난수 12자}" 로 자동으로 만든다 (예: google_3f9a0c1b7e2d).
+     * 일반 가입 아이디는 영문 소문자·숫자만 쓰므로 "_" 가 들어간 이 아이디와 겹치지 않는다.
+     * @param email 소문자로 바꾼 이메일
+     */
+    public static Member socialSignup(String loginIdPrefix, String email) {
+        return Member.builder()
+                .loginId(loginIdPrefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12))
+                .email(email)
+                .build();
+    }
+
+    public boolean hasPassword() {
+        return password != null;
+    }
 
     // 비밀번호 변경. 해시한 값을 받는다 (평문 저장 금지).
     public void changePassword(String encodedPassword) {

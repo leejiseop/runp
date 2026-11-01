@@ -184,15 +184,18 @@ class MemberControllerTest {
     }
 
     @Test
-    void 비밀번호_없이_탈퇴하면_400() throws Exception {
+    void 비밀번호_없이_탈퇴하면_회원에_따라_서비스가_판단한다_비밀번호가_있는_회원은_400() throws Exception {
+        // 소셜 가입 회원은 비밀번호가 없어서 빈 값도 받아 서비스로 넘긴다 (MemberService.withdraw)
         when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+        doThrow(new BadRequestException("비밀번호를 입력해 주세요."))
+                .when(memberService).withdraw(eq(7L), any());
 
         mockMvc.perform(delete("/api/members/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{ \"password\": \"\" }"))
-                .andExpect(status().isBadRequest());
-        verify(memberService, never()).withdraw(any(), any());
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("비밀번호를 입력해 주세요."));
     }
 
     @Test

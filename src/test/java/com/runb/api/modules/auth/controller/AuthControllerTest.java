@@ -1,15 +1,20 @@
 package com.runb.api.modules.auth.controller;
 
 import com.runb.api.config.SecurityConfig;
+import com.runb.api.exception.NotFoundException;
 import com.runb.api.exception.UnauthorizedException;
 import com.runb.api.global.security.JwtProvider;
 import com.runb.api.global.security.RefreshTokenCookie;
 import com.runb.api.modules.auth.dto.AuthResult;
 import com.runb.api.modules.auth.dto.LoginResponse;
+import com.runb.api.modules.auth.dto.OAuthLoginRequest;
 import com.runb.api.modules.auth.dto.TokenResponse;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.OAuthLoginService;
+import com.runb.api.modules.terms.entity.TermsType;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -21,10 +26,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Duration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -53,6 +60,9 @@ class AuthControllerTest {
     @MockitoBean
     private AuthService authService;
 
+    @MockitoBean
+    private OAuthLoginService oAuthLoginService;
+
     private static final String LOGIN_BODY = """
             { "loginId": "runner01", "password": "runP@1234" }
             """;
@@ -61,7 +71,7 @@ class AuthControllerTest {
     void 아이디와_비밀번호로_로그인하면_200과_access_token_을_돌려주고_refresh_token_은_HttpOnly_쿠키로_준다() throws Exception {
         TokenResponse token = TokenResponse.of("access", Duration.ofMinutes(30));
         when(authService.login(any())).thenReturn(new AuthResult<>(
-                new LoginResponse(token, new LoginResponse.MemberInfo(1L, "runner01", "runner@runp.kr")),
+                new LoginResponse(token, new LoginResponse.MemberInfo(1L, "runner01", "runner@runp.kr", true)),
                 "refresh"
         ));
 
@@ -106,6 +116,54 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.code").value(401))
                 .andExpect(jsonPath("$.message").value("아이디 또는 비밀번호가 올바르지 않습니다."))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void 구글_로그인은_로그인_없이_호출하고_아이디_로그인과_같은_응답과_refresh_token_쿠키를_받는다() throws Exception {
+        TokenResponse token = TokenResponse.of("access", Duration.ofMinutes(30));
+        when(oAuthLoginService.login(eq("google"), any())).thenReturn(new AuthResult<>(
+                new LoginResponse(token, new LoginResponse.MemberInfo(2L, "google_3f9a0c1b7e2d", "runner@gmail.com", false)),
+                "refresh"
+        ));
+
+        mockMvc.perform(post("/api/auth/oauth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"token\": \"google-id-token\", \"agreedTerms\": [\"SERVICE\"] }"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token.accessToken").value("access"))
+                .andExpect(jsonPath("$.data.member.email").value("runner@gmail.com"))
+                .andExpect(jsonPath("$.data.member.hasPassword").value(false))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                        containsString("refresh_token=refresh"),
+                        containsString("HttpOnly")
+                )));
+
+        ArgumentCaptor<OAuthLoginRequest> request = ArgumentCaptor.forClass(OAuthLoginRequest.class);
+        verify(oAuthLoginService).login(eq("google"), request.capture());
+        assertThat(request.getValue().token()).isEqualTo("google-id-token");
+        assertThat(request.getValue().agreedTerms()).containsExactly(TermsType.SERVICE);
+    }
+
+    @Test
+    void 가입되지_않은_구글_계정이면_404와_메시지를_돌려주고_쿠키를_주지_않는다() throws Exception {
+        when(oAuthLoginService.login(eq("google"), any()))
+                .thenThrow(new NotFoundException("가입되지 않은 계정입니다. 약관에 동의하고 가입해 주세요."));
+
+        mockMvc.perform(post("/api/auth/oauth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"token\": \"google-id-token\" }"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("가입되지 않은 계정입니다. 약관에 동의하고 가입해 주세요."))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void 구글_토큰이_비어_있으면_400() throws Exception {
+        mockMvc.perform(post("/api/auth/oauth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"token\": \"\" }"))
+                .andExpect(status().isBadRequest());
+        verify(oAuthLoginService, never()).login(any(), any());
     }
 
     @Test
