@@ -47,7 +47,8 @@ const ALREADY_LEFT_ERRORS = ['NOT_CREW_PARTICIPANT', 'CREW_NOT_FOUND']
 
 export default function MeetingListPage() {
   const navigate = useNavigate()
-  const isLoggedIn = useAuthStore((state) => state.user !== null)
+  const myId = useAuthStore((state) => state.user?.id ?? null)
+  const isLoggedIn = myId !== null
   // 코스 상세의 "이 코스에서 모집중 > 전체보기"로 들어오면 주소에 ?courseId=코스번호 가 붙음 -> 그 코스 모임만 보임
   const [searchParams, setSearchParams] = useSearchParams()
   const courseId = searchParams.get('courseId') ?? '' // 없으면 '' (전체 모임)
@@ -131,13 +132,14 @@ export default function MeetingListPage() {
 
   // 코스·검색어·자치구·정렬·마감 제외(·거리순이면 내 위치)가 바뀌면 첫 페이지부터 다시 불러옴
   // 거리순인데 아직 내 위치를 모르면 위치를 받은 뒤에 불러옴
+  // 로그인·로그아웃해도 다시 불러와요 (비로그인으로 보던 목록에 참가 여부·참가 중인 모임을 반영)
   const fetchFirstPage = useEffectEvent(() => {
     if (sort === 'DISTANCE' && !myPosition) return
     fetchCrews(0)
   })
   useEffect(() => {
     fetchFirstPage()
-  }, [courseId, searchKeyword, locationCode, sort, hideFull, myPosition])
+  }, [courseId, searchKeyword, locationCode, sort, hideFull, myPosition, myId])
 
   // 내 위치를 한 번 가져옴. 못 가져오면 안내하고 출발 예정순으로 돌아감
   const requestMyPosition = () => {
