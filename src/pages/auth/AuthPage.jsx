@@ -19,7 +19,7 @@ const AUTH_TABS = [
 // 회원가입 입력 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 바꿀 때는 양쪽을 같이 바꿔요.
 // 비밀번호·이메일 규칙은 비밀번호 변경·아이디 찾기 화면과 같이 쓰려고 constants/user.js 에 있어요.
 const LOGIN_ID_RULE = /^[a-z0-9]{4,20}$/ // 영문 소문자·숫자 4~20자
-const PHONE_RULE = /^01[016789]-\d{3,4}-\d{4}$/ // 010-1234-5678
+const PHONE_RULE = /^01[016789]-\d{4}-\d{4}$/ // 010-1234-5678 (가운데 4자리 고정)
 
 /** 입력을 시작했는데 규칙에 맞지 않을 때만 에러 문구 */
 const errorOf = (value, rule, message) => (value && !rule.test(value) ? message : '')
