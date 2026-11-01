@@ -24,6 +24,8 @@ const LOGIN_ID_RULE = /^[a-z0-9]{4,20}$/ // 영문 소문자·숫자 4~20자
 const PHONE_RULE = /^01[016789]-\d{4}-\d{4}$/ // 010-1234-5678 (가운데 4자리 고정)
 // 서버(runp-api SignupEmailService)가 이메일 인증 토큰이 만료됐을 때 보내는 문구
 const EMAIL_VERIFICATION_EXPIRED_MESSAGE = '이메일 인증이 만료되었습니다. 이메일 인증을 다시 해 주세요.'
+// 회원가입 이메일 인증을 쓰는지 — 개발·시연 중에는 꺼 둬요 (.env.example 참고). 서버의 SIGNUP_EMAIL_VERIFICATION_ENABLED 와 같이 켜요.
+const EMAIL_VERIFICATION_ENABLED = import.meta.env.VITE_SIGNUP_EMAIL_VERIFICATION === 'true'
 
 /** 입력을 시작했는데 규칙에 맞지 않을 때만 에러 문구 */
 const errorOf = (value, rule, message) => (value && !rule.test(value) ? message : '')
@@ -142,7 +144,8 @@ function SignupForm() {
   const requiredAgreed =
     signupTerms.status === 'idle' &&
     signupTerms.terms.filter((item) => item.mandatory).every((item) => agreedTerms.includes(item.key))
-  const canSubmit = allFilled && noErrors && emailVerificationToken && requiredAgreed && !submitting
+  const emailVerified = !EMAIL_VERIFICATION_ENABLED || Boolean(emailVerificationToken)
+  const canSubmit = allFilled && noErrors && emailVerified && requiredAgreed && !submitting
 
   // 인증한 이메일에만 토큰을 쓸 수 있어요 → 이메일을 고치면 인증을 다시 해요
   const changeEmail = (value) => {
@@ -224,13 +227,26 @@ function SignupForm() {
         onChange={(e) => setPasswordConfirm(e.target.value)}
         error={errors.passwordConfirm}
       />
-      <SignupEmailVerification
-        email={email}
-        onEmailChange={changeEmail}
-        emailError={errors.email}
-        verified={Boolean(emailVerificationToken)}
-        onVerified={setEmailVerificationToken}
-      />
+      {EMAIL_VERIFICATION_ENABLED ? (
+        <SignupEmailVerification
+          email={email}
+          onEmailChange={changeEmail}
+          emailError={errors.email}
+          verified={Boolean(emailVerificationToken)}
+          onVerified={setEmailVerificationToken}
+        />
+      ) : (
+        <Input
+          label="이메일"
+          type="email"
+          placeholder="runner@runp.kr"
+          maxLength={255}
+          autoComplete="email"
+          value={email}
+          onChange={(e) => changeEmail(e.target.value)}
+          error={errors.email}
+        />
+      )}
       <Input
         label="휴대폰 번호"
         type="tel"
