@@ -40,6 +40,38 @@
   color: var(--color-primary);
 }
 
+/* 처음 5초 동안 지도 가운데에 뜨는 그리기 규칙 안내 (지도 터치는 그대로 돼요) */
+.guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1; /* 카카오맵 위로 */
+  width: calc(100% - var(--space-6) * 2);
+  padding: var(--space-4) var(--space-5);
+  color: #fff;
+  background: rgba(17, 24, 39, 0.65);
+  border-radius: var(--radius-lg);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: guideFadeIn 0.2s ease;
+}
+
+.guideList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  list-style: disc;
+}
+
+@keyframes guideFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
 /* 경로를 찾는 중 */
 .routing {
   color: var(--color-primary);
