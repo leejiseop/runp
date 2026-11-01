@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { createCrew } from '@/api/crews'
+import { getMyMannerscore } from '@/api/mannerscores'
 import { Button, Card, EmptyState, Input, MapThumbnail, Modal, Notice, SelectSheet, Stepper } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
@@ -17,13 +18,12 @@ import {
   MIN_MEETING_MEMBERS,
   START_TIME_STEP_MINUTES,
 } from '@/constants/meeting'
-import { courseDetailPath, meetingRoomPath, PATHS } from '@/constants/navigation'
-import { CURRENT_USER, MAX_MANNER_SCORE, MIN_MANNER_SCORE } from '@/constants/user'
+import { courseDetailPath, PATHS } from '@/constants/navigation'
+import { MAX_MANNER_SCORE, MIN_MANNER_SCORE } from '@/constants/user'
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useAuthStore from '@/stores/useAuthStore'
-import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatDuration, formatPace, toPaceText } from '@/utils/format'
-import { findMyActiveMeeting, getTodayString } from '@/utils/meeting'
+import { getTodayString } from '@/utils/meeting'
 import styles from './MeetingCreatePage.module.css'
 
 // 목표 페이스: 3'00" ~ 9'00" 를 10초 단위로 골라요
@@ -36,12 +36,21 @@ const PACE_OPTIONS = Array.from({ length: (MAX_PACE_SEC - MIN_PACE_SEC) / PACE_S
   return { value: sec, label: formatPace(sec) }
 })
 
-// 기본 출발 시간. 오늘 이 시간이 이미 지났으면 내일 날짜로 시작해요
-const DEFAULT_TIME = '06:30'
-const getDefaultDate = () => {
-  const today = getTodayString()
-  return new Date(`${today}T${DEFAULT_TIME}`) > new Date() ? today : getTodayString(1)
+// 기본 출발 일시: 지금부터 1시간 뒤를 5분 단위로 올림 (예: 14:23 → 오늘 15:25). 자정을 넘으면 다음 날이에요
+const DEFAULT_START_AFTER_MINUTES = 60
+const pad = (n) => String(n).padStart(2, '0')
+const getDefaultStart = () => {
+  const stepMs = START_TIME_STEP_MINUTES * 60 * 1000
+  const start = new Date(Math.ceil((Date.now() + DEFAULT_START_AFTER_MINUTES * 60 * 1000) / stepMs) * stepMs)
+  return {
+    date: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+    time: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
+  }
 }
+
+// 매너점수 제한 기본값: 내 매너점수를 5점 단위로 내림 (예: 90~94점 → 90, 137점 → 135). 내 점수보다 높을 수 없어요
+const toDefaultMannerLimit = (score) =>
+  Math.min(MAX_MANNER_SCORE, Math.max(MIN_MANNER_SCORE, Math.floor(score / MANNER_LIMIT_STEP) * MANNER_LIMIT_STEP))
 
 // 모임명은 화면에서 받지 않고 "코스명 10/30 06:30" 으로 만들어요 (서버 최대 30자)
 const CREW_NAME_MAX_LENGTH = 30
@@ -74,15 +83,15 @@ export default function MeetingCreatePage() {
   // 코스는 코스 상세 API(GET /api/courses/:id)에서 받아요: courseName · distanceM · courseType · startPoint · endPoint · path
   const { course, status: courseStatus } = useCourseDetail(Number(searchParams.get('courseId')))
   const isLoggedIn = useAuthStore((state) => state.user !== null)
-  // TODO: 모임 목록·모임방 API 연동 후 서버 기준으로 교체 (지금은 임시 데이터로 참가 중인 모임을 확인해요)
-  // 모임은 한 번에 하나만: 이미 참가 중이면 개설할 수 없어요 (개설하면 방장으로 자동 참가되니까)
-  const myMeeting = useMeetingStore((state) => findMyActiveMeeting(state.meetings, CURRENT_USER.name))
+  // 참가 중인 모임과의 4시간 간격 규칙은 서버가 개설할 때 검사하고, 걸리면 그 이유를 submitError 로 보여줘요
 
   const today = getTodayString() // 날짜 입력의 최솟값
-  const [date, setDate] = useState(getDefaultDate)
-  const [time, setTime] = useState(DEFAULT_TIME)
+  const [defaultStart] = useState(getDefaultStart)
+  const [date, setDate] = useState(defaultStart.date)
+  const [time, setTime] = useState(defaultStart.time)
   const [paceSec, setPaceSec] = useState(DEFAULT_PACE_SEC)
   const [mannerLimit, setMannerLimit] = useState(DEFAULT_MANNER_LIMIT)
+  const mannerLimitTouched = useRef(false) // 사용자가 직접 바꿨으면 내 점수를 받아도 덮어쓰지 않아요
   const [confirmMinutes, setConfirmMinutes] = useState(DEFAULT_CONFIRM_MINUTES)
   const [max, setMax] = useState(MAX_MEETING_MEMBERS)
   // 출발지·도착지: 방장이 지도에서 고른 값, 고르지 않았으면 코스의 출발지·도착지 (없으면 경로의 처음·끝 점)
@@ -93,6 +102,25 @@ export default function MeetingCreatePage() {
   const [pointDraft, setPointDraft] = useState(null) // 지도 창에서 고르는 중인 값 (창이 열려 있으면 null 이 아님)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+
+  // 내 매너점수를 받아 매너점수 제한 기본값으로 (못 받으면 기본 100점 그대로). 사용자가 바꿀 수 있어요
+  useEffect(() => {
+    if (!isLoggedIn) return
+    let ignore = false
+    getMyMannerscore()
+      .then(({ score }) => {
+        if (!ignore && !mannerLimitTouched.current) setMannerLimit(toDefaultMannerLimit(score))
+      })
+      .catch(() => {})
+    return () => {
+      ignore = true
+    }
+  }, [isLoggedIn])
+
+  const changeMannerLimit = (value) => {
+    mannerLimitTouched.current = true
+    setMannerLimit(value)
+  }
 
   // 코스 id 가 없거나 코스를 불러오지 못했을 때 (불러오는 중에는 폼을 보여주고 개설 버튼만 막아요)
   if (courseStatus === 'error' || (courseStatus === 'ready' && !course)) {
@@ -109,7 +137,7 @@ export default function MeetingCreatePage() {
   }
 
   const timeError = validateTime(date, time)
-  const canSubmit = isLoggedIn && !myMeeting && course && meetingPoints && date && time && !timeError && !submitting
+  const canSubmit = isLoggedIn && course && meetingPoints && date && time && !timeError && !submitting
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -182,15 +210,6 @@ export default function MeetingCreatePage() {
           </Notice>
         )}
 
-        {myMeeting && (
-          <Notice title="이미 참가 중인 모임이 있어요">
-            모임은 한 번에 하나만 참가할 수 있어요.{' '}
-            <Link to={meetingRoomPath(myMeeting.id)} className={styles.noticeLink}>
-              참가 중인 모임 보기
-            </Link>
-          </Notice>
-        )}
-
         <Notice title={`최대 ${MAX_MEETING_MEMBERS}명까지 모집할 수 있어요`} />
 
         <div className={styles.pair}>
@@ -225,7 +244,7 @@ export default function MeetingCreatePage() {
                 step={MANNER_LIMIT_STEP}
                 min={MIN_MANNER_SCORE}
                 max={MAX_MANNER_SCORE}
-                onChange={setMannerLimit}
+                onChange={changeMannerLimit}
               />
             </Card>
           </div>
