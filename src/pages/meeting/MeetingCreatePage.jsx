@@ -19,8 +19,7 @@ import {
 } from '@/constants/meeting'
 import { courseDetailPath, meetingRoomPath, PATHS } from '@/constants/navigation'
 import { CURRENT_USER, MAX_MANNER_SCORE, MIN_MANNER_SCORE } from '@/constants/user'
-import { getCourseRoute } from '@/mocks/courseRoutes'
-import { getCourse } from '@/stores/useCourseStore'
+import useCourseDetail from '@/hooks/useCourseDetail'
 import useAuthStore from '@/stores/useAuthStore'
 import useMeetingStore from '@/stores/useMeetingStore'
 import { formatDistance, formatDuration, formatPace, toPaceText } from '@/utils/format'
@@ -72,9 +71,8 @@ const toCoordinate = ({ lat, lng }) => ({ latitude: lat, longitude: lng })
 export default function MeetingCreatePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const course = getCourse(Number(searchParams.get('courseId')))
-  // TODO: 코스 상세 API 연동 후 서버의 path · courseType · startPoint · endPoint 로 교체
-  const route = course ? getCourseRoute(course) : null
+  // 코스는 코스 상세 API(GET /api/courses/:id)에서 받아요: courseName · distanceM · courseType · startPoint · endPoint · path
+  const { course, status: courseStatus } = useCourseDetail(Number(searchParams.get('courseId')))
   const isLoggedIn = useAuthStore((state) => state.user !== null)
   // TODO: 모임 목록·모임방 API 연동 후 서버 기준으로 교체 (지금은 임시 데이터로 참가 중인 모임을 확인해요)
   // 모임은 한 번에 하나만: 이미 참가 중이면 개설할 수 없어요 (개설하면 방장으로 자동 참가되니까)
@@ -87,15 +85,17 @@ export default function MeetingCreatePage() {
   const [mannerLimit, setMannerLimit] = useState(DEFAULT_MANNER_LIMIT)
   const [confirmMinutes, setConfirmMinutes] = useState(DEFAULT_CONFIRM_MINUTES)
   const [max, setMax] = useState(MAX_MEETING_MEMBERS)
-  // 출발지·도착지: 기본값은 코스의 출발지·도착지
-  const [meetingPoints, setMeetingPoints] = useState(() =>
-    route ? { start: route.path[0], end: route.path[route.path.length - 1] } : null,
-  )
+  // 출발지·도착지: 방장이 지도에서 고른 값, 고르지 않았으면 코스의 출발지·도착지 (없으면 경로의 처음·끝 점)
+  const [pickedPoints, setPickedPoints] = useState(null)
+  const meetingPoints =
+    pickedPoints ??
+    (course ? { start: course.startPoint ?? course.path[0], end: course.endPoint ?? course.path.at(-1) } : null)
   const [pointDraft, setPointDraft] = useState(null) // 지도 창에서 고르는 중인 값 (창이 열려 있으면 null 이 아님)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
 
-  if (!course) {
+  // 코스 id 가 없거나 코스를 불러오지 못했을 때 (불러오는 중에는 폼을 보여주고 개설 버튼만 막아요)
+  if (courseStatus === 'error' || (courseStatus === 'ready' && !course)) {
     return (
       <>
         <SubHeader title="모임 개설" />
@@ -109,7 +109,7 @@ export default function MeetingCreatePage() {
   }
 
   const timeError = validateTime(date, time)
-  const canSubmit = isLoggedIn && !myMeeting && date && time && !timeError && !submitting
+  const canSubmit = isLoggedIn && !myMeeting && course && meetingPoints && date && time && !timeError && !submitting
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -119,8 +119,8 @@ export default function MeetingCreatePage() {
     setSubmitError('')
     try {
       await createCrew({
-        courseId: course.id,
-        crewName: makeCrewName(course.title, date, time),
+        courseId: course.courseId,
+        crewName: makeCrewName(course.courseName, date, time),
         crewDate: `${date}T${time}:00`,
         mannerLimit,
         maxParticipants: max,
@@ -131,7 +131,7 @@ export default function MeetingCreatePage() {
       })
       // TODO: 모임방 API 연동 후 응답의 crewId 로 모임방(meetingRoomPath)으로 이동
       // replace: 뒤로 가기를 누르면 개설 폼이 아니라 코스 상세 이전 화면으로 돌아가도록
-      navigate(courseDetailPath(course.id), { replace: true })
+      navigate(courseDetailPath(course.courseId), { replace: true })
     } catch (error) {
       setSubmitError(toCreateErrorMessage(error))
       setSubmitting(false)
@@ -139,7 +139,7 @@ export default function MeetingCreatePage() {
   }
 
   const applyPoints = () => {
-    setMeetingPoints(pointDraft)
+    setPickedPoints(pointDraft)
     setPointDraft(null)
   }
 
@@ -155,16 +155,20 @@ export default function MeetingCreatePage() {
               type="button"
               className={styles.thumb}
               onClick={() => setPointDraft(meetingPoints)}
+              disabled={!course}
               aria-label="코스 이미지 크게 보기 · 출발지와 도착지 설정"
             >
-              <MapThumbnail seed={course.mapSeed} points={route.path} height="100%" />
+              <MapThumbnail seed={course?.courseId ?? 0} points={course?.path} height="100%" />
             </button>
             <div>
               <p className={styles.caption}>선택한 코스</p>
-              <p className={styles.courseTitle}>{course.title}</p>
-              <p className={styles.courseMeta}>
-                {formatDistance(course.distanceKm)} · {formatDuration(course.distanceKm, course.paceSec)}
-              </p>
+              <p className={styles.courseTitle}>{course ? course.courseName : '코스 정보를 불러오는 중이에요…'}</p>
+              {/* 예상 시간은 코스에 페이스 정보가 없어서 지금 고른 목표 페이스로 계산해요 */}
+              {course && (
+                <p className={styles.courseMeta}>
+                  {formatDistance(course.distanceM / 1000)} · {formatDuration(course.distanceM / 1000, paceSec)}
+                </p>
+              )}
             </div>
           </Card>
           <p className={styles.pointHint}>코스의 출발지와 도착지를 수정하고 싶으시면 코스 이미지를 탭하세요.</p>
@@ -187,7 +191,7 @@ export default function MeetingCreatePage() {
           </Notice>
         )}
 
-        <Notice title={`최대 ${MAX_MEETING_MEMBERS}명까지 모집할 수 있어요`}>{course.limitNotice}</Notice>
+        <Notice title={`최대 ${MAX_MEETING_MEMBERS}명까지 모집할 수 있어요`} />
 
         <div className={styles.pair}>
           <Input label="날짜" type="date" leftIcon="calendar" min={today} required value={date} onChange={(e) => setDate(e.target.value)} />
@@ -281,8 +285,8 @@ export default function MeetingCreatePage() {
           </Button>
         }
       >
-        {pointDraft && (
-          <MeetingPointPicker path={route.path} courseType={route.courseType} value={pointDraft} onChange={setPointDraft} />
+        {pointDraft && course && (
+          <MeetingPointPicker path={course.path} courseType={course.courseType} value={pointDraft} onChange={setPointDraft} />
         )}
       </Modal>
     </>

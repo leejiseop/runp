@@ -13,8 +13,10 @@ export const GPS_COURSE_ERROR_MESSAGES = {
     COURSE_DISTANCE_MISMATCH: '기록한 거리를 확인하지 못했어요. 다시 기록해 주세요.', // 서버가 다시 잰 거리와 90~101% 범위를 벗어남
     COURSE_LOCATION_NOT_FOUND: '서울 안에서 달린 코스만 만들 수 있어요.', // 지나간 자치구가 없음
     INVALID_RUN_TIME: '기록 시간이 올바르지 않아요. 다시 기록해 주세요.',
-    INVALID_THUMBNAIL_KEY: '코스 그림을 올리지 못했어요. 다시 시도해 주세요.',
-    INVALID_PHOTO_KEY: '사진을 올리지 못했어요. 다시 선택해 주세요.',
+    // ==== 이미지 키 검사 (서버 ImageKeyValidator, 썸네일/사진 공통이라 어느 쪽인지는 구분 안됨) ====
+    INVALID_IMAGE_KEY: '이미지를 올리지 못했어요. 다시 시도해 주세요.', // 키 형식이 서버 규칙 ({폴더}/{uuid}.{확장자})과 다름
+    IMAGE_NOT_UPLOADED: '이미지를 올리지 못했어요. 다시 시도해 주세요.', // S3에 파일이 실제로 없음
+    INVALID_IMAGE_FILE_SIZE: '사진은 5MB 이하만 올릴 수 있어요.',   // 올라간 파일 크기가 0이거나 5MB 초과
     IMAGE_UPLOAD_FAILED: '사진을 올리지 못했어요. 다시 선택해 주세요.', // api/images.js가 S3 업로드 실패 시 붙이는 값
     INVALID_IMAGE_CONTENT_TYPE: 'JPG, PNG 사진만 올릴 수 있어요.',
     IMAGE_FILE_SIZE_EXCEEDED: '사진은 5MB 이하만 올릴 수 있어요.',

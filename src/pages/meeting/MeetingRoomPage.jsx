@@ -1,9 +1,14 @@
-import { useParams } from 'react-router-dom'
-import { Avatar, Badge, Button, Card, EmptyState, MapThumbnail, SectionHeader } from '@/components/common'
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { getErrorMessage } from '@/api/client'
+import { leaveCrew } from '@/api/crewParticipants'
+import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, Modal, SectionHeader } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import CommentSection from '@/components/meeting/CommentSection'
-import { PATHS } from '@/constants/navigation'
+import { CREW_LEAVE_ERROR_MESSAGES, CREW_LEAVE_FALLBACK_MESSAGE } from '@/constants/meeting'
+import { PATHS, crewRunPath } from '@/constants/navigation'
+import { RUN_START_OPEN_BEFORE_MIN, RUN_TIME_LIMIT_HOURS } from '@/constants/running'
 import useCrewWaitingRoom, { isWaitingRoomClosed } from '@/hooks/useCrewWaitingRoom'
 import useAuthStore from '@/stores/useAuthStore'
 import { formatDayTime, formatDistance, formatPace, formatTimeLeft } from '@/utils/format'
@@ -22,7 +27,7 @@ const formatGoalPace = (goalPace) => {
 /** 참가 확정 마감이 지나면 자리가 남아도 새 참가자를 받지 않아요 */
 const getRecruitBadge = (crew, serverTime) => {
   if (crew.recruitmentStatus === 'FULL' || toMs(serverTime) >= toMs(crew.confirmDeadline)) {
-    return { tone: 'gray', label: '모집 마감' }
+    return { tone: 'gray', label: '마감' }
   }
   return { tone: 'primary', label: '모집중' }
 }
@@ -37,6 +42,36 @@ function Countdown({ crewDate, serverTime, receivedAt }) {
 
   const leftSec = Math.floor((toMs(crewDate) - toMs(serverTime) - (now - receivedAt)) / 1000)
   return leftSec > 0 ? <>출발까지 {formatTimeLeft(leftSec)}</> : <>출발 시간이에요</>
+}
+
+const START_REFRESH_MS = 30 * 1000 // 화면을 열어 둔 채로 약속 5분 전이 돼도 버튼이 나타나게 30초마다 다시 계산
+
+/**
+ * 모임 러닝 [시작하기]: 약속 5분 전 ~ 마감(약속 + 4시간) 사이에만 보여요 → 모임 러닝 준비 화면으로 이동
+ * 지금 시각은 Countdown 과 같이 serverTime + (응답 뒤 흐른 시간) 으로 계산해요 (기기 시계가 틀려도 서버 기준)
+ * 참가 여부는 따로 보지 않아요 — 대기화면은 참가자만 열 수 있고, 최종 판단은 러닝 준비 화면과 서버가 해요
+ * 위치 동의는 이동한 화면의 라우트(RequireLocationConsent)가 확인해요
+ */
+function StartRunButton({ crewId, crewDate, serverTime, receivedAt }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), START_REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [])
+
+  const serverNowMs = toMs(serverTime) + (now - receivedAt)
+  const startMs = toMs(crewDate)
+  const opensAt = startMs - RUN_START_OPEN_BEFORE_MIN * 60 * 1000
+  const closesAt = startMs + RUN_TIME_LIMIT_HOURS * 60 * 60 * 1000
+  if (serverNowMs < opensAt || serverNowMs > closesAt) return null
+
+  return (
+    <BottomCTA>
+      <Button size="lg" fullWidth leftIcon="play" to={crewRunPath(crewId)}>
+        시작하기
+      </Button>
+    </BottomCTA>
+  )
 }
 
 /** 참가자 한 명: 닉네임 아래에 "나", 그 아래에 ⚠(차단한 사용자)·방장 */
@@ -60,6 +95,80 @@ function Participant({ participant }) {
         </span>
       )}
     </li>
+  )
+}
+
+/** 나가기 안내창 문구: 나가는 사람·남은 인원에 따라 서버가 하는 일을 미리 알려줘요 */
+const getLeaveNotice = (participants) => {
+  if (participants.length <= 1) return '남은 참가자가 없어서 모임이 삭제되고, 댓글도 함께 사라져요.'
+  if (participants.find((p) => p.isMe)?.isHost) return '방장 권한은 남은 참가자 중 가장 먼저 들어온 사람에게 넘어가요.'
+  return '참가자 목록에서 빠지고, 남긴 댓글은 그대로 남아요.'
+}
+
+/**
+ * [모임 나가기] → 안내창 [예] → DELETE /api/crews/:crewId/participants/me → 성공하면 모임 목록으로
+ * 참가 확정 시간이 지나면 나갈 수 없어서 버튼 대신 안내만 보여줘요 (서버도 409 로 막아요)
+ */
+function LeaveCrew({ crewId, participants, canLeave }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  const close = () => {
+    if (submitting) return
+    setOpen(false)
+    setError('')
+  }
+
+  const confirm = () => {
+    setSubmitting(true)
+    setError('')
+    leaveCrew(crewId)
+      .then(() => navigate(PATHS.MEETING_LIST, { replace: true }))
+      .catch((e) => {
+        // 이미 참가자가 아니거나 모임이 없어졌으면 나간 것과 같아요
+        if (e.status === 403 || e.status === 404) {
+          navigate(PATHS.MEETING_LIST, { replace: true })
+          return
+        }
+        setSubmitting(false)
+        setError(getErrorMessage(e, CREW_LEAVE_ERROR_MESSAGES, CREW_LEAVE_FALLBACK_MESSAGE))
+      })
+  }
+
+  if (!canLeave) {
+    return <p className={styles.leaveHint}>참가 확정 시간이 지나 모임에서 나갈 수 없어요.</p>
+  }
+
+  return (
+    <>
+      <Button variant="outline" fullWidth onClick={() => setOpen(true)}>
+        모임 나가기
+      </Button>
+      <Modal
+        open={open}
+        onClose={close}
+        title="모임에서 나갈까요?"
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={close} disabled={submitting}>
+              아니요
+            </Button>
+            <Button variant="danger" fullWidth onClick={confirm} disabled={submitting}>
+              {submitting ? '나가는 중…' : '예'}
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.modalText}>{getLeaveNotice(participants)}</p>
+        {error && (
+          <p className={styles.formError} role="alert">
+            {error}
+          </p>
+        )}
+      </Modal>
+    </>
   )
 }
 
@@ -194,8 +303,18 @@ function WaitingRoom({ crewId }) {
       </section>
 
       <div className={styles.section}>
+        <LeaveCrew
+          crewId={crewId}
+          participants={participants}
+          canLeave={toMs(serverTime) < toMs(crew.confirmDeadline)}
+        />
+      </div>
+
+      <div className={styles.section}>
         <CommentSection crewId={crewId} />
       </div>
+
+      <StartRunButton crewId={crewId} crewDate={crew.crewDate} serverTime={serverTime} receivedAt={receivedAt} />
     </>
   )
 }

@@ -1,98 +1,146 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, BottomCTA, Button, Card, EmptyState, Modal, Notice, StatGrid } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
+import Icon from '@/components/icons/Icon'
 import CrewRunMap from '@/components/meeting/CrewRunMap'
+import RunCountdown from '@/components/meeting/RunCountdown'
+import RunGreeting from '@/components/meeting/RunGreeting'
 import { getErrorMessage } from '@/api/client'
 import { finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
 import { PATHS, crewRunPath, meetingRoomPath } from '@/constants/navigation'
 import useCourseDetail from '@/hooks/useCourseDetail'
+import useCrewRunReady from '@/hooks/useCrewRunReady'
 import useCrewRunTracker from '@/hooks/useCrewRunTracker'
 import useCurrentPosition from '@/hooks/useCurrentPosition'
 import useWakeLock from '@/hooks/useWakeLock'
 import useAuthStore from '@/stores/useAuthStore'
 import useCrewRunStore, { getRunDeadlineLocalMs, getRunElapsedSec } from '@/stores/useCrewRunStore'
-import useMeetingStore from '@/stores/useMeetingStore'
-import { formatElapsed, formatPace } from '@/utils/format'
-import { formatMeetingDate } from '@/utils/meeting'
-import { getDistanceM, getFinishMode, getStartAvailability, toFinishBody, toPathBody } from '@/utils/running'
+import { formatDayTime, formatElapsed, formatPace } from '@/utils/format'
+import { getDistanceM, getFinishMode, getServerNowMs, getStartAvailability, toFinishBody, toPathBody } from '@/utils/running'
 import styles from './CrewRunPage.module.css'
 
 /**
  * 모임 러닝 (서버 연동): 준비(개인별 시작) → 진행(일시정지·종료) → 결과
  * 주소: /meetings/:id/crew-run — :id 는 모임 id(crewId)
- * TODO: 모임 상세 API(Tarantoss)가 생기면 mock 모임(useMeetingStore) 대신 서버의 약속 시간·출발지·도착지·참가 여부를 써요
+ * - 약속·시작 가능·마감 시각, 출발·도착 좌표, 반경, 참가 여부(403)는 러닝 준비 정보 API 로 받아요
+ * - 코스 선·이름은 코스 상세 API 로 받아요. 실패해도 러닝은 계속할 수 있어요 (지도에 코스 선만 빠져요)
  */
 export default function CrewRunPage() {
   const crewId = Number(useParams().id)
-  const mockMeeting = useMeetingStore((state) => state.meetings.find((m) => m.id === crewId))
   const run = useCrewRunStore((state) => state.run)
   const result = useCrewRunStore((state) => state.result)
-  // 코스 경로(지도 선)·이름은 코스 상세 API 에서 받아요. 실패해도 러닝은 계속할 수 있어요 (지도에 코스 선만 빠져요)
-  const { course, status: courseStatus } = useCourseDetail(mockMeeting?.courseId)
-
-  if (!mockMeeting) {
-    return (
-      <>
-        <SubHeader title="모임 러닝" />
-        <EmptyState icon="users" title="존재하지 않는 모임이에요" />
-      </>
-    )
-  }
-
-  // 15m 판정·출발/도착 마커는 서버와 같은 모임 좌표로 해요 (모임 좌표는 코스 출발·도착점과 다를 수 있어요 — 순환 코스 등)
-  // 모임 좌표가 없을 때만 코스의 출발·도착점으로 대신해요
-  // TODO: 모임 상세 API(Tarantoss)가 생기면 mock 모임 대신 서버의 모임 좌표를 써요
-  const meeting = {
-    ...mockMeeting,
-    startPoint: mockMeeting.startPoint ?? course?.startPoint ?? null,
-    endPoint: mockMeeting.endPoint ?? course?.endPoint ?? null,
-  }
-  if (!meeting.startPoint || !meeting.endPoint) {
-    return (
-      <>
-        <SubHeader title="모임 러닝" />
-        {courseStatus === 'loading'
-          ? <EmptyState icon="mapPin" title="코스 정보를 불러오는 중이에요" />
-          : <EmptyState icon="mapPin" title="모임 출발지·도착지 정보가 없어요" description="출발지·도착지가 있는 모임에서만 러닝할 수 있어요." />}
-      </>
-    )
-  }
 
   if (result?.crewId === crewId) return <RunResult crewId={crewId} result={result} />
-  if (run?.crewId === crewId) return <RunInProgress meeting={meeting} course={course} run={run} />
-  return <RunReady meeting={meeting} course={course} runningCrewId={run?.crewId ?? null} />
+  if (run?.crewId === crewId) return <RunInProgressScreen crewId={crewId} run={run} />
+  return <RunReadyScreen crewId={crewId} runningCrewId={run?.crewId ?? null} />
 }
 
 const NO_POINTS = [] // 코스 경로·지나온 경로가 없을 때 (매번 새 배열을 만들지 않아 지도를 다시 그리지 않게)
+const READY_REFRESH_MS = 30 * 1000 // 준비 화면을 열어 둔 채로 시작 가능 시각이 돼도 버튼이 켜지게 30초마다 다시 계산
 
-/** 준비: 약속 5분 전 이후 + 출발지 15m 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버) */
-function RunReady({ meeting, course, runningCrewId }) {
+// 준비 정보 API 가 막은 경우 (모임방 대기화면의 CLOSED_MESSAGES 와 같은 모양)
+const READY_CLOSED_MESSAGES = {
+  403: { title: '모임 참가자만 시작할 수 있어요', description: '모임에서 나갔거나 참가하지 않은 모임이에요.' },
+  404: { title: '존재하지 않는 모임이에요', description: '삭제됐거나 없는 모임이에요.' },
+}
+
+function ReadyLoading() {
+  return (
+    <>
+      <SubHeader title="모임 러닝" />
+      <EmptyState icon="mapPin" title="러닝 정보를 불러오는 중이에요" />
+    </>
+  )
+}
+
+/** 준비 정보를 못 받았을 때: 403·404 는 모임 목록으로, 그 외(네트워크·400 등)는 [다시 시도] */
+function ReadyError({ error, reload }) {
+  const closed = READY_CLOSED_MESSAGES[error.status]
+  return (
+    <>
+      <SubHeader title="모임 러닝" />
+      {closed ? (
+        <EmptyState
+          icon="users"
+          title={closed.title}
+          description={closed.description}
+          action={<Button to={PATHS.MEETING_LIST}>모임 목록으로</Button>}
+        />
+      ) : (
+        <EmptyState
+          icon="refresh"
+          title="러닝 정보를 불러오지 못했어요"
+          description={getErrorMessage(error, null, '잠시 후 다시 시도해 주세요.')}
+          action={<Button onClick={reload}>다시 시도</Button>}
+        />
+      )}
+    </>
+  )
+}
+
+/** 준비 화면: 준비 정보 → 코스 상세 순서로 불러와요 */
+function RunReadyScreen({ crewId, runningCrewId }) {
+  const { ready, receivedAt, loading, error, reload } = useCrewRunReady(crewId)
+  const { course } = useCourseDetail(ready?.courseId)
+
+  if (error) return <ReadyError error={error} reload={reload} />
+  if (loading || !ready) return <ReadyLoading />
+  return <RunReady ready={ready} receivedAt={receivedAt} course={course} runningCrewId={runningCrewId} />
+}
+
+/**
+ * 진행 화면: 시작할 때 저장해 둔 준비 정보(좌표·반경·코스 id)로 그려요 → 새로고침 뒤 준비 정보 API 가 실패해도 계속 달려요
+ * 준비 정보 없이 저장된 예전 기록만 준비 정보 API 로 채워요
+ */
+function RunInProgressScreen({ crewId, run }) {
+  const hasSavedInfo = Boolean(run.startPoint && run.endPoint)
+  const { ready, error, reload } = useCrewRunReady(hasSavedInfo ? null : crewId)
+  const info = hasSavedInfo ? run : ready
+  const { course } = useCourseDetail(info?.courseId)
+  // 시작 직후 3·2·1 카운트다운 (새로고침해도 끝나는 시각이 저장돼 있어서 남은 숫자부터 이어서 보여줘요)
+  const [counting, setCounting] = useState(() => run.timerStartMs !== undefined && Date.now() < run.timerStartMs)
+  const finishCountdown = useCallback(() => setCounting(false), [])
+
+  if (counting) return <RunCountdown endsAtMs={run.timerStartMs} onDone={finishCountdown} />
+  if (!info) return error ? <ReadyError error={error} reload={reload} /> : <ReadyLoading />
+  return <RunInProgress info={info} course={course} run={run} />
+}
+
+/**
+ * 준비: 시작 가능 시각(약속 5분 전) 이후 + 출발지 반경 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버)
+ * [러닝 시작] → 인사 화면(서버 요청 없음) → [출발하기] 에서 서버에 시작을 요청해요. 인사 단계는 화면 상태라 새로고침하면 준비로 돌아와요
+ */
+function RunReady({ ready, receivedAt, course, runningCrewId }) {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const startRun = useCrewRunStore((state) => state.startRun)
   const { position, gpsError } = useCurrentPosition()
   const [now, setNow] = useState(() => Date.now())
+  const [greeting, setGreeting] = useState(false) // 인사 화면을 보고 있는지
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const submittingRef = useRef(false) // 버튼 연타 방지 (상태 갱신 전에 두 번 눌려도 한 번만 요청)
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
+    const timer = setInterval(() => setNow(Date.now()), READY_REFRESH_MS)
     return () => clearInterval(timer)
   }, [])
 
-  // TODO: 모임 상세 API 가 생기면 서버의 참가 여부로 교체 (mock 모임은 loginId 로 참가자를 적어 둬요)
-  const joined = user !== null && meeting.participants.includes(user.loginId)
-  const availability = getStartAvailability({ meeting, position, now })
+  // 시간은 서버 기준 (serverTime + 응답 뒤 흐른 시간), 반경은 서버가 준 값 (없으면 화면 기본값)
+  const serverNowMs = getServerNowMs({ serverTime: ready.serverTime, receivedAt, nowMs: now })
+  const radiusM = ready.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M
+  const availability = getStartAvailability({ ready, position, serverNowMs, radiusM })
 
+  // 참가 여부는 준비 정보 API 가 403 으로 막아서 여기서는 따로 보지 않아요
   let blockedReason = null
   if (!user) blockedReason = '로그인하면 러닝을 시작할 수 있어요.'
-  else if (!joined) blockedReason = '모임 참가자만 러닝을 시작할 수 있어요.'
   else if (runningCrewId !== null) blockedReason = '다른 모임에서 러닝 중이에요.'
   else if (!availability.canStart) blockedReason = availability.reason
+  const blockedTitle = availability.closed && blockedReason === availability.reason ? '시작할 수 없어요' : '아직 시작할 수 없어요'
 
+  // [출발하기]: 서버 시작 요청. 성공하면 진행 중 기록이 생겨서 3·2·1 카운트다운 화면으로 바뀌어요
   const handleStart = async () => {
     if (blockedReason || submittingRef.current) return
     submittingRef.current = true
@@ -100,14 +148,14 @@ function RunReady({ meeting, course, runningCrewId }) {
     setError('')
     const startPosition = position // 요청 중에 위치가 바뀌어도 보낸 값을 시작 위치로 저장
     try {
-      const response = await startRunning(meeting.id, {
+      const response = await startRunning(ready.crewId, {
         latitude: startPosition.lat,
         longitude: startPosition.lng,
-        // TODO: 백엔드 refactor/#27 머지 후 좌표 필드 제거 (서버가 모임 출발지를 DB에서 읽어요. 지금 dev 백엔드는 아직 필수)
-        startLatitude: meeting.startPoint.lat,
-        startLongitude: meeting.startPoint.lng,
+        // TODO: 서버는 모임 출발지를 DB에서 읽어서 이 두 값은 받기만 하고 쓰지 않아요 (하위 호환) — 서버 필드 삭제 때 같이 빼요
+        startLatitude: ready.startPoint.lat,
+        startLongitude: ready.startPoint.lng,
       })
-      startRun(response, startPosition)
+      startRun(response, startPosition, ready)
     } catch (e) {
       setError(getErrorMessage(e, null, '러닝을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.'))
     } finally {
@@ -116,21 +164,41 @@ function RunReady({ meeting, course, runningCrewId }) {
     }
   }
 
+  if (greeting) {
+    return (
+      <RunGreeting
+        nickname={ready.myNickname}
+        distanceToStartM={availability.distanceToStartM}
+        radiusM={radiusM}
+        blockedReason={blockedReason}
+        blockedTitle={blockedTitle}
+        gpsError={gpsError}
+        error={error}
+        submitting={submitting}
+        onStart={handleStart}
+        onBack={() => {
+          setGreeting(false)
+          setError('')
+        }}
+      />
+    )
+  }
+
   return (
     <>
       <SubHeader title="RunP" />
       <div className={styles.page}>
         <Card className={styles.info}>
           <h2 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h2>
-          <p className={styles.meta}>약속 {formatMeetingDate(meeting.date, meeting.time)}</p>
+          <p className={styles.meta}>약속 {formatDayTime(ready.startAt)}</p>
         </Card>
 
         {/* 출발 준비 지도: 출발 마커 + 출발 반경 원 + 내 위치만 (코스 선·도착 마커는 진행 화면에서) */}
         <CrewRunMap
           coursePath={NO_POINTS}
-          startPoint={meeting.startPoint}
+          startPoint={ready.startPoint}
           endPoint={null}
-          startRadiusM={RUN_ALLOWED_RADIUS_M}
+          startRadiusM={radiusM}
           travelled={NO_POINTS}
           currentPosition={position}
         />
@@ -140,15 +208,15 @@ function RunReady({ meeting, course, runningCrewId }) {
             {
               label: '출발지까지',
               value: availability.distanceToStartM === null ? '-' : `${Math.round(availability.distanceToStartM)}m`,
-              tone: availability.distanceToStartM !== null && availability.distanceToStartM <= RUN_ALLOWED_RADIUS_M ? 'primary' : undefined,
+              tone: availability.distanceToStartM !== null && availability.distanceToStartM <= radiusM ? 'primary' : undefined,
             },
-            { label: '시작 가능 범위', value: `${RUN_ALLOWED_RADIUS_M}m 안` },
+            { label: '시작 가능 범위', value: `${radiusM}m 안` },
           ]}
         />
 
         {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
         {blockedReason && (
-          <Notice tone="info" title={availability.closed && blockedReason === availability.reason ? '시작할 수 없어요' : '아직 시작할 수 없어요'}>
+          <Notice tone="info" title={blockedTitle}>
             {blockedReason}
           </Notice>
         )}
@@ -165,8 +233,9 @@ function RunReady({ meeting, course, runningCrewId }) {
             로그인하러 가기
           </Button>
         ) : (
-          <Button size="lg" fullWidth leftIcon="play" disabled={Boolean(blockedReason) || submitting} onClick={handleStart}>
-            {submitting ? '시작하는 중…' : '러닝 시작'}
+          // 서버 요청 없이 인사 화면으로 (켜지는 조건은 [출발하기] 와 같아요)
+          <Button size="lg" fullWidth leftIcon="play" disabled={Boolean(blockedReason)} onClick={() => setGreeting(true)}>
+            러닝 시작
           </Button>
         )}
       </BottomCTA>
@@ -180,8 +249,11 @@ const FINISH_TEXT = {
   OUTSIDE: { button: '여기서 끝내기', title: '여기서 끝낼까요?' },
 }
 
-/** 진행: 거리·시간·페이스 표시, 일시정지·다시 달리기, 종료 (마감 시각이 되면 자동 종료) */
-function RunInProgress({ meeting, course, run }) {
+/**
+ * 진행: 거리·시간·페이스 표시, 일시정지·다시 달리기, 종료 (마감 시각이 되면 자동 종료)
+ * @param info  { startPoint, endPoint, allowedRadiusMeters } — 시작할 때 저장한 준비 정보
+ */
+function RunInProgress({ info, course, run }) {
   const pause = useCrewRunStore((state) => state.pause)
   const resume = useCrewRunStore((state) => state.resume)
   const finishRun = useCrewRunStore((state) => state.finishRun)
@@ -196,8 +268,9 @@ function RunInProgress({ meeting, course, run }) {
   const autoFinishTriedRef = useRef(false) // 자동 종료는 이 화면에서 한 번만 시도해요 (실패해도 자동으로 다시 보내지 않아요)
   const finishRef = useRef(null) // 타이머가 항상 최신 finish 를 부르도록
 
-  const finishMode = getFinishMode({ distanceKm, position, endPoint: meeting.endPoint })
-  const distanceToEndM = position ? Math.round(getDistanceM(position, meeting.endPoint)) : null
+  const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M
+  const finishMode = getFinishMode({ distanceKm, position, endPoint: info.endPoint, radiusM })
+  const distanceToEndM = position ? Math.round(getDistanceM(position, info.endPoint)) : null
   // 50m 이상 달린 뒤부터 평균 페이스 표시 (처음엔 값이 너무 튐)
   const averagePace = distanceKm >= 0.05 ? formatPace(Math.round(elapsedSec / distanceKm)) : `-'--"`
 
@@ -210,14 +283,14 @@ function RunInProgress({ meeting, course, run }) {
     setAutoFinishFailed(false)
     const latest = useCrewRunStore.getState().run ?? run
     // 지금 위치를 모르면 마지막으로 기록한 위치 → 시작 위치 → 출발지 (뒤로 갈수록 거리 0에 가까워 저장되지 않아요)
-    const finishPosition = position ?? latest.lastPoint ?? latest.positions.at(-1) ?? latest.startPosition ?? meeting.startPoint
+    const finishPosition = position ?? latest.lastPoint ?? latest.positions.at(-1) ?? latest.startPosition ?? info.startPoint
     try {
       const response = await finishRunning(
         latest.crewId,
         latest.runningRecordId,
         toFinishBody({
           position: finishPosition,
-          endPoint: meeting.endPoint,
+          endPoint: info.endPoint,
           elapsedSec: getRunElapsedSec(latest, Date.now()),
           distanceKm: latest.distanceKm,
           path: toPathBody(latest.positions, { startPosition: latest.startPosition, currentPosition: finishPosition }),
@@ -258,17 +331,22 @@ function RunInProgress({ meeting, course, run }) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <span className={isPaused ? styles.paused : styles.live}>{isPaused ? '일시정지' : '러닝 중'}</span>
+        <span className={isPaused ? styles.paused : styles.live}>
+          <StableLabel labels={['러닝 중', '일시정지']} active={isPaused ? 1 : 0} />
+        </span>
         <h1 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h1>
       </header>
 
-      <StatGrid
-        items={[
-          { label: '이동 거리', value: `${distanceKm.toFixed(2)}km`, tone: 'primary' },
-          { label: '시간', value: formatElapsed(elapsedSec) },
-          { label: '평균 페이스', value: averagePace },
-        ]}
-      />
+      {/* 매초 바뀌는 숫자는 폭을 고정해서 글자가 흔들리지 않게 해요 */}
+      <div className={styles.numbers}>
+        <StatGrid
+          items={[
+            { label: '이동 거리', value: `${distanceKm.toFixed(2)}km`, tone: 'primary' },
+            { label: '시간', value: formatElapsed(elapsedSec) },
+            { label: '평균 페이스', value: averagePace },
+          ]}
+        />
+      </div>
 
       {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
       {!wakeLockSupported && (
@@ -284,24 +362,41 @@ function RunInProgress({ meeting, course, run }) {
       {/* 코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
       <CrewRunMap
         coursePath={course?.path ?? NO_POINTS}
-        startPoint={meeting.startPoint}
-        endPoint={meeting.endPoint}
-        endRadiusM={RUN_ALLOWED_RADIUS_M}
+        startPoint={info.startPoint}
+        endPoint={info.endPoint}
+        endRadiusM={radiusM}
         travelled={positions}
         currentPosition={position}
       />
 
-      <p className={styles.hint}>
+      <p className={`${styles.hint} ${styles.numbers}`}>
         {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
         {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
       </p>
 
       <BottomCTA>
         <div className={styles.buttons}>
-          <Button size="lg" variant="outline" leftIcon={isPaused ? 'play' : undefined} onClick={isPaused ? resume : pause} disabled={finishing}>
-            {isPaused ? '다시 달리기' : '일시정지'}
+          {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
+          <Button size="lg" variant="outline" className={styles.control} onClick={isPaused ? resume : pause} disabled={finishing}>
+            <StableLabel
+              labels={[
+                '일시정지',
+                <span key="resume" className={styles.withIcon}>
+                  <Icon name="play" size={20} strokeWidth={2.2} />
+                  다시 달리기
+                </span>,
+              ]}
+              active={isPaused ? 1 : 0}
+            />
           </Button>
-          <Button size="lg" fullWidth variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'} onClick={() => setConfirmOpen(true)} disabled={finishing}>
+          <Button
+            size="lg"
+            fullWidth
+            className={styles.control}
+            variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
+            onClick={() => setConfirmOpen(true)}
+            disabled={finishing}
+          >
             {finishing ? '종료하는 중…' : finishText.button}
           </Button>
         </div>
@@ -335,10 +430,26 @@ function RunInProgress({ meeting, course, run }) {
           <br />
           {finishMode === 'DISCARD' && '1km 미만이라 기록이 저장되지 않아요.'}
           {finishMode === 'COMPLETE' && '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'}
-          {finishMode === 'OUTSIDE' && `도착지 ${RUN_ALLOWED_RADIUS_M}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
+          {finishMode === 'OUTSIDE' && `도착지 ${radiusM}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
         </p>
       </Modal>
     </div>
+  )
+}
+
+/**
+ * 상태에 따라 바뀌는 글자를 같은 자리에 겹쳐 두고 active 만 보여줘요 → 폭은 항상 가장 긴 글자에 맞춰져서 화면이 흔들리지 않아요
+ * 숨긴 글자는 aria-hidden 이라 스크린리더가 한 번만 읽어요
+ */
+function StableLabel({ labels, active }) {
+  return (
+    <span className={styles.stack}>
+      {labels.map((label, index) => (
+        <span key={index} className={index === active ? undefined : styles.hiddenLabel} aria-hidden={index !== active}>
+          {label}
+        </span>
+      ))}
+    </span>
   )
 }
 
@@ -393,7 +504,7 @@ function RunResult({ crewId, result }) {
           {/* 완주 여부는 서버 판정(completionStatus)을 그대로 따르고, 이유 문구만 도착지 거리로 나눠요 */}
           {!completed && (
             <p className={styles.meta}>
-              {result.distanceToEndMeters > RUN_ALLOWED_RADIUS_M
+              {result.distanceToEndMeters > (result.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M)
                 ? `도착지에서 ${result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.`
                 : '달린 경로가 코스와 달라 완주로 인정되지 않았어요.'}
             </p>

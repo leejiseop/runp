@@ -16,6 +16,8 @@ export const LOOP_RADIUS_M = 15
 /**
  * ======== 순환(LOOP) / 편도(ONE_WAY) 판정 ========
  * 서버는 이 값을 판정하지 않고 그대로 저장함 (CourseCreateRequest.courseType)
+ * GPS 코스 등록은 이제 기록 중 판정(hooks/useGpsCourseRecorder.js 의 isLoop)을 써요 — 첫·마지막 지점만 보는 이 함수보다 정확해서.
+ * 이 함수는 기록 중 판정이 없는 곳(예: 이미 있는 경로)을 위해 남겨 둬요.
  *
  * @param {Array<{lat: number, lng: number}>} points 기록한 좌표 (첫 점 = 출발점, 마지막 점 = 도착점)
  * @returns {'LOOP'|'ONE_WAY'}
@@ -166,10 +168,10 @@ const INTERVAL_STEP_M = 10
  *    - CourseConfirmPage.jsx handleSubmit (GPS 코스 등록)
  *    - CourseGpsResultPage.jsx (같은 코스 완주 기록)
  *    - 나중에 RunningPage.jsx handleFinish (모임 러닝 종료)
- * [가는 곳] 위 요청 본문의 path 칸 -> 서버 CoordinateRequest(latitude, longitude) 목록
+ * [가는 곳] 위 요청 본문의 path 칸 -> 서버 CoordinateRequest(latitude, longitude, time) 목록
  *
- * @param {Array<{lat: number, lng: number}>} points 기록한 좌표 (화면에서 쓰는 형식)
- * @returns {Array<{latitude: number, longitude: number}>} 서버로 보낼 좌표 (2000개 이하)
+ * @param {Array<{lat: number, lng: number, time?: number}>} points 기록한 좌표 (화면에서 쓰는 형식, time 은 ms)
+ * @returns {Array<{latitude: number, longitude: number, time: string|null}>} 서버로 보낼 좌표 (2000개 이하)
  */
 export const refineRunPath = (points) => {
   const cleaned = removeSpikes(points)  // 1. 튄 점 제거
@@ -184,6 +186,29 @@ export const refineRunPath = (points) => {
     refined = thinByDistance(cleaned, intervalM)
   }
 
-  // 4. 화면 형식 { lat, lng } -> 서버 형식 { latitude, longitude }
-  return refined.map(({ lat, lng }) => ({ latitude: lat, longitude: lng }))
+  // 4. 화면 형식 { lat, lng, time } -> 서버 형식 { latitude, longitude, time }
+  //    time: 위치를 잰 시각 (ISO 문자열, 서버 OffsetDateTime). 시각이 없는 점(지도 그리기)은 null
+  return refined.map(({ lat, lng, time }) => ({ latitude: lat, longitude: lng, time: toIsoTime(time) }))
+}
+
+// 밀리초 시각 -> "2026-10-30T01:23:45.000Z" (없으면 null)
+const toIsoTime = (time) => (time ? new Date(time).toISOString() : null)
+
+/**
+ * ==== 러닝 시작·종료 시각 ====
+ * 첫 지점·마지막 지점을 잰 시각으로 정해요 (GPS 기록은 지점마다 time 이 있어요)
+ * 시각이 없으면(예전 기록 등) 지금을 종료로 보고 운동 시간만큼 앞을 시작으로 계산해요
+ *
+ * [쓰는 곳] CourseConfirmPage.jsx (코스 등록), CourseGpsResultPage.jsx (완주 기록 · 공유 이미지)
+ * @param {Array<{lat: number, lng: number, time?: number}>} points 기록한 좌표
+ * @param {number} elapsedSec 운동 시간(초) — 시각이 없을 때만 사용
+ * @returns {{ startedAt: string, endedAt: string }} ISO 문자열
+ */
+export const getRunTimes = (points, elapsedSec) => {
+  const first = points[0]?.time
+  const last = points[points.length - 1]?.time
+  if (first && last) return { startedAt: toIsoTime(first), endedAt: toIsoTime(last) }
+
+  const endedAt = new Date()
+  return { startedAt: new Date(endedAt.getTime() - elapsedSec * 1000).toISOString(), endedAt: endedAt.toISOString() }
 }

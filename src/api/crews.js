@@ -17,20 +17,26 @@ export const createCrew = (body) => client.post('/api/crews', body)
 
 /**
  * 모임 목록 (로그인 없이 조회 가능, page 방식)
- * 이미 출발했거나 참가확정시간이 지난 모임은 서버가 빼고 보내요.
+ * 이미 출발한 모임은 서버가 빼고 보내요. 참가확정시간이 지난 모임은 출발 전까지 CLOSED 로 와요.
+ * 내가 참가 중인 모임은 crews 에서 빠지고, 첫 페이지의 myCrews 로 따로 와요 (검색·필터와 상관없이 전부).
  * @param courseId      이 코스의 모임만. 빈 값이면 전체
  * @param locationCode  자치구 코드 (예: "11680"). 빈 값이면 서울 전체
- * @param keyword       모임명·코스명 검색어 (2~30자). 빈 값이면 전체
- * @param sort          START_ASC(출발 빠른 순) | START_DESC(출발 늦은 순)
- * @param includeFull   false 면 정원이 찬 모임 제외
+ * @param keyword       코스명 검색어 (2~30자). 빈 값이면 전체
+ * @param sort          START_ASC(출발 빠른 순) | START_DESC(출발 늦은 순) | DISTANCE(내 위치에서 가까운 순)
+ * @param includeFull   false 면 참가할 수 없는 모임(정원 참 FULL·참가확정시간 지남 CLOSED) 제외
  * @param page          0부터 시작
- * @returns { crews: [{ crewId, courseId, crewName, courseName, courseThumbnailUrl, locationName,
+ * @param size          페이지당 개수 (기본 10, 서버 최대 20)
+ * @param position      내 위치 { lat, lng }. sort 가 DISTANCE 일 때 필수
+ * @returns { crews: [{ crewId, courseId, crewName(= 코스명), courseName, courseThumbnailUrl, locationName,
  *            crewDate("2026-10-25T07:30:00"), mannerLimit, maxParticipants, currentParticipants,
- *            goalPace("05:30" | null), hasBlockedParticipant, recruitmentStatus(RECRUITING | FULL) }],
- *            page, size, totalElements, hasNext }
+ *            goalPace("05:30" | null), hasBlockedParticipant, recruitmentStatus(RECRUITING | FULL | CLOSED),
+ *            joined(내가 참가 중인지),
+ *            distanceMeters(내 위치에서 모임 출발지까지 m, 거리순일 때만 · 아니면 null) }],
+ *            myCrews: [crews 와 같은 모양, 내가 참가 중인 출발 전 모임, 출발 빠른 순. 첫 페이지에만 · 비로그인은 빈 목록],
+ *            page, size, totalElements(myCrews 제외), hasNext }
  * 실패: 400(검색어·정렬·페이지 값 오류) · 404(코스 없음)
  */
-export const getCrews = ({ courseId, locationCode, keyword, sort, includeFull = true, page = 0, size = CREW_PAGE_SIZE }) =>
+export const getCrews = ({ courseId, locationCode, keyword, sort, includeFull = true, page = 0, size = CREW_PAGE_SIZE, position }) =>
   client.get('/api/crews/crewsList', {
     // 빈 값은 undefined 로 바꿔서 보내지 않아요 (axios 가 undefined 는 빼고 보내요)
     params: {
@@ -41,5 +47,7 @@ export const getCrews = ({ courseId, locationCode, keyword, sort, includeFull = 
       includeFull,
       page,
       size,
+      latitude: position?.lat,
+      longitude: position?.lng,
     },
   })

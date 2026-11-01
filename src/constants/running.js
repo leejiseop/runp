@@ -16,3 +16,6 @@ export const RUN_MIN_SAVE_DISTANCE_M = 1000
 export const RUN_PATH_STEP_M = 20
 export const RUN_PATH_MIN_POINTS = 2
 export const RUN_PATH_MAX_POINTS = 2000
+
+// 시작 요청이 성공한 뒤 보여주는 출발 카운트다운 (3 → 2 → 1, 초). 화면 타이머는 카운트다운이 끝난 뒤부터 세요 (화면용, 서버 규칙 아님)
+export const RUN_COUNTDOWN_SEC = 3
