@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { Button, Input, PageTitle, Tabs } from '@/components/common'
 import TermsAgreement from '@/components/auth/TermsAgreement'
-import { PATHS } from '@/constants/navigation'
+import { findAccountPath, PATHS } from '@/constants/navigation'
 import { TERMS } from '@/constants/terms'
-import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, PASSWORD_RULE, PASSWORD_RULE_ERROR } from '@/constants/user'
+import { EMAIL_RULE, PASSWORD_HINT, PASSWORD_MAX_LENGTH, PASSWORD_RULE, PASSWORD_RULE_ERROR } from '@/constants/user'
 import useSignupTerms from '@/hooks/useSignupTerms'
 import useAuthStore from '@/stores/useAuthStore'
 import { formatPhone } from '@/utils/format'
@@ -17,9 +17,8 @@ const AUTH_TABS = [
 ]
 
 // 회원가입 입력 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 바꿀 때는 양쪽을 같이 바꿔요.
-// 비밀번호 규칙은 비밀번호 변경 화면과 같이 쓰려고 constants/user.js 에 있어요.
+// 비밀번호·이메일 규칙은 비밀번호 변경·아이디 찾기 화면과 같이 쓰려고 constants/user.js 에 있어요.
 const LOGIN_ID_RULE = /^[a-z0-9]{4,20}$/ // 영문 소문자·숫자 4~20자
-const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RULE = /^01[016789]-\d{3,4}-\d{4}$/ // 010-1234-5678
 
 /** 입력을 시작했는데 규칙에 맞지 않을 때만 에러 문구 */
@@ -52,8 +51,10 @@ export default function AuthPage() {
 
 function LoginForm() {
   const navigate = useNavigate()
+  const location = useLocation()
   const login = useAuthStore((state) => state.login)
-  const [loginId, setLoginId] = useState('')
+  // 아이디 찾기 · 비밀번호 찾기에서 [로그인하기]로 오면 찾은 아이디를 채워 둬요
+  const [loginId, setLoginId] = useState(() => location.state?.loginId ?? '')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false) // 요청 중에는 버튼을 막아 두 번 보내지 않게
   const [formError, setFormError] = useState('')
@@ -99,6 +100,11 @@ function LoginForm() {
       <Button type="submit" size="lg" fullWidth disabled={!canSubmit}>
         {submitting ? '로그인 중…' : '로그인'}
       </Button>
+      <div className={styles.findLinks}>
+        <Link to={findAccountPath('id')}>아이디 찾기</Link>
+        <span aria-hidden="true">|</span>
+        <Link to={findAccountPath('password')}>비밀번호 찾기</Link>
+      </div>
     </form>
   )
 }
