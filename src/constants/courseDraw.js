@@ -1,6 +1,6 @@
 // 코스 직접 그리기 규칙 (hooks/useCourseDrawer.js 에서 사용)
 export const LOOP_RADIUS_M = 30 // 출발 지점에서 이 거리 안을 터치하면 출발 지점으로 이어서 순환 코스 완성
-export const MAX_SEGMENT_KM = 1 // 구간 하나(지점 → 지점)의 경로가 이보다 길면 터치 취소
+export const MAX_SEGMENT_KM = 3 // 구간 하나(지점 → 지점)의 경로가 이보다 길면 터치 취소
 export const MIN_DRAW_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리
 export const MAX_DRAW_COURSE_KM = 30 // 코스 총거리 상한 — 넘으면 경로를 더 요청하지 않아요 (서버로 보낼 경로 좌표가 너무 많아지지 않도록)
 
