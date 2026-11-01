@@ -73,5 +73,5 @@ public record CourseCreateRequest(
         @NotNull(message = "운동 시간은 필수입니다.")
         @PositiveOrZero(message = "운동 시간은 0 이상이어야 합니다.")
         Integer elapsedSec
-) {
+) implements CourseFormRequest {
 }

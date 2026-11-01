@@ -13,6 +13,8 @@ import com.runb.api.modules.course.dto.CourseRecordCreateRequest;
 import com.runb.api.modules.course.dto.CourseRecordCreateResponse;
 import com.runb.api.modules.course.dto.CourseSimilarRequest;
 import com.runb.api.modules.course.dto.CourseSimilarResponse;
+import com.runb.api.modules.course.dto.DrawCourseCreateRequest;
+import com.runb.api.modules.course.dto.DrawCourseCreateResponse;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.course.entity.CourseType;
 import com.runb.api.modules.course.entity.SourceType;
@@ -189,6 +191,83 @@ class GpsCourseServiceTest {
 
         // then: 태그 4개가 코스에 연결됐는지
         assertThat(courseTagRepository.count()).isEqualTo(courseTagCountBefore + 4);
+    }
+
+    @Test
+    void 그리기_등록은_완주_수_0으로_저장되고_러닝_기록을_만들지_않는다() {
+        // given: 테스트구A 안의 길 + 태그 2개 (지형 + 기타)
+        long recordCountBefore = runningRecordRepository.count();
+        long courseTagCountBefore = courseTagRepository.count();
+        DrawCourseCreateRequest request = new DrawCourseCreateRequest(
+                "그리기 코스", "그리기 설명", "course/photo.jpg", CourseType.LOOP,
+                1520, PATH_IN_A,
+                terrainTagId, null, null, "그린 길",
+                "course/thumb/draw.png"
+        );
+
+        // when
+        DrawCourseCreateResponse response = gpsCourseService.createDrawCourse(memberId, request);
+
+        // then: 응답 값 확인
+        assertThat(response.courseId()).isNotNull();
+        assertThat(response.memberId()).isEqualTo(memberId);
+        assertThat(response.sourceType()).isEqualTo(SourceType.DRAW);
+        assertThat(response.courseType()).isEqualTo(CourseType.LOOP);
+        assertThat(response.distanceM()).isEqualTo(1520);
+        assertThat(response.locationName()).isEqualTo("테스트구A");
+        assertThat(response.startPoint().latitude()).isEqualTo(34.010);
+        assertThat(response.endPoint().latitude()).isEqualTo(34.015);
+        assertThat(response.courseThumbnail()).isEqualTo("https://cdn.test/course/thumb/draw.png");
+        assertThat(response.completionCount()).isZero();
+
+        // then: DB에도 DRAW로 저장되고, 러닝 기록은 늘지 않고, 태그는 연결됨
+        Course saved = courseRepository.findById(response.courseId()).orElseThrow();
+        assertThat(saved.getSourceType()).isEqualTo(SourceType.DRAW);
+        assertThat(saved.getCompletionCount()).isZero();
+        assertThat(runningRecordRepository.count()).isEqualTo(recordCountBefore);
+        assertThat(courseTagRepository.count()).isEqualTo(courseTagCountBefore + 2);
+    }
+
+    @Test
+    void 그리기_등록도_거리가_실제_경로와_다르면_거절된다() {
+        // given: 서버 1,478m인데 프론트가 3000m라고 보냄
+        DrawCourseCreateRequest request = drawRequest(PATH_IN_A, 3000);
+
+        // when, then
+        assertThatThrownBy(() -> gpsCourseService.createDrawCourse(memberId, request))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("COURSE_DISTANCE_MISMATCH");
+    }
+
+    @Test
+    void 그리기_등록도_서울_자치구를_지나지_않으면_거절된다() {
+        // given: 테스트 자치구 밖의 길
+        DrawCourseCreateRequest request = drawRequest(PATH_OUTSIDE, 1400);
+
+        // when, then
+        assertThatThrownBy(() -> gpsCourseService.createDrawCourse(memberId, request))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("COURSE_LOCATION_NOT_FOUND");
+    }
+
+    @Test
+    void 그리기_등록은_썸네일과_사진_키를_검사한다() {
+        // when
+        gpsCourseService.createDrawCourse(memberId, new DrawCourseCreateRequest(
+                "그리기 코스", null, "course/photo.jpg", CourseType.ONE_WAY,
+                1520, PATH_IN_A, null, null, null, null, "course/thumb/draw.png"
+        ));
+
+        // then
+        verify(imageKeyValidator).validate(ImagePurpose.COURSE_THUMBNAIL, "course/thumb/draw.png");
+        verify(imageKeyValidator).validate(ImagePurpose.COURSE, "course/photo.jpg");
+    }
+
+    private DrawCourseCreateRequest drawRequest(List<CoordinateRequest> path, int distanceM) {
+        return new DrawCourseCreateRequest(
+                "그리기 코스", null, null, CourseType.ONE_WAY,
+                distanceM, path, null, null, null, null, "course/thumb/draw.png"
+        );
     }
 
     @Test

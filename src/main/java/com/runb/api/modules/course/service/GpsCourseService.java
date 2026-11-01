@@ -5,6 +5,9 @@ import com.runb.api.exception.NotFoundException;
 import com.runb.api.global.util.GeometryUtils;
 import com.runb.api.modules.course.dto.CourseCreateRequest;
 import com.runb.api.modules.course.dto.CourseCreateResponse;
+import com.runb.api.modules.course.dto.CourseFormRequest;
+import com.runb.api.modules.course.dto.DrawCourseCreateRequest;
+import com.runb.api.modules.course.dto.DrawCourseCreateResponse;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.course.entity.CourseTag;
 import com.runb.api.modules.course.entity.SourceType;
@@ -37,8 +40,9 @@ import com.runb.api.modules.course.dto.CourseRecordCreateResponse;
 import java.time.OffsetDateTime;
 
 /**
- * GPS로 뛴 경로를 다루는 기능
+ * GPS로 뛴 경로와 그리기 경로를 코스로 다루는 기능
  * - 트랙 등록 (POST /api/gps/courses)
+ * - 그리기 등록 (POST /api/courses/draw)
  * - 유사 코스 조회 (POST /api/gps/courses/similar)
  * - 기존 코스 완주 기록 (POST /api/gps/courses/{courseId}/records)
  * 코스 조회(CourseService)와 파일이 겹치지 않게 따로 둠
@@ -78,6 +82,42 @@ public class GpsCourseService {
     @Transactional
     public CourseCreateResponse createGpsCourse(Long memberId, CourseCreateRequest request) {
 
+        // 1. 코스 저장. GPS로 만든 코스 = 만든 사람이 직접 뛰었으므로 첫 완주자 1명으로 시작
+        Course course = saveCourse(memberId, request, SourceType.GPS, 1);
+
+        // 2. 첫 러닝 기록 저장 (코스가 저장돼서 ID가 생긴 뒤에 진행)
+        RunningRecord record = saveFirstRecord(course.getMember(), course, request);
+
+        // 3. 태그 연결
+        saveTags(course, request);
+
+        // 응답에 코스 정보 + 함께 저장된 러닝 기록 ID를 담음
+        return CourseCreateResponse.from(course, record.getId());
+    }
+
+    /**
+     * 그리기 코스 등록. 중간에 하나라도 실패하면 @Transactional에 의해 저장한 것까지 전부 취소
+     * 실제로 뛴 것이 아니므로 완주 수는 0이고 러닝 기록을 만들지 않음
+     *
+     * @param memberId 코스를 만드는 회원 (로그인한 회원, 컨트롤러에서 @AuthenticationPrincipal 로 받는다)
+     * @param request 프론트가 보낸 요청 양식 (이미 @Valid로 기본 검사를 통과한 상태)
+     */
+    @Transactional
+    public DrawCourseCreateResponse createDrawCourse(Long memberId, DrawCourseCreateRequest request) {
+        Course course = saveCourse(memberId, request, SourceType.DRAW, 0);
+        saveTags(course, request);
+        return DrawCourseCreateResponse.from(course);
+    }
+
+    /**
+     * 트랙 등록과 그리기 등록이 같이 쓰는 코스 저장
+     * 호출하는 쪽의 트랜잭션 안에서 실행됨
+     *
+     * @param sourceType 코스를 만든 방식
+     * @param completionCount 처음 저장할 완주 수
+     */
+    private Course saveCourse(Long memberId, CourseFormRequest request, SourceType sourceType, int completionCount) {
+
         // 1. 사진/썸네일 키가 정해진 폴더로 시작하는지
         validateImageKeys(request);
 
@@ -103,24 +143,15 @@ public class GpsCourseService {
                 .description(request.description())
                 .photoUrl(imageUrlResolver.toUrl(request.photoKey())) // 키 -> 화면에서 쓸 주소 (없으면 null)
                 .thumbnailUrl(imageUrlResolver.toUrl(request.thumbnailKey()))
-                .sourceType(SourceType.GPS) // 이 API로 만든 코스는 항상 GPS
+                .sourceType(sourceType)
                 .courseType(request.courseType())
                 .distanceMeters(request.distanceM())   // 노션: 통과하면 프론트 거리를 그대로 저장
                 .path(path)
                 .startPoint(GeometryUtils.toPoint(request.path().getFirst()))   // 첫 좌표 = 출발점
                 .endPoint(GeometryUtils.toPoint(request.path().getLast()))
-                .completionCount(1) // GPS로 만든 코스 = 만든 사람이 직접 뛰었으므로 첫 완주자 1명으로 시작
+                .completionCount(completionCount)
                 .build();
-        courseRepository.save(course);
-
-        // 7. 첫 러닝 기록 저장 (코스가 저장돼서 ID가 생긴 뒤에 진행)
-        RunningRecord record = saveFirstRecord(member, course, request);
-
-        // 8. 태그 연결
-        saveTags(course, request);
-
-        // 응답에 코스 정보 + 함께 저장된 러닝 기록 ID를 담음
-        return CourseCreateResponse.from(course, record.getId());
+        return courseRepository.save(course);
     }
 
     /**
@@ -214,7 +245,7 @@ public class GpsCourseService {
      * 썸네일 키는 필수라 항상 검사하고, 사진 키는 보냈을 때만 검사
      * ImageKeyValidator가 확인하는 것: 용도 폴더 형식인지({폴더}/{uuid}.{확장자}), S3에 실제로 올라갔는지, 크기/형식이 맞는지
      */
-    private void validateImageKeys(CourseCreateRequest request) {
+    private void validateImageKeys(CourseFormRequest request) {
         // 썸네일: course/thumb/{uuid}.png 형식이어야 함
         imageKeyValidator.validate(ImagePurpose.COURSE_THUMBNAIL, request.thumbnailKey());
         // 사진: 골랐을 때만 course/{uuid}.jpg 형식인지 확인
@@ -254,7 +285,7 @@ public class GpsCourseService {
      * 태그 3종(ID로 받음) + 기타 태그(글자로 받음)를 코스에 연결
      * 선택 항목이라 보낸 것만 연결
      */
-    private void saveTags(Course course, CourseCreateRequest request) {
+    private void saveTags(Course course, CourseFormRequest request) {
         linkTagById(course, request.terrainTagId(), TagCategory.TERRAIN);
         linkTagById(course, request.surfaceTagId(), TagCategory.SURFACE);
         linkTagById(course, request.restroomTagId(), TagCategory.RESTROOM);
