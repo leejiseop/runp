@@ -55,6 +55,23 @@ spring:
       timeout: 2s
       connect-timeout: 2s
 
+  # 아이디·비밀번호 찾기 인증번호 메일 (EmailSender). 계정·비밀번호는 환경변수로만 넣는다.
+  # Gmail 이면 MAIL_USERNAME 은 Gmail 주소, MAIL_PASSWORD 는 Google 계정의 "앱 비밀번호"(16자리)다.
+  # 값이 없어도 앱은 뜨고, 메일만 보내지 못한다 (ERROR 로그).
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      # SMTP 서버가 응답하지 않을 때 메일 스레드가 오래 묶이지 않게 (밀리초)
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
@@ -133,6 +150,11 @@ ors:
   read-timeout: 6s
   # 회원 1명의 분당 경로 요청 상한. ORS 무료 플랜 한도를 한 회원이 다 쓰지 않게 막는다.
   rate-limit-per-minute: ${ORS_RATE_LIMIT_PER_MINUTE:20}
+
+mail:
+  # 보내는 사람. "런팟 <noreply@runp.kr>" 처럼 이름을 붙일 수 있다. 비우면 MAIL_USERNAME 으로 보낸다.
+  # Gmail 은 로그인한 계정(또는 등록한 별칭) 주소로만 보낼 수 있다.
+  from: ${MAIL_FROM:${MAIL_USERNAME:}}
 
 discord:
   # dev/prod 에서 로그를 Discord 채널로 보내는 웹훅 (logback-spring.xml 참고). URL 자체가 비밀값이라 환경변수로만 넣는다.
