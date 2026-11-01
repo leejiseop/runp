@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { Button, Input, PageTitle, Tabs } from '@/components/common'
+import SocialLogin from '@/components/auth/SocialLogin'
 import TermsAgreement from '@/components/auth/TermsAgreement'
 import { findAccountPath, PATHS } from '@/constants/navigation'
 import { TERMS } from '@/constants/terms'
@@ -45,6 +46,8 @@ export default function AuthPage() {
         />
       </div>
       {tab === 'login' ? <LoginForm /> : <SignupForm />}
+      {/* 구글 계정으로 로그인·가입 (처음이면 약관 동의 후 가입돼요) */}
+      <SocialLogin />
     </>
   )
 }

@@ -13,6 +13,10 @@ const AUTH_FREE_URLS = [
   '/api/auth/password-reset/verify',
   '/api/auth/password-reset',
 ]
+// 소셜 로그인 /api/auth/oauth/google 등 — 토큰이 만료돼 401 이 나도 재발급하지 않고 화면에서 다시 로그인하게 해요
+const OAUTH_LOGIN_URL_PREFIX = '/api/auth/oauth/'
+
+const isAuthFree = (url) => AUTH_FREE_URLS.includes(url) || Boolean(url?.startsWith(OAUTH_LOGIN_URL_PREFIX))
 
 let refreshing = null // 여러 요청이 동시에 재발급이 필요해도 재발급은 한 번만 해요
 
@@ -50,7 +54,7 @@ function refreshAccessToken() {
 export function setupAuthInterceptor() {
   apiClient.interceptors.request.use(async (config) => {
     const { user, accessToken } = useAuthStore.getState()
-    if (user && !accessToken && !AUTH_FREE_URLS.includes(config.url)) {
+    if (user && !accessToken && !isAuthFree(config.url)) {
       // 실패해도 토큰 없이 그대로 보내요 (로그인 없이 되는 조회 API 는 그대로 돼요)
       await refreshAccessToken().catch(() => {})
     }
@@ -67,7 +71,7 @@ export function setupAuthInterceptor() {
         status === 401 &&
         config &&
         !config.retried &&
-        !AUTH_FREE_URLS.includes(config.url) &&
+        !isAuthFree(config.url) &&
         useAuthStore.getState().user
       if (!canRetry) return Promise.reject(error)
 
