@@ -59,3 +59,11 @@ export const unlikeCourse = (courseId) => client.delete(`/api/courses/${courseId
  * 실패: 근처에 보행자 도로가 없으면 serverMessage 'ROUTE_POINT_NOT_FOUND', 호출 한도 초과면 status 429
  */
 export const getWalkingRoute = ({ from, to }, signal) => client.post('/api/courses/ors', { from, to }, { signal })
+
+/**
+ * 직접 그린 코스 등록 (로그인 필요)
+ * 요청은 GPS 코스 등록(api/gpsCourses.js createGpsCourse)과 같고 startedAt, endedAt, elapsedSec 만 보내지 않아요.
+ * @param body  { courseName, description, photoKey, courseType, distanceM, path: [{ latitude, longitude }], thumbnailKey, terrainTagId, surfaceTagId, restroomTagId, etcTag }
+ * @returns GPS 등록 응답과 같고 recordId 만 없어요 (sourceType: 'DRAW', completionCount: 0)
+ */
+export const createDrawCourse = (body) => client.post('/api/courses/draw', body)

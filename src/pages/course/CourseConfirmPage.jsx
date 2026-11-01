@@ -10,21 +10,24 @@
  *  [이 화면이 하는 일]
  *  경로를 확인하고 이름/설명/사진/태그를 입력해 [코스 생성]
  *   - GPS: 트랙 등록 API로 서버에 저장 -> 응답(CourseCreateResponse)을 결과 창에 표시
- *   - 그리기: 아직 그리기 등록 API가 없어서 가짜 저장소(useCourseStore)에 저장
+ *   - 그리기: 그리기 등록 API로 서버에 저장 -> 응답을 결과 창에 표시
  *
  *  [연결된 서버 API]
  *    - POST /api/images/presigned-url + S3 업로드 (썸네일, 사진) - api/images.js
  *    - POST /api/gps/courses (트랙 등록) - api/gpsCourses.js -> CourseCreateResponse
+ *    - POST /api/courses/draw (그리기 코스 등록) - api/courses.js
  */
 import { useEffect, useState} from 'react'
 import {Navigate, useNavigate, useSearchParams} from 'react-router-dom'
 import {getErrorMessage} from "@/api/client"  // 서버 에러 -> 화면 문구로 바꾸는 도우미
+import {createDrawCourse} from "@/api/courses"  // 그리기 코스 등록 API -> 서버 POST /api/courses/draw
 import {createGpsCourse} from "@/api/gpsCourses"  // 트랙 등록 API -> 서버 POST /api/gps/courses
 import {uploadImage} from "@/api/images" // 이미지 업로드 -> imageKey를 돌려줌
 import {Button, ImagePicker, Input, Modal, Notice, TextArea} from '@/components/common'
 import CourseTagPicker from '@/components/course/CourseTagPicker'
 import SubHeader from '@/components/layout/SubHeader'
 import LiveRouteMap from '@/components/meeting/LiveRouteMap'
+import {DRAW_COURSE_ERROR_MESSAGES, MIN_DRAW_COURSE_KM} from "@/constants/courseDraw"
 import {GPS_COURSE_ERROR_MESSAGES, MAX_COURSE_DESCRIPTION, MAX_COURSE_NAME} from "@/constants/gpsCourse"
 import { EMPTY_TAG_SELECTION } from '@/constants/courseTags' // 고른 태그의 빈 모양 { tags: {}, etcTag: '' }
 import { getTagNames, toTagRequest } from '@/utils/tag'
@@ -36,7 +39,7 @@ import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftS
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
 import useCourseStore from '@/stores/useCourseStore'
 import {getTotalDistanceKm} from '@/utils/geo'
-import {createRouteThumbnailFile, getRunTimes, refineRunPath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 시작·종료 시각, 좌표 정제
+import {createRouteThumbnailFile, getRunTimes, refineRunPath, toDrawCoursePath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 시작·종료 시각, 좌표 정제, 그린 경로 변환
 import {getDistrictName} from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
 
@@ -71,7 +74,7 @@ export default function CourseConfirmPage() {
     const [errorMessage, setErrorMessage] = useState(null)  // 실패 문구 -> 아래 Notice에 표시
     const [createdCourse, setCreatedCourse] = useState(null)
     // 서버 응답 CourseCreateResponse {courseId, courseName, locationName, distanceM, completionCount, recordId, ...}
-    // submitGpsCourse에서 채움 -> 아래 "코스가 만들어졌어요" 결과 창에 표시
+    // submitGpsCourse, submitDrawCourse에서 채움 -> 아래 "코스가 만들어졌어요" 결과 창에 표시
 
     // 출발점 좌표로 구 이름 찾기 (카카오 주소 변환, 화면 표시용 - 저장되는 자치구는 서버가 다시 판정)
     useEffect(() => {
@@ -169,28 +172,59 @@ export default function CourseConfirmPage() {
         }
     }
 
-    // ==== 그리기 코스 저장 (원래 코드 그대로, 가짜 저장소) ====
-    // TODO: 그리기 등록 API가 생기면 교체
-    const saveDrawCourse = () => {
-        addCourse({
-            title: title.trim(),
-            description: description.trim(),
-            district: district ?? '위치 미확인',
-            points,
-            distanceKm,
-            tags: getTagNames(tags),
-            imageUrl: images[0] ?? null,
-        })
-        // 코스 목록은 기본 최신순이라 방금 만든 코스가 맨 위에 보임
-        // 그린 경로는 여기서 지우지 않고 새로 그리기를 시작할 때 CourseCreatePage에서 지움
-        navigate(PATHS.COURSE_LIST, {replace:true})
+    // ==== 그리기 코스를 서버에 저장 ====
+    // [부름] 썸네일 만들기 -> S3 업로드 (썸네일 필수, 사진 선택) -> 그리기 등록 API
+    // [받음] createDrawCourse가 돌려준 서버 응답이 course 변수로 들어옴
+    // [씀] setCreatedCourse(course) -> 결과 창에 표시
+    const submitDrawCourse = async () => {
+        setSaving(true)
+        setErrorMessage(null)
+        try {
+            // 1. 보낼 경로 + 거리: 서버는 이 경로로 잰 길이가 distanceM의 90~101%여야 통과
+            const path = toDrawCoursePath(points)
+            const distanceM = Math.round(getTotalDistanceKm(
+              path.map(({latitude, longitude}) => ({lat: latitude, lng: longitude})), // getTotalDistanceKm은 { lat, lng }를 받음
+            ) * 1000)
+
+            // 서버 최소 거리 미달이면 이미지를 올리기 전에 멈춤 (화면 거리와 직선 거리 합이 조금 다를 수 있음)
+            if (distanceM < MIN_DRAW_COURSE_KM * 1000) {
+                setErrorMessage(DRAW_COURSE_ERROR_MESSAGES['Bad Request - COURSE_DISTANCE_TOO_SHORT'])
+                return
+            }
+
+            // 2. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey
+            const thumbnailFile = await createRouteThumbnailFile(points)
+            const thumbnailKey = await uploadImage(thumbnailFile, IMAGE_PURPOSE.COURSE_THUMBNAIL)
+
+            // 3. 사진은 골랐을 때만 업로드 -> photoKey, 없으면 null
+            const photoKey = photoFile ? await uploadImage(photoFile, IMAGE_PURPOSE.COURSE) : null
+
+            // 4. 그리기 등록 API 호출 -> 서버 응답이 course로 들어옴
+            const course = await createDrawCourse({
+                courseName: title.trim(),
+                description: description.trim() || null,  // 비어있으면 보내지 않음
+                photoKey,
+                courseType: isLoop ? 'LOOP' : 'ONE_WAY', // 출발 지점으로 이어서 순환을 완성했는지
+                distanceM,
+                path,
+                thumbnailKey,
+                ...toTagRequest(tags),   // 고른 태그 → { terrainTagId, surfaceTagId, restroomTagId, etcTag } 펼쳐 넣기 (안 고른 칸은 빠짐)
+            })
+
+            // 5. 서버 응답을 화면에
+            setCreatedCourse(course)
+        } catch (error) {
+            setErrorMessage(getErrorMessage(error, DRAW_COURSE_ERROR_MESSAGES, '코스를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'))
+        } finally {
+            setSaving(false)    // 성공이든 실패든 잠금 풀기
+        }
     }
 
     // ==== [코스 생성] 버튼 (form 제출) ====
     const handleSubmit = (e) => {
         e.preventDefault()  // 폼 제출 시 페이지가 새로고침되는 기본 동작 막기
         if (method === 'gps') submitGpsCourse() // GPS -> 서버
-        else saveDrawCourse() // 그리기 -> 가짜 저장소
+        else submitDrawCourse() // 그리기 -> 서버
     }
 
     // 결과 창 닫기 / [코스 목록으로] -> 코스 목록 (최신순이라 방금 만든 코스가 맨 위)
@@ -241,7 +275,7 @@ export default function CourseConfirmPage() {
                     <CourseTagPicker value={tags} onChange={setTags}/>
                 </section>
 
-                {/* 저장 실패 문구 (submitGpsCourse의 catch에서 채움 */}
+                {/* 저장 실패 문구 (submitGpsCourse, submitDrawCourse에서 채움) */}
                 {errorMessage && <Notice title="코스를 만들지 못했어요">{errorMessage}</Notice>}
 
                 {/* 저장 중에는 잠금 + 문구 변경 */}
@@ -267,9 +301,13 @@ export default function CourseConfirmPage() {
                         지역: {(createdCourse.locationName)} {/* 서버가 경로로 판정한 자치구 */}
                         <br />
                         거리: {(createdCourse.distanceM / 1000).toFixed(2)}km
-                        <br />
-                        완주: {createdCourse.completionCount}명 (내가 첫 완주자예요)
-                        {/* GPS 코스는 서버가 1로 시작 (만든 사람 = 첫 완주자). 그리기 코스는 이 창을 쓰지 않음 */}
+                        {/* GPS 코스는 서버가 1로 시작 (만든 사람 = 첫 완주자). 그리기 코스는 아직 뛴 사람이 없어서(0명) 보여주지 않음 */}
+                        {method === 'gps' && (
+                            <>
+                                <br />
+                                완주: {createdCourse.completionCount}명 (내가 첫 완주자예요)
+                            </>
+                        )}
                     </p>
                 )}
             </Modal>
