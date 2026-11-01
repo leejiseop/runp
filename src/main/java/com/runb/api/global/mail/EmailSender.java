@@ -2,6 +2,7 @@ package com.runb.api.global.mail;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -23,9 +24,17 @@ public class EmailSender {
     private final JavaMailSender mailSender;
     private final String from;
 
-    public EmailSender(JavaMailSender mailSender, @Value("${mail.from:}") String from) {
+    public EmailSender(
+            JavaMailSender mailSender,
+            @Value("${mail.from:}") String from,
+            @Value("${spring.mail.username:}") String username
+    ) {
         this.mailSender = mailSender;
         this.from = from;
+        if (!StringUtils.hasText(username)) {
+            // 계정 없이 떠도 앱은 동작하고 메일만 못 보낸다. 기동할 때 바로 알 수 있게 한 번 남긴다.
+            log.warn("MAIL_USERNAME 이 비어 있어 인증번호 메일을 보낼 수 없습니다. MAIL_USERNAME, MAIL_PASSWORD 환경변수를 넣어 주세요.");
+        }
     }
 
     @Async
@@ -39,6 +48,11 @@ public class EmailSender {
         message.setText(text);
         try {
             mailSender.send(message);
+        } catch (MailAuthenticationException e) {
+            // SMTP 로그인 실패: 계정이 비었거나("no password specified") 앱 비밀번호가 틀림("535 ... BadCredentials").
+            // 서버 응답에는 주소·본문이 들어 있지 않아서 원인을 알 수 있게 같이 남긴다.
+            log.error("메일 서버 로그인에 실패했습니다. MAIL_USERNAME, MAIL_PASSWORD 를 확인해 주세요. subject={}, reason={}",
+                    subject, e.getMostSpecificCause().getMessage());
         } catch (MailException e) {
             // 받는 사람 주소·본문(인증번호)이 로그에 남지 않도록 예외 종류만 남긴다.
             log.error("메일을 보내지 못했습니다. subject={}, error={}", subject, e.getClass().getSimpleName());
