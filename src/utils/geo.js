@@ -40,32 +40,62 @@ export const findNearestOnLine = (target, boxPoints) => {
 /** 두 좌표 사이를 t(0~1)만큼 간 좌표 */
 export const interpolatePoint = (a, b, t) => ({ lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t })
 
-/** a에서 b로 가는 방향(도) — 북쪽 0, 동쪽 90, 남쪽 180, 서쪽 270 (짧은 거리용 근사) */
-const getBearing = (a, b) => {
-  const dLng = (b.lng - a.lng) * Math.cos(toRadian(a.lat))
-  const dLat = b.lat - a.lat
-  return ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360
+/**
+ * a → b 구간을 진행 방향 오른쪽으로 offsetM(m) 밀 때 좌표가 변하는 양 { lat, lng }
+ * 길이가 0인 구간은 방향이 없어서 null
+ */
+const getRightShift = (a, b, offsetM) => {
+  const lengthM = getDistanceKm(a, b) * 1000
+  if (lengthM === 0) return null
+
+  const metersPerLat = (EARTH_RADIUS_KM * 1000 * Math.PI) / 180 // 위도 1도의 거리
+  const metersPerLng = metersPerLat * Math.cos(toRadian(a.lat)) // 경도 1도의 거리
+  // 진행 방향이 (동, 북)이면 오른쪽은 (북, -동)이에요
+  const eastRatio = ((b.lng - a.lng) * metersPerLng) / lengthM
+  const northRatio = ((b.lat - a.lat) * metersPerLat) / lengthM
+  return { lat: (-eastRatio * offsetM) / metersPerLat, lng: (northRatio * offsetM) / metersPerLng }
 }
 
 /**
- * 경로를 따라 intervalM(m)마다 화살표 자리와 방향을 구해요 (첫 화살표는 간격의 절반 지점)
- * @returns [{ lat, lng, angle }] — angle은 그 지점의 진행 방향(도)
+ * 경로의 각 구간을 진행 방향 오른쪽으로 offsetM(m)만큼 민 좌표 (화면에 그릴 때만 써요)
+ * 가는 길과 오는 길이 서로 반대쪽으로 밀려서 나란히 보이고, 유턴 지점은 두 줄이 이어져요
+ * @returns [{ lat, lng }] — 구간마다 시작·끝 두 점이라 원래 좌표보다 많아요
  */
-export const getRouteArrows = (points, intervalM) => {
-  const arrows = []
-  let walkedM = 0 // 지금 구간 시작까지 온 거리
-  let nextArrowM = intervalM / 2 // 다음 화살표를 놓을 거리
+export const getOffsetPath = (points, offsetM) => {
+  const offsetPath = []
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]
-    const b = points[i]
-    const lengthM = getDistanceKm(a, b) * 1000
-    while (lengthM > 0 && nextArrowM <= walkedM + lengthM) {
-      arrows.push({ ...interpolatePoint(a, b, (nextArrowM - walkedM) / lengthM), angle: getBearing(a, b) })
-      nextArrowM += intervalM
-    }
-    walkedM += lengthM
+    const shift = getRightShift(points[i - 1], points[i], offsetM)
+    if (!shift) continue
+    offsetPath.push(
+      { lat: points[i - 1].lat + shift.lat, lng: points[i - 1].lng + shift.lng },
+      { lat: points[i].lat + shift.lat, lng: points[i].lng + shift.lng },
+    )
   }
-  return arrows
+  return offsetPath
+}
+
+/**
+ * 민 선(getOffsetPath)에 맞춘 지점 위치: 지점 앞뒤 구간이 밀린 방향의 평균만큼 옮겨요
+ * 편도는 선 위에 올라가고, 유턴 지점은 앞뒤가 반대로 밀려서 평균 0 → 두 줄의 가운데에 남아요
+ * @param markers  경로 순서대로 찍은 지점 [{ lat, lng }] (경로 좌표 중 하나)
+ * @returns [{ lat, lng }] — markers 와 같은 순서
+ */
+export const getOffsetMarkers = (markers, points, offsetM) => {
+  let searchFrom = 0 // 같은 곳을 다시 지나가도 앞 지점 다음부터 찾아서 맞는 자리를 골라요
+  return markers.map((marker) => {
+    const index = points.findIndex((p, i) => i >= searchFrom && p.lat === marker.lat && p.lng === marker.lng)
+    if (index === -1) return marker
+    searchFrom = index
+
+    const shifts = []
+    if (index > 0) shifts.push(getRightShift(points[index - 1], marker, offsetM))
+    if (index < points.length - 1) shifts.push(getRightShift(marker, points[index + 1], offsetM))
+    const validShifts = shifts.filter(Boolean)
+    if (validShifts.length === 0) return marker
+
+    const sum = (key) => validShifts.reduce((total, shift) => total + shift[key], 0)
+    return { lat: marker.lat + sum('lat') / validShifts.length, lng: marker.lng + sum('lng') / validShifts.length }
+  })
 }
 
 /**
