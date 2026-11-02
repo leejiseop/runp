@@ -49,7 +49,7 @@ src/
 │  ├─ mypage/               마이페이지 · 내 러닝 기록
 │  ├─ run/                  공유 이미지 만들기
 │  ├─ info/                 이용안내 · 약관
-│  └─ support/              공지사항 · 나의 민원 · 민원 작성 · 자주 묻는 질문
+│  └─ support/              공지사항 · 나의 문의 · 문의 작성 · 자주 묻는 질문
 │
 ├─ components/
 │  ├─ common/               ← 공통 컴포넌트 (버튼, 카드, 모달…) ★ 먼저 여기서 찾기
@@ -69,7 +69,7 @@ src/
 │  ├─ courseTags.js         코스·리뷰 태그 규칙 (기타 10자 · 요청 칸 이름). 태그 목록은 GET /api/tags
 │  ├─ courseDraw.js         코스 직접 그리기 규칙 (순환 30m · 지점 최대 20개 · 구간 최대 3km · 총 1km~30km) · 경로 에러 문구
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
-│  ├─ inquiry.js            민원 글자 수 규칙 (제목 50자 · 내용 1000자) · 상태 뱃지
+│  ├─ inquiry.js            문의 글자 수 규칙 (제목 50자 · 내용 1000자) · 상태 뱃지
 │  └─ guide.js, terms.js    이용안내 본문 · 약관 4종 주소 key ↔ 서버 TermsType (약관 본문은 API)
 │
 ├─ mocks/                   ← 임시 데이터 (API 연동하면 삭제)
@@ -108,8 +108,8 @@ src/
 | `/guide?tab=usage` | 이용안내 (usage 이용방법 / manner 매너점수 / rules 이용규칙) | `pages/info/GuidePage` | 뒤로가기 |
 | `/terms/:type` | 약관 4종 (최신 버전 본문을 `GET /api/terms/{TermsType}`로 불러와요. 회원가입 약관 모달도 같은 `components/terms/TermsDocument`) | `pages/info/TermsPage` | 뒤로가기 |
 | `/support/notices` · `/support/notices/:id` | 공지사항 목록(최신순 무한 스크롤) · 상세. 로그인 없이 봐요. `api/notices.js` | `pages/support/NoticeListPage` · `NoticeDetailPage` | 뒤로가기 |
-| `/support/inquiries` · `/support/inquiries/:id` | 나의 민원 목록(최신순 무한 스크롤 · 답변대기/답변완료) · 상세(내용 + 운영진 답변). 로그인 필요. `api/inquiries.js` | `pages/support/InquiryListPage` · `InquiryDetailPage` | 뒤로가기 |
-| `/support/inquiries/new` | 민원 작성 (제목 50자 · 내용 1000자). 등록하면 그 민원 상세로 이동해요 | `pages/support/InquiryCreatePage` | 뒤로가기 |
+| `/support/inquiries` · `/support/inquiries/:id` | 나의 문의 목록(최신순 무한 스크롤 · 답변대기/답변완료) · 상세(내용 + 운영진 답변). 로그인 필요. `api/inquiries.js` | `pages/support/InquiryListPage` · `InquiryDetailPage` | 뒤로가기 |
+| `/support/inquiries/new` | 문의 작성 (제목 50자 · 내용 1000자). 등록하면 그 문의 상세로 이동해요 | `pages/support/InquiryCreatePage` | 뒤로가기 |
 | `/support/faq` | 자주 묻는 질문 | `pages/support/FaqPage` | 뒤로가기 |
 
 ### 핵심 흐름: 코스 → 모임 → 러닝
@@ -136,7 +136,7 @@ src/
 - [GPS 기반 코스 생성]·[러닝 시작하기]·[러닝 화면으로 이동]을 누르면, 동의하지 않은 회원에게는 그 화면 위에 동의 모달이 떠요. 동의하면 하려던 동작을 이어서 해요.
 - 주소로 바로 들어오는 경우는 `components/layout/RequireLocationConsent`(GPS 코스 준비·기록, 모임 러닝 Route)가 막아요. 동의 전에는 화면을 그리지 않아 위치도 읽지 않아요.
 - **홈 추천 코스·모집 중 모임** (`hooks/useMyDistrict.js`): 동의한 회원만 내 위치를 한 번 읽어서 자치구를 찾아요(카카오 좌표 → 법정동 코드 앞 5자리 = 서버 `locationCode`). 로그인 전·미동의·위치 권한 거부·서울 밖이면 서울 전체에서 골라요. 미동의 회원에게는 [내 위치로 보기]가 보이고, 누르면 동의 모달이 떠요.
-- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **50m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(1km 이상일 때만 활성, `MIN_COURSE_KM` — 직접 그리기와 같은 최소 거리)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
+- **GPS 코스 기록 규칙** (`hooks/useGpsCourseRecorder.js`): 위치는 계속 받고, **3초마다** 그 순간 위치를 지점으로 찍어요(첫 지점은 즉시). 일시정지하면 시간·기록이 멈추고, 재시작할 때 마지막 지점에서 **30m 넘게** 벗어나 있으면 안내창이 떠요. 버튼은 **[기록 완료]**(1km 이상일 때만 활성, `MIN_COURSE_KM` — 직접 그리기와 같은 최소 거리)와 **[기록 그만두기]**(기록 버림, 확인창)로 나눠서 의미가 헷갈리지 않게 했어요. 그 밖에 **하단 탭·뒤로 가기 등으로 기록 화면을 벗어나려 하면** "현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?" 확인창이 떠요([계속 기록] / [이동], `useBlocker`). [기록 완료]·[기록 그만두기]로 나갈 때는 뜨지 않아요. 새로고침·브라우저 탭 닫기는 막지 않아요.
 - **GPS 순환(LOOP) 판정** (`hooks/useGpsCourseRecorder.js`): 기록 중에 출발점(경로 첫 지점) **15m 이내**로 돌아오면 순환 코스로 판정해서(`isLoop`, `useCourseDraftStore`) 등록할 때 `courseType: 'LOOP'`로 보내요. 아니면 `'ONE_WAY'`. 서버는 이 값을 다시 판정하지 않고 저장해요.
   - **출발점 보정:** 처음 받은 위치는 부정확한 경우가 많아서, 기록 시작 후 **5초** 동안 더 정확한(오차가 작은) 위치가 오면 첫 지점을 그 위치로 바꿔요.
   - **판정 조건:** 기록 거리 **1km 이상** + **일시정지가 아닐 때** + **오차 15m 이하 위치만**. 기록은 오차 50m까지 받지만(`useCurrentPosition`), 그 정도 오차로는 15m 판정을 믿을 수 없어서 판정에만 기준을 높였어요. 오차가 큰 위치는 판정에서 무시해요(연속 횟수에도 영향 없음).
@@ -347,7 +347,7 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 기존 코스와 경로 유사도 판단 (서버)
 - [ ] 코스 작성자 정보 → "내가 만든 코스" (지금은 임시 데이터에 작성자가 없어 항상 0개)
 - [ ] 매너점수 평가(좋아요·싫어요) 기능과 API
-- [ ] 공지 상세 · 민원 상세 화면
+- [ ] 공지 상세 · 문의 상세 화면
 - [ ] 마이페이지 계정 관리(차단 목록 관리, 사용자 정보 수정, 로그아웃) 화면
 - [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
 - [ ] 러닝 중 다른 화면 이동 시 처리 정책 — 모임 러닝(`RunningPage`)은 아직 그대로. GPS 코스 기록은 이동 확인창으로 결정·적용
