@@ -22,6 +22,7 @@ export const PATHS = {
   WITHDRAW: '/mypage/withdraw', // 마이페이지 [회원 탈퇴]
   MY_TERMS: '/mypage/terms', // 마이페이지 [약관 동의 관리]
   LOGIN: '/login', // 로그인 · 회원가입 ?tab=login | signup
+  KAKAO_CALLBACK: '/oauth/kakao/callback', // 카카오 로그인 후 돌아오는 화면. 카카오 콘솔의 리다이렉트 URI 와 같아야 해요
   FIND_ACCOUNT: '/find-account', // 로그인 화면 [아이디 찾기] · [비밀번호 찾기] ?tab=id | password
   GUIDE: '/guide',
   TERMS: '/terms/:type',
