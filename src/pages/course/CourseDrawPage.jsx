@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BottomCTA, Button, Modal } from '@/components/common'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import SubHeader from '@/components/layout/SubHeader'
 import { MAX_DRAW_COURSE_KM, MAX_DRAW_POINTS, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM, ROUTE_ERROR_MESSAGES } from '@/constants/courseDraw'
-import { courseConfirmPath } from '@/constants/navigation'
+import { courseConfirmPath, courseDetailPath } from '@/constants/navigation'
+import { findSimilarDrawCourse } from "@/api/gpsCourses"
 import useCourseDrawer from '@/hooks/useCourseDrawer'
 import styles from './CourseDrawPage.module.css'
-
-const GUIDE_MS = 5 * 1000 // 처음 들어왔을 때 그리기 규칙 안내를 보여주는 시간
 
 /** 지도 위 안내 문구: 경로 요청 중 > 순환 완성 > 기본 */
 function getHint(drawer) {
@@ -20,18 +19,40 @@ function getHint(drawer) {
 /**
  * 코스 직접 그리기: 지점을 찍을 때마다 보행자 도로를 따라 경로가 이어져요 (hooks/useCourseDrawer.js)
  * - [그리기 완료]: 1km 이상 그리면 눌려요 → 코스 확인 화면으로
- * - 처음 들어오면 지도 가운데에 그리기 규칙을 5초 동안 보여줘요 (지도 터치는 막지 않아요)
+ * - 처음 들어오면 지도 가운데에 그리기 규칙을 5초 동안 보여주고 서서히 사라져요 (지도 터치는 막지 않아요)
  */
 export default function CourseDrawPage() {
   const navigate = useNavigate()
   const drawer = useCourseDrawer()
   const errorMessage = ROUTE_ERROR_MESSAGES[drawer.routeError]
-  const [showGuide, setShowGuide] = useState(true)
+  const [showGuide, setShowGuide] = useState(true) // 시간은 CSS 애니메이션(.guide)이 정하고, 끝나면 숨겨요
+  const [ checking, setChecking ] = useState(false) // 서버에 비슷한 코스를 묻는 중 -> [그리기 완료] 잠금
+  const [ similarCourse, setSimilarCourse ] = useState(null)  // 서버가 찾은 비슷한 코스 { courseId, courseName, locationName, distanceM }, 있으면 모달 열림
 
-  useEffect(() => {
-    const timer = setTimeout(() => setShowGuide(false), GUIDE_MS)
-    return () => clearTimeout(timer)
-  }, [])
+  // 확인 화면으로 (그리기 완료 / 그래도 만들기)
+  const goToConfirm = () => navigate(courseConfirmPath('draw'))
+
+  /**
+   * [그리기 완료] 버튼
+   * 비슷한 코스가 있으면 모달로 알려주고, 없으면 바로 확인 화면으로
+   * 그리기는 실제로 뛴 게 아니라 GPS처럼 "같은 코스로 완주 기록"은 없음 -> 보러 가기 / 그래도 만들기 둘 중 선택
+   */
+  const handleComplete = async () => {
+    setChecking(true)
+    try {
+      const { similarCourse: found } = await findSimilarDrawCourse(drawer.points)
+      if (found) {
+        setSimilarCourse(found) // 모달 열기 -> 사용자가 고름
+        return
+      }
+      goToConfirm() // 비슷한 코스 없음 -> 바로 다음
+    } catch {
+      // 조회 실패해도 코스 만들기는 막지 않음 (안내용 기능이라서)
+      goToConfirm()
+    } finally {
+      setChecking(false)  // 성공이든 실패든 잠금 풀기
+    }
+  }
 
   const remainingM = Math.max(0, Math.round((MIN_DRAW_COURSE_KM - drawer.distanceKm) * 1000)) // 1km까지 남은 거리
 
@@ -41,11 +62,11 @@ export default function CourseDrawPage() {
       <p className={`${styles.hint} ${drawer.isRouting ? styles.routing : ''}`}>{getHint(drawer)}</p>
 
       <div className={styles.mapArea}>
-        <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} />
+        <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} offsetLine isLoop={drawer.isLoop} />
 
         {/* 처음 5초: 그리기 규칙 안내 */}
         {showGuide && (
-          <div className={styles.guide} role="status">
+          <div className={styles.guide} role="status" onAnimationEnd={() => setShowGuide(false)}>
             <ul className={styles.guideList}>
               <li>지점은 최대 {MAX_DRAW_POINTS}개까지 찍을 수 있어요</li>
               <li>지점 사이 거리는 {MAX_SEGMENT_KM}km 이내여야 해요</li>
@@ -69,10 +90,10 @@ export default function CourseDrawPage() {
         <Button
           size="lg"
           fullWidth
-          disabled={!drawer.isLongEnough || drawer.isRouting}
-          onClick={() => navigate(courseConfirmPath('draw'))}
+          disabled={!drawer.isLongEnough || drawer.isRouting || checking}
+          onClick={handleComplete}
         >
-          그리기 완료
+          {checking ? '비슷한 코스를 찾는 중...' : '그리기 완료'}
         </Button>
         {!drawer.isLongEnough && (
           <p className={styles.remaining}>
@@ -93,6 +114,37 @@ export default function CourseDrawPage() {
         }
       >
         <p className={styles.modalText}>{errorMessage?.description}</p>
+      </Modal>
+      <Modal
+      open={Boolean(similarCourse)}
+      onClose={() => setSimilarCourse(null)}
+      title="비슷한 코스가 이미 있어요"
+      footer={
+        <div className={styles.similarButtons}>
+          <Button
+            variant="outline"
+            size="lg"
+            fullWidth
+            onClick={() => navigate(courseDetailPath(similarCourse.courseId))}
+          >기존 코스 보러 가기</Button>
+          <Button
+            size="lg"
+            fullWidth
+            onClick={goToConfirm}
+            >그래도 만들기</Button>
+        </div>
+      }
+      >
+        {similarCourse && (
+          <p>
+          {/* 아래 값은 전부 서버 응답(CourseSimilarResponse)에서 꺼낸 것 */}
+            <strong>{similarCourse.courseName}</strong>
+            <br />
+            지역: {similarCourse.locationName}
+            <br />
+            거리: {(similarCourse.distanceM / 1000).toFixed(2)}km
+          </p>
+        )}
       </Modal>
     </>
   )

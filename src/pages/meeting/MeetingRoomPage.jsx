@@ -2,11 +2,21 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { leaveCrew } from '@/api/crewParticipants'
-import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, Modal, SectionHeader } from '@/components/common'
+import { changeConfirmMinutes } from '@/api/crewWaitingRoom'
+import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, Modal, SectionHeader, Stepper } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import CommentSection from '@/components/meeting/CommentSection'
-import { CREW_LEAVE_ERROR_MESSAGES, CREW_LEAVE_FALLBACK_MESSAGE } from '@/constants/meeting'
+import {
+  CONFIRM_CHANGE_CLOSE_BEFORE_MIN,
+  CONFIRM_CHANGE_ERROR_MESSAGES,
+  CONFIRM_CHANGE_FALLBACK_MESSAGE,
+  CONFIRM_MINUTES_STEP,
+  CREW_LEAVE_ERROR_MESSAGES,
+  CREW_LEAVE_FALLBACK_MESSAGE,
+  MAX_CONFIRM_MINUTES,
+  MIN_CONFIRM_MINUTES,
+} from '@/constants/meeting'
 import { PATHS, crewRunPath } from '@/constants/navigation'
 import { RUN_START_OPEN_BEFORE_MIN, RUN_TIME_LIMIT_HOURS } from '@/constants/running'
 import useCrewWaitingRoom, { isWaitingRoomClosed } from '@/hooks/useCrewWaitingRoom'
@@ -74,13 +84,18 @@ function StartRunButton({ crewId, crewDate, serverTime, receivedAt }) {
   )
 }
 
-/** 참가자 한 명: 닉네임 아래에 "나", 그 아래에 ⚠(차단한 사용자)·방장 */
+/** 참가자 한 명: 닉네임 아래에 매너점수, 그 아래에 "나", 그 아래에 ⚠(차단한 사용자)·방장 */
 function Participant({ participant }) {
-  const { nickname, isHost, isMe, isBlocked } = participant
+  const { nickname, isHost, isMe, isBlocked, mannerScore } = participant
   return (
     <li className={styles.member}>
       <Avatar name={nickname} />
       <span className={styles.memberName}>{nickname}</span>
+      {mannerScore != null && (
+        <span className={styles.mannerScore} aria-label={`매너점수 ${mannerScore}점`}>
+          {mannerScore}점
+        </span>
+      )}
       {isMe && <span className={`${styles.memberName} ${styles.me}`}>나</span>}
       {(isHost || isBlocked) && (
         <span className={styles.tags}>
@@ -172,6 +187,102 @@ function LeaveCrew({ crewId, participants, canLeave }) {
   )
 }
 
+const MINUTE_MS = 60 * 1000
+const pad = (n) => String(n).padStart(2, '0')
+
+/** 출발 시각에서 참가확정시간을 뺀 마감 시각 "18:40" (변경 창 미리보기) */
+const formatDeadline = (crewDate, minutes) => {
+  const deadline = new Date(toMs(crewDate) - minutes * MINUTE_MS)
+  return `${pad(deadline.getHours())}:${pad(deadline.getMinutes())}`
+}
+
+/**
+ * 방장의 참가확정시간 변경: 인원 칸 아래 [변경] → 창에서 5분 단위로 고르고 [저장]
+ * → PATCH /api/crews/:crewId/confirm-minutes → 응답(대기화면 모양)으로 바로 화면을 갱신
+ * 출발 5분 전부터는 버튼을 숨겨요 (서버도 409 로 막아요). 참가확정시간이 지났어도 그 전이면 바꿀 수 있어요
+ */
+function ConfirmMinutesChange({ crewId, crew, onChanged }) {
+  // 예전 응답에 confirmMinutes 가 없으면 출발 시각 - 마감 시각으로 계산
+  const current = crew.confirmMinutes ?? Math.round((toMs(crew.crewDate) - toMs(crew.confirmDeadline)) / MINUTE_MS)
+  const [draft, setDraft] = useState(null) // 창이 열려 있으면 고르는 중인 값
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  const close = () => {
+    if (submitting) return
+    setDraft(null)
+    setError('')
+  }
+
+  const save = () => {
+    if (draft === current) {
+      close()
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    changeConfirmMinutes(crewId, draft)
+      .then((room) => {
+        onChanged(room)
+        setSubmitting(false)
+        setDraft(null)
+      })
+      .catch((e) => {
+        setSubmitting(false)
+        setError(getErrorMessage(e, CONFIRM_CHANGE_ERROR_MESSAGES, CONFIRM_CHANGE_FALLBACK_MESSAGE))
+      })
+  }
+
+  return (
+    <>
+      <Button size="sm" className={styles.confirmChange} onClick={() => setDraft(current)}>
+        확정시간 변경
+      </Button>
+      <Modal
+        open={draft !== null}
+        onClose={close}
+        title="참가확정시간 변경"
+        footer={
+          <div className={styles.modalButtons}>
+            <Button variant="outline" fullWidth onClick={close} disabled={submitting}>
+              취소
+            </Button>
+            <Button fullWidth onClick={save} disabled={submitting}>
+              {submitting ? '저장 중…' : '저장'}
+            </Button>
+          </div>
+        }
+      >
+        {draft !== null && (
+          <>
+            <div className={styles.confirmStepper}>
+              <Stepper
+                label="참가확정시간"
+                value={draft}
+                step={CONFIRM_MINUTES_STEP}
+                min={MIN_CONFIRM_MINUTES}
+                max={MAX_CONFIRM_MINUTES}
+                format={(minutes) => `${minutes}분`}
+                onChange={setDraft}
+              />
+            </div>
+            <p className={styles.modalText}>
+              출발 {draft}분 전인 <strong>{formatDeadline(crew.crewDate, draft)}</strong>까지 참가를 확정해요.
+              <br />
+              출발 {CONFIRM_CHANGE_CLOSE_BEFORE_MIN}분 전까지 바꿀 수 있어요.
+            </p>
+            {error && (
+              <p className={styles.formError} role="alert">
+                {error}
+              </p>
+            )}
+          </>
+        )}
+      </Modal>
+    </>
+  )
+}
+
 const CLOSED_MESSAGES = {
   403: { title: '모임 참가자만 볼 수 있어요', description: '모임에서 나갔거나 참가하지 않은 모임이에요.' },
   404: { title: '존재하지 않는 모임이에요', description: '삭제됐거나 없는 모임이에요.' },
@@ -200,7 +311,7 @@ export default function MeetingRoomPage() {
 }
 
 function WaitingRoom({ crewId }) {
-  const { room, receivedAt, error, reload } = useCrewWaitingRoom(crewId)
+  const { room, receivedAt, error, reload, applyRoom } = useCrewWaitingRoom(crewId)
 
   if (isWaitingRoomClosed(error)) {
     const message = CLOSED_MESSAGES[error.status]
@@ -238,6 +349,10 @@ function WaitingRoom({ crewId }) {
   const { serverTime, crew, course, participants } = room
   const badge = getRecruitBadge(crew, serverTime)
   const emptySlotCount = Math.max(crew.maxParticipants - participants.length, 0)
+  // 방장이고 출발 5분 전보다 이르면 참가확정시간을 바꿀 수 있어요 (폴링마다 serverTime 이 새로 와서 다시 계산돼요)
+  const canChangeConfirm =
+    participants.some((p) => p.isMe && p.isHost) &&
+    toMs(serverTime) < toMs(crew.crewDate) - CONFIRM_CHANGE_CLOSE_BEFORE_MIN * MINUTE_MS
 
   return (
     <>
@@ -276,11 +391,14 @@ function WaitingRoom({ crewId }) {
             참가 확정 {crew.confirmDeadline.slice(11, 16)}
           </p>
         </div>
-        <div className={styles.count}>
-          <strong>
-            {crew.currentParticipants}/{crew.maxParticipants}
-          </strong>
-          <span>인원</span>
+        <div className={styles.side}>
+          <div className={styles.count}>
+            <strong>
+              {crew.currentParticipants}/{crew.maxParticipants}
+            </strong>
+            <span>인원</span>
+          </div>
+          {canChangeConfirm && <ConfirmMinutesChange crewId={crewId} crew={crew} onChanged={applyRoom} />}
         </div>
       </Card>
 

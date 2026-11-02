@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getLineOffsetM, getOffsetMarkers, getOffsetPath } from '@/utils/geo'
 import loadKakaoMap from '@/utils/loadKakaoMap'
 import styles from './KakaoRouteMap.module.css'
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 } // 현재 위치를 못 가져오면 서울시청
+const DEFAULT_LEVEL = 4 // 숫자가 작을수록 확대
 
 const STATUS_MESSAGES = {
   loading: '지도를 불러오는 중이에요…',
@@ -18,15 +20,28 @@ const STATUS_MESSAGES = {
  *                         (직접 그리기: 선은 보행자 경로 전체, 번호는 사용자가 찍은 지점만)
  * @param onMapClick       (선택) 지도를 터치하면 { lat, lng }로 불러요
  * @param currentPosition  (선택) 내 현재 위치 { lat, lng } — 파란 점으로 표시하고 지도 가운데로 따라가요
+ * @param offsetLine       (선택) true면 선을 진행 방향 오른쪽으로 밀어 그리고(왕복은 두 줄로 나란히), 번호 지점도 선에 맞춰 옮겨요. 화면 표시만 바뀌고 경로 좌표는 그대로예요
+ * @param isLoop           (선택) true면 순환 코스예요 — 출발 지점이 ↻ 모양으로 바뀌고, 위에 말풍선이 잠깐 떠요 (직접 그리기)
  * @param locked           (선택) true면 지도를 끌거나 확대·축소할 수 없어요 (GPS 기록 화면 잠금). 내 위치 따라가기는 그대로
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, locked = false }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
   const myDotRef = useRef(null) // 현재 위치 점
   const onMapClickRef = useRef(onMapClick) // 지도 클릭 연결은 한 번만 하고, 부를 함수는 항상 최신으로
   const [status, setStatus] = useState('loading') // loading | ready | noKey | error
+  const [level, setLevel] = useState(DEFAULT_LEVEL) // 지도 확대 수준 — 바뀌면 선을 미는 거리를 다시 계산해요
+  // 말풍선 자리: markers 는 화면이 다시 그려질 때마다 새 배열일 수 있어서, 좌표 값으로 비교해요 (안 그러면 말풍선이 다시 떠요)
+  const startLat = markers[0]?.lat
+  const startLng = markers[0]?.lng
+  // 화면에 그릴 선·번호 지점 좌표 (offsetLine 이면 확대 수준에 맞춰 민 좌표)
+  const offsetM = getLineOffsetM(level)
+  const linePoints = useMemo(() => (offsetLine ? getOffsetPath(points, offsetM) : points), [points, offsetLine, offsetM])
+  const dotPoints = useMemo(
+    () => (offsetLine ? getOffsetMarkers(markers, points, offsetM) : markers),
+    [markers, points, offsetLine, offsetM],
+  )
 
   useEffect(() => {
     onMapClickRef.current = onMapClick
@@ -41,7 +56,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         if (isLeaving) return
         const map = new kakao.maps.Map(containerRef.current, {
           center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
-          level: 4, // 숫자가 작을수록 확대
+          level: DEFAULT_LEVEL,
           disableDoubleClickZoom: true,
         })
         mapRef.current = map
@@ -49,6 +64,8 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         kakao.maps.event.addListener(map, 'click', (event) => {
           onMapClickRef.current?.({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
         })
+
+        kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
 
         navigator.geolocation?.getCurrentPosition(({ coords }) => {
           map.setCenter(new kakao.maps.LatLng(coords.latitude, coords.longitude))
@@ -73,7 +90,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
 
     drawnRef.current.forEach((item) => item.setMap(null))
 
-    const path = points.map((p) => new kakao.maps.LatLng(p.lat, p.lng))
+    const path = linePoints.map((p) => new kakao.maps.LatLng(p.lat, p.lng))
     const line = new kakao.maps.Polyline({
       map,
       path,
@@ -81,16 +98,32 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
       strokeColor: '#2563eb',
       strokeOpacity: 0.9,
     })
-    const dots = markers.map(
+    const dots = dotPoints.map(
       (marker, index) =>
         new kakao.maps.CustomOverlay({
           map,
           position: new kakao.maps.LatLng(marker.lat, marker.lng),
-          content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index + 1}</div>`,
+          content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index === 0 && isLoop ? '↻' : index + 1}</div>`,
         }),
     )
     drawnRef.current = [line, ...dots]
-  }, [points, markers, status])
+  }, [linePoints, dotPoints, isLoop, status])
+
+  // 순환 코스가 되면: 출발 지점 위에 말풍선 띄우기 (CSS 애니메이션으로 3초 뒤 사라져요). 되돌리기로 풀리면 지워요
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || !isLoop || startLat === undefined) return
+    const { kakao } = window
+
+    const bubble = new kakao.maps.CustomOverlay({
+      map,
+      position: new kakao.maps.LatLng(startLat, startLng),
+      yAnchor: 1, // 말풍선 아래 끝을 출발 지점에 맞춰요
+      zIndex: 2, // 번호 지점보다 위로
+      content: `<div class="${styles.loopBubble}">순환 코스예요</div>`,
+    })
+    return () => bubble.setMap(null)
+  }, [isLoop, startLat, startLng, status])
 
   // 잠금: 손으로 지도를 움직이지 못하게 (끌기·확대/축소)
   useEffect(() => {

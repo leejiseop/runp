@@ -1,5 +1,5 @@
 // 모임 인원 규칙 (방장 포함)
-export const MIN_MEETING_MEMBERS = 2
+export const MIN_MEETING_MEMBERS = 1
 export const MAX_MEETING_MEMBERS = 4
 
 // 모임 대기화면을 다시 불러오는 간격 — 새 참가자를 반영해요 (폴링)
@@ -35,6 +35,16 @@ export const DEFAULT_CONFIRM_MINUTES = 30
 export const CONFIRM_MINUTES_STEP = 5
 export const MIN_CONFIRM_MINUTES = 5
 export const MAX_CONFIRM_MINUTES = 30
+
+// 방장의 참가확정시간 변경: 출발 이 시간(분) 전부터는 바꿀 수 없어요 (서버도 같은 규칙)
+export const CONFIRM_CHANGE_CLOSE_BEFORE_MIN = 5
+// 참가확정시간 변경 실패 문구 (서버 message → 화면 문구)
+export const CONFIRM_CHANGE_ERROR_MESSAGES = {
+  CONFIRM_CHANGE_CLOSED: `출발 ${CONFIRM_CHANGE_CLOSE_BEFORE_MIN}분 전부터는 참가확정시간을 바꿀 수 없어요.`,
+  CREW_ALREADY_STARTED: '이미 러닝이 시작된 모임이에요.',
+  NOT_CREW_HOST: '방장만 참가확정시간을 바꿀 수 있어요.',
+}
+export const CONFIRM_CHANGE_FALLBACK_MESSAGE = '참가확정시간을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'
 
 // 매너점수 제한: 기본 100점, 5점 단위 (범위는 constants/user.js 의 MIN/MAX_MANNER_SCORE)
 export const DEFAULT_MANNER_LIMIT = 100

@@ -2,7 +2,9 @@ import client from "./client"
 // client: 공통 통신 도구
 //  - 서버 주소(.env.local의 VITE_API_BASE_URL = http://localhost:8080)를 앞에 붙여 줌
 //  - 서버 응답 봉투 { code, message, data }에서 data만 꺼내서 돌려줌
-import { refineRunPath } from "@/utils/gpsCourse" // 좌표 정제 -> 2000개 이하 + 서버 형식 { latitude, longitude, time }
+import { refineRunPath, toDrawCoursePath } from "@/utils/gpsCourse"
+// refineRunPath: GPS 좌표 정제 -> 2000개 이하 + 서버 형식 { latitude, longitude, time }
+// toDrawCoursePath: 그린 경로 -> 서버 형식 { latitude, longitude} (튄 점 제거 없이 2000개 이하로만)
 
 /**
  * 유사 코스 조회: 뛴 경로와 같은 코스가 이미 있는지 서버에 확인
@@ -24,6 +26,19 @@ export const findSimilarCourse = (points) => client
       // 서버 CourseSimilarRequest의 path 칸 <- 정제한 좌표 (2000개 이하, { latitude, longitude, time })
       path: refineRunPath(points),
     })
+
+/**
+ * ==== 그리기 코스 유사 코스 조회 ====
+ * GPS findSimilarCourse와 같은 서버 API, 보내는 경로만 다름
+ *  - GPS: refineRunPath (튄 점 제거 + 20m 간격)
+ *  - 그리기: toDrawCoursePath (보행자 도로를 따라온 경로라 튄 점 제거 안함, 등록할 때 보내는 경로와 같게)
+ *
+ *  [부르는 곳] CourseDrawPage.jsx [그리기 완료] 버튼
+ * @param {Array<{lat: number, lng: number}>} points 그린 경로
+ * @returns {Promise<{similarCourse: Object|null}>} 같은 코스가 없으면 similarCourse = null (에러 아님)
+ */
+export const findSimilarDrawCourse = (points) =>
+  client.post('/api/gps/courses/similar', { path: toDrawCoursePath(points) })
 
 /**
  * ======== 트랙 등록 ========

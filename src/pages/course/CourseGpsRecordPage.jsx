@@ -12,7 +12,9 @@ import useScreenLockStore from '@/stores/useScreenLockStore'
 import { formatElapsed } from '@/utils/format'
 import styles from './CourseGpsRecordPage.module.css'
 
-const RELOCK_MS = 5000 // 잠금을 풀고 이 시간 동안 버튼을 안 누르면 다시 잠겨요
+const RELOCK_MS = 5000 // 잠금을 풀고 이 시간 동안 화면을 터치하지 않으면 다시 잠겨요
+const TOUCH_START_EVENTS = ['touchstart', 'mousedown'] // 화면에 손이 닿음 (PC는 마우스)
+const TOUCH_END_EVENTS = ['touchend', 'touchcancel', 'mouseup', 'keydown'] // 화면에서 손을 뗌 (키보드로 조작해도 5초를 다시 시작)
 
 // GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
 const NO_MARKERS = []
@@ -24,7 +26,7 @@ const NO_MARKERS = []
  * - 그 밖에 화면을 벗어나면(하단 탭·뒤로 가기 등) 코스 생성이 취소된다고 확인받아요 (useBlocker)
  * - 화면 잠금: 기록하는 동안 화면이 켜져 있어서 오작동을 막으려고 처음부터 잠겨 있어요.
  *   잠겨 있으면 버튼 자리에 [밀어서 잠금 해제]만 보이고, 하단 탭·상단 [<] 버튼은 숨겨지고, 지도는 손으로 움직일 수 없어요.
- *   풀고 5초 동안 버튼을 안 누르면 다시 잠겨요 (버튼을 누를 때마다 5초가 다시 시작돼요)
+ *   화면을 터치하는 동안에는 잠기지 않고, 손을 떼고 5초 동안 터치가 없으면 다시 잠겨요
  */
 export default function CourseGpsRecordPage() {
   const navigate = useNavigate()
@@ -37,8 +39,6 @@ export default function CourseGpsRecordPage() {
   const isLocked = useScreenLockStore((state) => state.isLocked)
   const lock = useScreenLockStore((state) => state.lock)
   const unlock = useScreenLockStore((state) => state.unlock)
-  const [lastActionAt, setLastActionAt] = useState(0) // 마지막으로 버튼을 누른 때 — 다시 잠기는 5초를 새로 시작
-  const keepUnlocked = () => setLastActionAt(Date.now())
 
   // 들어오면 잠그고, 벗어나면 풀어요 (다른 화면의 하단 탭이 잠긴 채로 남지 않게)
   useEffect(() => {
@@ -46,12 +46,26 @@ export default function CourseGpsRecordPage() {
     return unlock
   }, [lock, unlock])
 
-  // 풀린 뒤 5초 동안 버튼을 안 누르면 다시 잠가요
+  // 풀린 동안: 화면에 손이 닿으면 타이머를 멈추고, 손을 다 떼면 5초를 새로 시작해요
   useEffect(() => {
     if (isLocked) return
-    const timer = setTimeout(lock, RELOCK_MS)
-    return () => clearTimeout(timer)
-  }, [isLocked, lastActionAt, lock])
+    let timer = setTimeout(lock, RELOCK_MS)
+    const stopTimer = () => clearTimeout(timer)
+    const restartTimer = (event) => {
+      if (event.touches?.length > 0) return // 아직 화면에 닿아 있는 손가락이 있어요
+      clearTimeout(timer)
+      timer = setTimeout(lock, RELOCK_MS)
+    }
+
+    // true: 지도처럼 터치를 자기만 쓰는 요소에서도 먼저 감지해요
+    TOUCH_START_EVENTS.forEach((name) => window.addEventListener(name, stopTimer, true))
+    TOUCH_END_EVENTS.forEach((name) => window.addEventListener(name, restartTimer, true))
+    return () => {
+      clearTimeout(timer)
+      TOUCH_START_EVENTS.forEach((name) => window.removeEventListener(name, stopTimer, true))
+      TOUCH_END_EVENTS.forEach((name) => window.removeEventListener(name, restartTimer, true))
+    }
+  }, [isLocked, lock])
 
   // [기록 완료]·[기록 그만두기]로 나갈 때는 확인창을 띄우지 않아요 (그만두기는 이미 확인했으니까)
   const allowLeaveRef = useRef(false)
@@ -61,7 +75,6 @@ export default function CourseGpsRecordPage() {
 
   // [재시작]: 마지막 지점에서 50m 안이면 바로 재시작, 벗어났으면 안내
   const handleResume = () => {
-    keepUnlocked()
     if (recorder.canResume) recorder.resume()
     else setModal('tooFar')
   }
@@ -109,15 +122,7 @@ export default function CourseGpsRecordPage() {
                 재시작
               </Button>
             ) : (
-              <Button
-                size="lg"
-                fullWidth
-                variant="outline"
-                onClick={() => {
-                  keepUnlocked()
-                  recorder.pause()
-                }}
-              >
+              <Button size="lg" fullWidth variant="outline" onClick={recorder.pause}>
                 일시정지
               </Button>
             )}

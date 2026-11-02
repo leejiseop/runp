@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { createCrew } from '@/api/crews'
 import { getMyMannerscore } from '@/api/mannerscores'
@@ -26,10 +26,10 @@ import { formatDistance, formatDuration, formatPace, toPaceText } from '@/utils/
 import { getTodayString } from '@/utils/meeting'
 import styles from './MeetingCreatePage.module.css'
 
-// 목표 페이스: 3'00" ~ 9'00" 를 10초 단위로 골라요
+// 목표 페이스: 3'00" ~ 12'00" 를 30초 단위로 골라요
 const MIN_PACE_SEC = 180
-const MAX_PACE_SEC = 540
-const PACE_STEP_SEC = 10
+const MAX_PACE_SEC = 720
+const PACE_STEP_SEC = 30
 const DEFAULT_PACE_SEC = 330
 const PACE_OPTIONS = Array.from({ length: (MAX_PACE_SEC - MIN_PACE_SEC) / PACE_STEP_SEC + 1 }, (_, i) => {
   const sec = MIN_PACE_SEC + i * PACE_STEP_SEC
@@ -122,6 +122,9 @@ export default function MeetingCreatePage() {
     setMannerLimit(value)
   }
 
+  // 비로그인이면 로그인 화면으로 보내요
+  if (!isLoggedIn) return <Navigate to={PATHS.LOGIN} replace />
+
   // 코스 id 가 없거나 코스를 불러오지 못했을 때 (불러오는 중에는 폼을 보여주고 개설 버튼만 막아요)
   if (courseStatus === 'error' || (courseStatus === 'ready' && !course)) {
     return (
@@ -137,7 +140,7 @@ export default function MeetingCreatePage() {
   }
 
   const timeError = validateTime(date, time)
-  const canSubmit = isLoggedIn && course && meetingPoints && date && time && !timeError && !submitting
+  const canSubmit = course && meetingPoints && date && time && !timeError && !submitting
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -175,19 +178,13 @@ export default function MeetingCreatePage() {
     <>
       <SubHeader title="모임 개설" />
       <form className={styles.form} onSubmit={handleSubmit}>
-        {/* 선택한 코스 — 이미지를 탭하면 크게 보며 출발지·도착지를 골라요
+        {/* 선택한 코스 — 아래 [출발지·도착지 설정] 버튼으로 지도를 크게 보며 골라요
             TODO: 코스 API 연동 후 MapThumbnail 대신 코스 이미지(thumbnailUrl)로 교체 */}
         <div className={styles.courseBlock}>
           <Card className={styles.course}>
-            <button
-              type="button"
-              className={styles.thumb}
-              onClick={() => setPointDraft(meetingPoints)}
-              disabled={!course}
-              aria-label="코스 이미지 크게 보기 · 출발지와 도착지 설정"
-            >
+            <div className={styles.thumb}>
               <MapThumbnail seed={course?.courseId ?? 0} points={course?.path} height="100%" />
-            </button>
+            </div>
             <div>
               <p className={styles.caption}>선택한 코스</p>
               <p className={styles.courseTitle}>{course ? course.courseName : '코스 정보를 불러오는 중이에요…'}</p>
@@ -199,16 +196,10 @@ export default function MeetingCreatePage() {
               )}
             </div>
           </Card>
-          <p className={styles.pointHint}>코스의 출발지와 도착지를 수정하고 싶으시면 코스 이미지를 탭하세요.</p>
+          <Button variant="outline" leftIcon="mapPin" fullWidth onClick={() => setPointDraft(meetingPoints)} disabled={!course}>
+            출발지·도착지 설정
+          </Button>
         </div>
-
-        {!isLoggedIn && (
-          <Notice title="로그인 후 모임을 만들 수 있어요">
-            <Link to={PATHS.LOGIN} className={styles.noticeLink}>
-              로그인하러 가기
-            </Link>
-          </Notice>
-        )}
 
         <Notice title={`최대 ${MAX_MEETING_MEMBERS}명까지 모집할 수 있어요`} />
 
