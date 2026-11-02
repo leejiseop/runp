@@ -9,7 +9,7 @@ import { inquiryDetailPath, PATHS } from '@/constants/navigation'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './InquiryCreatePage.module.css'
 
-/** 민원 작성: 나의 민원 화면 [민원 작성하기]에서 들어와요 (로그인 필요) — POST /api/inquiries */
+/** 문의 작성: 나의 문의 화면 [문의 작성하기]에서 들어와요 (로그인 필요) — POST /api/inquiries */
 export default function InquiryCreatePage() {
   const navigate = useNavigate()
   const isLoggedIn = useAuthStore((state) => state.user !== null)
@@ -28,17 +28,17 @@ export default function InquiryCreatePage() {
     setFormError('')
     try {
       const { inquiryId } = await createInquiry({ title: title.trim(), content: content.trim() })
-      // 뒤로 가면 작성 화면이 아니라 나의 민원으로 돌아가도록 작성 화면을 상세로 바꿔요
+      // 뒤로 가면 작성 화면이 아니라 나의 문의로 돌아가도록 작성 화면을 상세로 바꿔요
       navigate(inquiryDetailPath(inquiryId), { replace: true })
     } catch (error) {
-      setFormError(getErrorMessage(error, {}, '민원을 등록하지 못했어요. 다시 시도해 주세요.'))
+      setFormError(getErrorMessage(error, {}, '문의를 등록하지 못했어요. 다시 시도해 주세요.'))
       setSubmitting(false)
     }
   }
 
   return (
     <>
-      <SubHeader title="민원 작성" />
+      <SubHeader title="문의 작성" />
       <form className={styles.form} onSubmit={handleSubmit}>
         <Input
           label="제목"
@@ -53,7 +53,7 @@ export default function InquiryCreatePage() {
           maxLength={INQUIRY_CONTENT_MAX}
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          hint="답변은 [나의 민원]에서 확인할 수 있어요."
+          hint="답변은 [나의 문의]에서 확인할 수 있어요."
         />
         {formError && (
           <p className={styles.formError} role="alert">

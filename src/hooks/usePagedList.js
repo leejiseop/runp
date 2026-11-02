@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 /**
- * page 방식(page·size·totalPages) 목록의 무한 스크롤 — 공지 목록, 나의 민원 목록에서 써요
+ * page 방식(page·size·totalPages) 목록의 무한 스크롤 — 공지 목록, 나의 문의 목록에서 써요
  * 화면에 생길 때 첫 페이지를 불러오고, 맨 아래(sentinelRef 를 단 요소)가 보이면 다음 페이지를 이어 붙여요.
  * (차단 목록은 cursor 방식이라 BlockListPage 에 따로 있어요)
  *
