@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getOffsetMarkers, getOffsetPath } from '@/utils/geo'
+import { getLineOffsetM, getOffsetMarkers, getOffsetPath } from '@/utils/geo'
 import loadKakaoMap from '@/utils/loadKakaoMap'
 import styles from './KakaoRouteMap.module.css'
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 } // 현재 위치를 못 가져오면 서울시청
 const DEFAULT_LEVEL = 4 // 숫자가 작을수록 확대
-
-const LINE_OFFSET_PX = 3 // 겹치는 길이 두 줄로 보이도록 선을 진행 방향 오른쪽으로 미는 거리
-/** 확대 수준별 화면 1px의 실제 거리(m, 근사값) */
-const getMetersPerPx = (level) => 2 ** (level - 3)
 
 const STATUS_MESSAGES = {
   loading: '지도를 불러오는 중이에요…',
@@ -40,7 +36,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
   const startLat = markers[0]?.lat
   const startLng = markers[0]?.lng
   // 화면에 그릴 선·번호 지점 좌표 (offsetLine 이면 확대 수준에 맞춰 민 좌표)
-  const offsetM = LINE_OFFSET_PX * getMetersPerPx(level)
+  const offsetM = getLineOffsetM(level)
   const linePoints = useMemo(() => (offsetLine ? getOffsetPath(points, offsetM) : points), [points, offsetLine, offsetM])
   const dotPoints = useMemo(
     () => (offsetLine ? getOffsetMarkers(markers, points, offsetM) : markers),
