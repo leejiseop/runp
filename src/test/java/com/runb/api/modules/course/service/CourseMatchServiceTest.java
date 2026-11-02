@@ -227,6 +227,19 @@ class CourseMatchServiceTest {
     }
 
     @Test
+    void 출발점은_코스_근처지만_길이_전혀_안_겹치면_비어_있다() {
+        // 직선 코스(위도 34.010)와 나란히 북쪽 약 50m 떨어진 길 (위도 0.00045도 ≈ 50m)
+        // - 출발점이 코스 경로 100m 안이라 후보에는 들어감
+        // - 양쪽 띠(15m)가 서로 닿지 않아 겹치는 길이가 하나도 없음
+        //   -> 예전에는 SUM이 NULL을 돌려줘서 비율 비교에서 NullPointerException(500)이 났음
+        List<CoordinateRequest> run = List.of(
+                new CoordinateRequest(34.01045, 125.035),
+                new CoordinateRequest(34.01045, 125.050)
+        );
+        assertThat(courseMatchService.findSimilarCourse(run)).isEmpty();
+    }
+
+    @Test
     void 근처에_코스가_없으면_비어_있다() {
         // 테스트 코스들과 수 km 떨어진 곳
         List<CoordinateRequest> run = List.of(

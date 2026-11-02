@@ -177,7 +177,7 @@ public class GpsCourseService {
         // 3. 번호로 코스를 찾음 (이름·자치구·거리가 판정 결과에는 없기 때문)
         //    판정 쿼리가 삭제된 코스는 이미 걸러서, 여기서 못 찾는 경우는 거의 없지만 안전하게 404 처리
         CourseOverlap overlap = similar.get();
-        Course course = courseRepository.findById(overlap.getCourseId())
+        Course course = courseRepository.findByIdAndDeletedAtIsNull(overlap.getCourseId())
                 .orElseThrow(() -> new NotFoundException("COURSE_NOT_FOUND"));
 
         // 4. 코스 정보 + 비율을 합쳐서 찾았다는 응답으로 돌려줌
@@ -196,8 +196,8 @@ public class GpsCourseService {
     @Transactional
     public CourseRecordCreateResponse createCourseRecord(Long memberId, Long courseId, CourseRecordCreateRequest request) {
 
-        // 1. 코스가 있는지 (없으면 404)
-        Course course = courseRepository.findById(courseId)
+        // 1. 코스가 있는지 (없거나 삭제된 코스면 404) -> 삭제된 코스에 완주 기록이 쌓이지 않게
+        Course course = courseRepository.findByIdAndDeletedAtIsNull(courseId)
                 .orElseThrow(() -> new NotFoundException("COURSE_NOT_FOUND"));
 
         // 2. 종료 시각이 시작 시각보다 뒤인지 (트랙 등록과 같은 검사)

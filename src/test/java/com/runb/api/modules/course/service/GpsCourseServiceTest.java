@@ -482,6 +482,19 @@ class GpsCourseServiceTest {
                 .hasMessage("COURSE_NOT_FOUND");
     }
 
+    @Test
+    void 삭제된_코스에_완주_기록을_보내면_COURSE_NOT_FOUND로_거절된다() {
+        // given: 코스를 등록한 뒤 삭제(deletedAt에 지금 시각이 들어감 = 소프트 삭제)
+        CourseCreateResponse saved = gpsCourseService.createGpsCourse(memberId, basicRequest(PATH_IN_A, 1520));
+
+        courseRepository.findById(saved.courseId()).orElseThrow().delete();
+
+        // when & then: 같은 길로 뛰었어도 삭제된 코스라 기록을 받지 않음
+        // (@Transactional 안이라 delete() 한 값이 아래 조회 쿼리 전에 DB로 먼저 보내짐)
+        assertThatThrownBy(() -> gpsCourseService.createCourseRecord(memberId, saved.courseId(), recordRequest(PATH_IN_A)))
+                .isInstanceOf(NotFoundException.class).hasMessage("COURSE_NOT_FOUND");
+    }
+
     // ===== 테스트를 짧게 쓰기 위한 도우미 메서드 =====
 
     /** 태그 없이 경로와 거리만 바꿔 가며 쓰는 기본 요청 */
