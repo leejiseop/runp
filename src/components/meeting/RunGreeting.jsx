@@ -33,7 +33,7 @@ export default function RunGreeting({
 
   return (
     <>
-      <SubHeader title="RunP" />
+      <SubHeader title="러닝 시작" />
       <div className={styles.page}>
         <Card className={styles.greeting}>
           {nickname ? (

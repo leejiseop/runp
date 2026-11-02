@@ -57,6 +57,11 @@
   background: var(--color-danger);
 }
 
+/* 일시정지 중 멈춘 곳 (도착과 다른 색) */
+.pause {
+  background: var(--color-warning-text);
+}
+
 /* 내 위치 */
 .me {
   display: grid;
