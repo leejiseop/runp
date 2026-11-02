@@ -14,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 내가 뛴 경로를 코스와 비교해서 판정
- * - 완주 판정: 이 코스를 완주했나? (GPS 업로드 #22에서 사용 예정)
- * - 유사 코스 판정: 이미 있는 코스 중 같은 코스가 있나? (새 코스 등록 전 "같은 코스로 할까요?" 확인에 사용 예정)
+ * - 완주 판정: 이 코스를 완주했나? (기존 코스 완주 기록 GpsCourseService.createCourseRecord, 모임 러닝 종료 RunningRecordService.finish)
+ * - 유사 코스 판정: 이미 있는 코스 중 같은 코스가 있나? (GPS 기록 화면·코스 그리기 완료 시 "비슷한 코스" 확인, GpsCourseService.findSimilarCourse)
  *
  * 숫자 계산은 CourseRepository의 쿼리가 하고, 여기서는 기준(80%)으로 맞다/아니다 만 결정
  * 기준값은 아래 상수에 모아 두어서, 나중에 조절할 때 이 파일만 고치면 됨
@@ -57,8 +57,8 @@ public class CourseMatchService {
      * @return 완주면 true
      */
     public boolean isCompleted(Long courseId, List<CoordinateRequest> runPath) {
-        // 코스가 없으면 판정할 수 없으므로 404
-        Course course = courseRepository.findById(courseId)
+        // 코스가 없거나 삭제됐으면 판정할 수 없으므로 404 (모임 러닝 종료도 이 판정을 씀)
+        Course course = courseRepository.findByIdAndDeletedAtIsNull(courseId)
                 .orElseThrow(() -> new NotFoundException("COURSE_NOT_FOUND"));
 
         // 좌표 목록 -> 글자(WKT), 쿼리에 넘기려면 글자여야 함
