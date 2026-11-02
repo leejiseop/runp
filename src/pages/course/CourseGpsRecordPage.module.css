@@ -39,6 +39,26 @@
   animation: none;
 }
 
+/* 일시정지 지점에서 벗어났을 때: 지도 위쪽 고정 안내 (상태 표시 아래) */
+.resumeNotice {
+  position: absolute;
+  top: calc(var(--space-5) + 40px);
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - var(--space-5) * 2);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-align: center;
+  text-wrap: balance; /* 폰에서 두 줄이 될 때 고르게 나눠요 */
+  color: var(--color-text-inverse);
+  background: var(--color-primary);
+  border-radius: var(--radius-lg);
+  transform: translateX(-50%);
+  pointer-events: none; /* 지도 터치를 가로채지 않게 */
+}
+
 .buttons {
   display: flex;
   gap: var(--space-2);

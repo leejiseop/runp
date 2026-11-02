@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { getWalkingRoute } from '@/api/courses'
-import { LOOP_RADIUS_M, MAX_DRAW_COURSE_KM, MAX_DRAW_POINTS, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM } from '@/constants/courseDraw'
+import { LOOP_RADIUS_M, MAX_DRAW_COURSE_KM, MAX_DRAW_POINTS, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM, START_DOT_TOUCH_PX } from '@/constants/courseDraw'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
-import { getDistanceKm } from '@/utils/geo'
+import { getDistanceKm, getMetersPerPx } from '@/utils/geo'
 
 /** 경로 요청 에러 → constants/courseDraw.js 의 ROUTE_ERROR_MESSAGES key */
 const toRouteError = (error) => {
@@ -15,7 +15,7 @@ const toRouteError = (error) => {
  * 코스 직접 그리기: 지도를 터치할 때마다 보행자 경로를 이어붙여요
  * - 첫 터치: 지점 하나만 찍어요
  * - 다음 터치부터: 마지막 지점 → 터치한 곳의 보행자 경로를 서버(ORS)에서 받아 구간으로 이어붙여요
- * - 출발 지점 30m 안을 터치하면 출발 지점으로 이어서 순환 코스 완성 (그 뒤로는 되돌리기 전까지 못 찍어요)
+ * - 출발 지점 15m 안이나 출발 지점 점을 터치하면 출발 지점으로 이어서 순환 코스 완성 (그 뒤로는 되돌리기 전까지 못 찍어요)
  * - 지점은 20개까지: 20개를 찍으면 출발 지점으로 잇는 터치(순환 완성)만 받아요 (경로 API 호출 횟수 제한)
  * - 총거리는 30km까지: 이미 30km면 경로를 요청하지 않고, 받은 구간을 더해 30km를 넘으면 그 구간은 버려요 (둘 다 안내창)
  * - 경로를 받는 동안은 터치·되돌리기·완료를 막아요
@@ -37,7 +37,7 @@ export default function useCourseDrawer() {
 
   useEffect(() => () => requestRef.current?.abort(), [])
 
-  const addPoint = async (point) => {
+  const addPoint = async (point, level) => {
     if (requestRef.current) return
     const draft = useCourseDraftStore.getState()
     if (draft.isLoop) return
@@ -46,7 +46,8 @@ export default function useCourseDrawer() {
       return
     }
     const start = draft.anchors[0]
-    const closesLoop = draft.anchors.length >= 2 && getDistanceKm(start, point) * 1000 <= LOOP_RADIUS_M
+    const loopTouchM = Math.max(LOOP_RADIUS_M, START_DOT_TOUCH_PX * getMetersPerPx(level))
+    const closesLoop = draft.anchors.length >= 2 && getDistanceKm(start, point) * 1000 <= loopTouchM
     if (draft.anchors.length >= MAX_DRAW_POINTS && !closesLoop) {
       setRouteError('maxPoints')
       return
