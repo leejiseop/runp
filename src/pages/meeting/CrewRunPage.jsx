@@ -7,6 +7,7 @@ import CrewRunMap from '@/components/meeting/CrewRunMap'
 import RunCountdown from '@/components/meeting/RunCountdown'
 import RunGreeting from '@/components/meeting/RunGreeting'
 import RunRecordCard from '@/components/meeting/RunRecordCard'
+import RunTeammates from '@/components/meeting/RunTeammates'
 import { getErrorMessage } from '@/api/client'
 import { finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
@@ -560,6 +561,9 @@ function RunCompletedResult({ result }) {
           elapsedSeconds={result.elapsedSeconds}
           averagePaceSeconds={result.averagePaceSeconds}
         />
+
+        {/* 같이 뛴 동료에게 좋아요·싫어요 (회원 ID 대신 모임 안에서만 쓰는 익명 키로 평가) */}
+        <RunTeammates crewId={result.crewId} />
       </div>
 
       <BottomCTA>
