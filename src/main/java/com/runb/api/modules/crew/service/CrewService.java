@@ -148,9 +148,9 @@ public class CrewService {
     /**
      * 모임 대기화면 조회
      * 1. 삭제되지 않은 모임을 코스와 함께 가져옴 (없으면 404)
-     * 2. 참가 취소하지 않은 참가자를 참여한 순서대로, 내가 차단했는지와 함께 가져옴
+     * 2. 참가 취소하지 않은 참가자를 참여한 순서대로, 내가 차단했는지·매너점수와 함께 가져옴
      * 3. 그 안에 내가 없으면 참가자가 아니므로 403
-     * 회원 정보는 내보내지 않고 모임 랜덤 닉네임과 방장·본인·차단 여부만 응답한다
+     * 회원 정보는 내보내지 않고 모임 랜덤 닉네임과 방장·본인·차단 여부·매너점수만 응답한다
      */
     public CrewWaitingRoomResponse getWaitingRoom(Long crewId, Long memberId) {
         Crew crew = crewRepository.findActiveWithCourse(crewId)

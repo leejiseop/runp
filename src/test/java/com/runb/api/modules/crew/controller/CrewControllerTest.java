@@ -150,7 +150,7 @@ class CrewControllerTest {
                 new CrewWaitingRoomResponse.CrewInfo(101L, "석촌호수 한 바퀴", LocalDateTime.of(2026, 10, 24, 19, 0),
                         confirmDeadline, confirmMinutes, null, 4, 1, null, RecruitmentStatus.RECRUITING),
                 new CrewWaitingRoomResponse.CourseInfo(12L, "석촌호수 순환 코스", 2600, "https://cdn.test/12.png"),
-                List.of(new CrewWaitingRoomResponse.ParticipantInfo("가벼운 토끼", true, true, false)));
+                List.of(new CrewWaitingRoomResponse.ParticipantInfo("가벼운 토끼", true, true, false, 95)));
     }
 
     @Test
@@ -171,7 +171,8 @@ class CrewControllerTest {
                 .andExpect(jsonPath("$.data.participants[0].nickname").value("가벼운 토끼"))
                 .andExpect(jsonPath("$.data.participants[0].isHost").value(true))
                 .andExpect(jsonPath("$.data.participants[0].isMe").value(true))
-                .andExpect(jsonPath("$.data.participants[0].isBlocked").value(false));
+                .andExpect(jsonPath("$.data.participants[0].isBlocked").value(false))
+                .andExpect(jsonPath("$.data.participants[0].mannerScore").value(95));
     }
 
     @Test
