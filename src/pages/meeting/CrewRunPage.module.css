@@ -114,9 +114,22 @@
   white-space: nowrap;
 }
 
-/* 좁은 화면(360px 등): 글자·여백을 줄여 "저장하지 않고 끝내기"도 한 줄에 다 보이게 해요 */
+/* 완주 결과 하단 버튼 줄: [이미지 생성하기] [내 기록 보기] 정확히 반반 */
+.resultButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.resultButtons .control {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 좁은 화면(360px 등): 글자·여백을 줄여 "저장하지 않고 끝내기", "이미지 생성하기"도 한 줄에 다 보이게 해요 */
 @media (max-width: 400px) {
-  .buttons .control {
+  .buttons .control,
+  .resultButtons .control {
     padding: 0 var(--space-2);
     font-size: var(--font-size-md);
   }

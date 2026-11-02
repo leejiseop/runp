@@ -27,7 +27,8 @@ const now = () => Date.now()
  *   positions        지도에 그릴 경로 [{ lat, lng }]
  *   lastPoint        거리 계산의 이전 지점. 다시 달리기를 누르면 비워서 멈춘 동안 이동한 거리는 더하지 않아요
  * }
- * result: { crewId, allowedRadiusMeters, ...서버 종료 응답 } 또는 { crewId, errorMessage } (종료를 마무리하지 못한 경우)
+ * result: { crewId, allowedRadiusMeters, courseId, positions, ...서버 종료 응답 } 또는 { crewId, errorMessage } (종료를 마무리하지 못한 경우)
+ *   courseId·positions 는 완주 결과 화면의 지도(코스 선 + 달린 선)와 공유 이미지에 써요
  */
 const useCrewRunStore = create(
   persist(
@@ -91,11 +92,20 @@ const useCrewRunStore = create(
       },
 
       // 결과 화면의 "도착지 반경 밖" 문구도 같은 반경을 쓰도록 반경을 같이 남겨요
-      finishRun: (response) =>
+      // 달린 경로·코스 id 도 남겨서 결과 화면 지도와 공유 이미지에 써요 (run 은 비워져요)
+      finishRun: (response) => {
+        const { run } = get()
         set({
           run: null,
-          result: { crewId: get().run?.crewId ?? response.crewId, allowedRadiusMeters: get().run?.allowedRadiusMeters, ...response },
-        }),
+          result: {
+            crewId: run?.crewId ?? response.crewId,
+            allowedRadiusMeters: run?.allowedRadiusMeters,
+            courseId: run?.courseId ?? null,
+            positions: run?.positions ?? [],
+            ...response,
+          },
+        })
+      },
 
       // 종료 요청이 404(정리됨)·409(이미 종료) 등으로 끝난 경우 — 진행 상태를 비우고 이유를 결과로 남겨요
       abortRun: (errorMessage) => set({ run: null, result: { crewId: get().run?.crewId, errorMessage } }),

@@ -6,10 +6,12 @@ import Icon from '@/components/icons/Icon'
 import CrewRunMap from '@/components/meeting/CrewRunMap'
 import RunCountdown from '@/components/meeting/RunCountdown'
 import RunGreeting from '@/components/meeting/RunGreeting'
+import RunRecordCard from '@/components/meeting/RunRecordCard'
+import RunTeammates from '@/components/meeting/RunTeammates'
 import { getErrorMessage } from '@/api/client'
 import { finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
-import { PATHS, crewRunPath, meetingRoomPath } from '@/constants/navigation'
+import { PATHS, crewRunPath, meetingRoomPath, myRecordsPath } from '@/constants/navigation'
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useCrewRunReady from '@/hooks/useCrewRunReady'
 import useCrewRunTracker from '@/hooks/useCrewRunTracker'
@@ -492,27 +494,88 @@ function RunResult({ crewId, result }) {
     )
   }
 
-  const completed = result.completionStatus === 'COMPLETED'
+  // 완주 여부는 서버 판정(completionStatus)을 그대로 따라요. 완주면 러닝기록 화면, 아니면 이유와 기록만
+  if (result.completionStatus === 'COMPLETED') return <RunCompletedResult result={result} />
 
   return (
     <>
       <SubHeader title="러닝 결과" />
       <div className={styles.page}>
         <Card className={styles.info}>
-          <Badge tone={completed ? 'success' : 'gray'}>{completed ? '완주' : '완주 불인정'}</Badge>
-          <h2 className={styles.title}>{completed ? '완주를 축하해요!' : '러닝 기록이 저장됐어요'}</h2>
-          {/* 완주 여부는 서버 판정(completionStatus)을 그대로 따르고, 이유 문구만 도착지 거리로 나눠요 */}
-          {!completed && (
-            <p className={styles.meta}>
-              {result.distanceToEndMeters > (result.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M)
-                ? `도착지에서 ${result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.`
-                : '달린 경로가 코스와 달라 완주로 인정되지 않았어요.'}
-            </p>
-          )}
+          <Badge tone="gray">완주 불인정</Badge>
+          <h2 className={styles.title}>러닝 기록이 저장됐어요</h2>
+          {/* 이유 문구만 도착지 거리로 나눠요 */}
+          <p className={styles.meta}>
+            {result.distanceToEndMeters > (result.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M)
+              ? `도착지에서 ${result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.`
+              : '달린 경로가 코스와 달라 완주로 인정되지 않았어요.'}
+          </p>
         </Card>
         <StatGrid items={stats} />
       </div>
       {roomButton}
+    </>
+  )
+}
+
+/**
+ * 완주 결과 (러닝기록): 지도(코스 선 + 달린 선) → 기록 카드 → [이미지 생성하기] [내 기록 보기]
+ * 360px 화면에서도 읽기 쉽게 세로로 쌓아요. 기록은 종료할 때 서버에 이미 저장돼 있어요
+ */
+function RunCompletedResult({ result }) {
+  const navigate = useNavigate()
+  const { course } = useCourseDetail(result.courseId)
+  const positions = result.positions ?? NO_POINTS
+
+  // 공유 이미지 화면(RunSharePage)이 받는 모양 그대로 넘겨요 (GPS 코스 결과 화면과 같은 방식)
+  const goToShareImage = () => {
+    navigate(PATHS.RUN_SHARE, {
+      state: {
+        run: {
+          courseName: course?.courseName ?? null,
+          endedAt: result.endedAt,
+          distanceKm: result.distanceMeters / 1000,
+          elapsedSec: result.elapsedSeconds,
+          points: positions,
+        },
+      },
+    })
+  }
+
+  return (
+    <>
+      <SubHeader title="러닝기록" />
+      <div className={styles.page}>
+        <CrewRunMap
+          coursePath={course?.path ?? NO_POINTS}
+          startPoint={course?.startPoint ?? positions[0] ?? null}
+          endPoint={course?.endPoint ?? null}
+          travelled={positions}
+          currentPosition={null}
+        />
+
+        <RunRecordCard
+          endedAt={result.endedAt}
+          courseName={course?.courseName ?? null}
+          distanceMeters={result.distanceMeters}
+          elapsedSeconds={result.elapsedSeconds}
+          averagePaceSeconds={result.averagePaceSeconds}
+        />
+
+        {/* 같이 뛴 동료에게 좋아요·싫어요 (회원 ID 대신 모임 안에서만 쓰는 익명 키로 평가) */}
+        <RunTeammates crewId={result.crewId} />
+      </div>
+
+      <BottomCTA>
+        <div className={styles.resultButtons}>
+          <Button size="lg" variant="outline" className={styles.control} onClick={goToShareImage}>
+            이미지 생성하기
+          </Button>
+          <Button size="lg" className={styles.control} to={myRecordsPath('runs')}>
+            내 기록 보기
+          </Button>
+        </div>
+      </BottomCTA>
     </>
   )
 }

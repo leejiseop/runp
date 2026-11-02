@@ -1,0 +1,62 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 360px 에서도 한 줄: 닉네임(남은 폭, 길면 말줄임) + 버튼 2개(글자 폭) */
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.nickname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.statusText,
+.errorText {
+  font-size: var(--font-size-xs);
+}
+
+.statusText {
+  color: var(--color-text-sub);
+}
+
+.errorText {
+  color: var(--color-danger);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.evalButton {
+  white-space: nowrap;
+}
