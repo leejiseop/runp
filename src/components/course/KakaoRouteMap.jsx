@@ -159,7 +159,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         position: new kakao.maps.LatLng(circleLat + circleRadiusM / METERS_PER_LAT, circleLng),
         yAnchor: 1,
         zIndex: 2,
-        content: `<div class="${styles.loopBubble} ${styles.circleBubble}">${circleMessage}</div>`,
+        content: `<div class="${styles.loopBubble} ${styles.circleBubble}" style="--bubble-color: ${circleColor}">${circleMessage}</div>`,
       })
     return () => {
       shape.setMap(null)
@@ -184,7 +184,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
     map.setZoomable(!locked)
   }, [locked, status])
 
-  // 3) 현재 위치가 바뀔 때마다: 파란 점 옮기고 지도 가운데로
+  // 3) 현재 위치나 확대 수준이 바뀔 때마다: 파란 점 옮기고 지도 가운데로 (확대 중에 받은 위치는 이동이 끊길 수 있어서 확대가 끝나면 다시 맞춰요)
   useEffect(() => {
     const map = mapRef.current
     if (status !== 'ready' || !map || !currentPosition) return
@@ -194,7 +194,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
     myDotRef.current?.setMap(null)
     myDotRef.current = new kakao.maps.CustomOverlay({ map, position, content: `<div class="${styles.myDot}"></div>` })
     map.panTo(position)
-  }, [currentPosition, status])
+  }, [currentPosition, level, status])
 
   return (
     <div className={styles.wrap}>
