@@ -4,7 +4,7 @@
   gap: var(--space-5);
 }
 
-/* 선택한 코스 + 출발지·도착지 안내 */
+/* 선택한 코스 + 출발지·도착지 설정 버튼 */
 .courseBlock {
   display: flex;
   flex-direction: column;
@@ -18,21 +18,13 @@
   padding: var(--space-3);
 }
 
-/* 코스 이미지: 탭하면 출발지·도착지 설정 창이 열려요 */
+/* 코스 이미지 */
 .thumb {
   flex-shrink: 0;
   width: 88px;
   height: 88px;
-  padding: 0;
   overflow: hidden;
-  border: none;
   border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.thumb:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
 }
 
 .caption {
@@ -49,16 +41,6 @@
 .courseMeta {
   font-size: var(--font-size-sm);
   color: var(--color-text-sub);
-}
-
-.pointHint {
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-xs);
-  text-align: center;
-  color: var(--color-text-sub);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
 }
 
 /* 날짜 · 시간 두 칸 */
@@ -172,11 +154,6 @@
 .hint {
   font-size: var(--font-size-xs);
   color: var(--color-text-sub);
-}
-
-.noticeLink {
-  font-weight: 700;
-  text-decoration: underline;
 }
 
 .submitError {
