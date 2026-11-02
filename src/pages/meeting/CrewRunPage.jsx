@@ -188,7 +188,7 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
 
   return (
     <>
-      <SubHeader title="RunP" />
+      <SubHeader title="러닝 시작" />
       <div className={styles.page}>
         <Card className={styles.info}>
           <h2 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h2>
