@@ -323,7 +323,7 @@ export default function MeetingListPage() {
 
   return (
     <>
-      <PageTitle title="개설된 모임 목록" description="함께 달릴 러닝메이트를 찾아보세요." />
+      <PageTitle title="모임 목록" description="함께 달릴 러닝메이트를 찾아보세요." />
 
       <div className={styles.controls}>
         <Input
