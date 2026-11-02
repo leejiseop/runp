@@ -57,4 +57,23 @@ class CrewCreateRequestTest {
                 .extracting(ConstraintViolation::getMessage)
                 .containsExactly("모집 인원은 1명 이상으로 설정해야 합니다.");
     }
+
+    private Set<ConstraintViolation<CrewCreateRequest>> validateConfirmMinutes(Integer confirmMinutes) {
+        return validator.validate(new CrewCreateRequest(12L, "여의도 한강공원 코스", LocalDateTime.of(2099, 10, 25, 7, 30),
+                null, null, null, confirmMinutes, POINT, POINT));
+    }
+
+    @Test
+    @DisplayName("참가확정시간 30분은 검증을 통과한다")
+    void maxConfirmMinutes() {
+        assertThat(validateConfirmMinutes(30)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("참가확정시간이 30분을 넘으면 400")
+    void overMaxConfirmMinutes() {
+        assertThat(validateConfirmMinutes(35))
+                .extracting(ConstraintViolation::getMessage)
+                .containsExactly("참가확정시간은 최대 30분입니다.");
+    }
 }

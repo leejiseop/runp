@@ -65,4 +65,9 @@ public class Crew extends BaseEntity {
 
     @Column(name = "end_point", nullable = false, columnDefinition = "geometry(Point, 4326)")
     private Point endPoint;
+
+    // 방장이 대기화면에서 참가확정시간을 바꾼다 (값·시점 검사는 CrewService 에서)
+    public void changeConfirmMinute(int confirmMinute) {
+        this.confirmMinute = confirmMinute;
+    }
 }
