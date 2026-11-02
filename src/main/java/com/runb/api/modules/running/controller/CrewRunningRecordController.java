@@ -5,7 +5,12 @@ import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartRequest;
 import com.runb.api.modules.running.dto.RunningStartResponse;
+import com.runb.api.modules.running.dto.TeammateEvaluationRequest;
+import com.runb.api.modules.running.dto.TeammateEvaluationResponse;
+import com.runb.api.modules.running.dto.TeammateResponse;
 import com.runb.api.modules.running.service.RunningRecordService;
+import com.runb.api.modules.running.service.RunningTeammateService;
+import java.util.List;
 import com.runb.api.response.DataResponse;
 import com.runb.api.response.StatusCode;
 import jakarta.validation.Valid;
@@ -20,6 +25,29 @@ import org.springframework.web.bind.annotation.*;
 public class CrewRunningRecordController {
 
     private final RunningRecordService runningRecordService;
+    private final RunningTeammateService runningTeammateService;
+
+    // 같이 뛴 팀원 목록: 익명 키·닉네임·러닝 종료 여부·내 평가 (나 제외, 참가자만). 회원 ID 는 내보내지 않는다
+    @GetMapping("/teammates")
+    public DataResponse<List<TeammateResponse>> teammates(
+            @PathVariable Long crewId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        return DataResponse.of(runningTeammateService.getTeammates(crewId, memberId));
+    }
+
+    // 팀원 평가: targetKey 를 회원 ID 로 바꿔 매너 평가 서비스에 넘긴다 (에러는 그쪽 그대로)
+    @PostMapping("/teammates/{targetKey}/evaluation")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DataResponse<TeammateEvaluationResponse> evaluateTeammate(
+            @PathVariable Long crewId,
+            @PathVariable String targetKey,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody TeammateEvaluationRequest request
+    ) {
+        return DataResponse.of(StatusCode.CREATED,
+                runningTeammateService.evaluate(crewId, memberId, targetKey, request.evaluation()));
+    }
 
     // 준비 정보: 약속·시작 가능·마감 시각, 출발·도착 좌표와 반경, 서버 시각 (참가자만)
     @GetMapping("/ready")
