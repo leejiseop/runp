@@ -40,6 +40,11 @@ export const findNearestOnLine = (target, boxPoints) => {
 /** 두 좌표 사이를 t(0~1)만큼 간 좌표 */
 export const interpolatePoint = (a, b, t) => ({ lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t })
 
+const LINE_OFFSET_PX = 3 // 겹치는 길이 두 줄로 보이도록 선을 진행 방향 오른쪽으로 미는 거리
+
+/** 카카오맵 확대 수준에서 선을 밀 거리(m) — 화면 1px의 실제 거리는 근사값 2^(level-3)m. 코스 그리기·코스 상세 지도가 같이 써요 */
+export const getLineOffsetM = (level) => LINE_OFFSET_PX * 2 ** (level - 3)
+
 /**
  * a → b 구간을 진행 방향 오른쪽으로 offsetM(m) 밀 때 좌표가 변하는 양 { lat, lng }
  * 길이가 0인 구간은 방향이 없어서 null
