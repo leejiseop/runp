@@ -33,7 +33,7 @@ const CIRCLE_FOCUS_LEVEL = 2 // 원 중심(출발점·일시정지 지점) 근�
  * - 순환 판정: 1km 이상 기록하면 출발점에 파란 원(반경 15m)을 그려요. 순환으로 판정되면 초록 원 + 말풍선으로 바뀌고,
  *   그 상태로 [기록 완료]를 누르면 출발점과 이어서 순환 코스가 돼요. 출발점 근처에서는 원이 보이도록 지도를 확대해요
  * - 자동 정지: 약 6초 동안 멈춰 있으면 시간이 멈추고 내 위치 위에 노란 말풍선을 띄워요(순환 말풍선이 있으면 그것만). 새 지점이 찍히면 다시 시작
- * - 일시정지: 일시정지 지점에 반경 15m 원을 그려요(이때는 순환 원 대신). 벗어나면 파란 원 + [재시작] 비활성 + 지도 상단 안내, 돌아오면 초록 원 + 활성 + 말풍선.
+ * - 일시정지: 일시정지 지점에 반경 15m 원을 그려요(이때는 순환 원 대신). 벗어나면 파란 원 + 내 위치에서 이어지는 점선 + [재시작] 비활성 + 지도 상단 안내, 돌아오면 초록 원 + 활성 + 말풍선.
  *   일시정지 지점 근처에서도 지도를 확대해요
  */
 export default function CourseGpsRecordPage() {
@@ -120,6 +120,7 @@ export default function CourseGpsRecordPage() {
           currentPosition={recorder.position}
           locked={isLocked}
           circle={recorder.isPaused ? resumeCircle : loopCircle}
+          guideTarget={recorder.isPaused && !recorder.canResume ? resumeCircle.center : null}
           positionMessage={recorder.isStopped && !recorder.isLoop ? '자동 정지 상태예요' : undefined}
           focusLevel={recorder.isMapZoomed ? CIRCLE_FOCUS_LEVEL : null}
         />

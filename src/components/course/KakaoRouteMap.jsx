@@ -28,9 +28,10 @@ const STATUS_MESSAGES = {
  * @param locked           (선택) true면 지도를 끌거나 확대·축소할 수 없어요 (GPS 기록 화면 잠금). 내 위치 따라가기는 그대로
  * @param circle           (선택) 반투명 원 { center: { lat, lng }, radiusM, tone: 'blue' | 'green', message } — message가 있으면 원 위에 말풍선이 계속 떠 있어요
  * @param positionMessage  (선택) 내 현재 위치 위에 계속 띄울 말풍선 문구 (노란 알림)
+ * @param guideTarget      (선택) 내 현재 위치에서 이 좌표 { lat, lng }까지 점선을 그려요 (돌아갈 방향 안내)
  * @param focusLevel       (선택) 값이 있으면 이 확대 수준으로 부드럽게 바꾸고, null로 돌아오면 원래 수준으로 되돌려요
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false, circle = null, positionMessage, focusLevel = null }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false, circle = null, positionMessage, guideTarget = null, focusLevel = null }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
@@ -49,6 +50,8 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
   const circleMessage = circle?.message
   const myLat = currentPosition?.lat
   const myLng = currentPosition?.lng
+  const guideLat = guideTarget?.lat
+  const guideLng = guideTarget?.lng
   // 화면에 그릴 선·번호 지점 좌표 (offsetLine 이면 확대 수준에 맞춰 민 좌표)
   const offsetM = getLineOffsetM(level)
   const linePoints = useMemo(() => (offsetLine ? getOffsetPath(points, offsetM) : points), [points, offsetLine, offsetM])
@@ -185,6 +188,23 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
     })
     return () => bubble.setMap(null)
   }, [positionMessage, myLat, myLng, status])
+
+  // 내 위치 → guideTarget 점선
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || myLat === undefined || guideLat === undefined) return
+    const { kakao } = window
+
+    const line = new kakao.maps.Polyline({
+      map,
+      path: [new kakao.maps.LatLng(myLat, myLng), new kakao.maps.LatLng(guideLat, guideLng)],
+      strokeWeight: 3,
+      strokeColor: CIRCLE_COLORS.blue,
+      strokeOpacity: 0.9,
+      strokeStyle: 'shortdash',
+    })
+    return () => line.setMap(null)
+  }, [myLat, myLng, guideLat, guideLng, status])
 
   // focusLevel: 값이 생기면 부드럽게 확대하고, 없어지면 원래 수준으로 되돌려요
   useEffect(() => {
