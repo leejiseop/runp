@@ -10,7 +10,8 @@ import java.util.Locale;
  * 제공사를 추가할 때: 여기에 값 추가 → OAuthVerifier 구현체(@Component) 추가 → application.yml 의 oauth.{제공사} 설정 추가.
  */
 public enum OAuthProvider {
-    GOOGLE;
+    GOOGLE,
+    KAKAO;
 
     // 경로 값(POST /api/auth/oauth/{provider})은 소문자로 받는다 (예: google)
     public static OAuthProvider from(String value) {

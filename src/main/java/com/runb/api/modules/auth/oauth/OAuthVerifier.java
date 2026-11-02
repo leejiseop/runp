@@ -8,7 +8,8 @@ package com.runb.api.modules.auth.oauth;
  * 제공사를 붙일 때 참고:
  * - 애플: ID 토큰이라 구글과 같은 방식(JWKS)으로 검증한다. 이메일은 처음 로그인 때만 주고 숨김 릴레이 주소일 수 있다.
  *   탈퇴 때 애플 토큰 철회(revoke) API 를 불러야 해서, 그때 탈퇴 처리용 메서드를 이 인터페이스에 추가한다.
- * - 카카오: OIDC 를 켜면 ID 토큰, 아니면 access token 으로 사용자 정보 API 를 부른다. 이메일은 동의 항목 설정이 필요하다.
+ * - 인가 코드 방식인 제공사는 카카오처럼 한다: 서버가 코드로 사용자를 확인해 표(ticket)를 발급하고, 그 표를 token 으로 받는다
+ *   (KakaoOAuthService, KakaoOAuthVerifier, OAuthTicketRepository).
  */
 public interface OAuthVerifier {
 

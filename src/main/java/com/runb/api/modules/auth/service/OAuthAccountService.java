@@ -49,7 +49,7 @@ public class OAuthAccountService {
 
         // 처음 로그인한 소셜 계정. 제공사가 확인하지 않은 이메일은 다른 사람의 것일 수 있어서 연동도 가입도 하지 않는다.
         if (!userInfo.emailVerified() || userInfo.email() == null || userInfo.email().isBlank()) {
-            throw new BadRequestException("이메일 인증을 마친 계정으로만 가입할 수 있습니다.");
+            throw new BadRequestException("이메일 제공에 동의하고 이메일 인증을 마친 계정으로만 가입할 수 있습니다.");
         }
         String email = userInfo.email().trim().toLowerCase(Locale.ROOT); // 회원가입과 같은 기준 (MemberService.signup)
 

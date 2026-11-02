@@ -33,6 +33,7 @@ class OAuthVerifierRegistryTest {
     void 제공사_이름은_대소문자와_관계없이_받는다() {
         assertThat(OAuthProvider.from("google")).isEqualTo(OAuthProvider.GOOGLE);
         assertThat(OAuthProvider.from("GOOGLE")).isEqualTo(OAuthProvider.GOOGLE);
+        assertThat(OAuthProvider.from("kakao")).isEqualTo(OAuthProvider.KAKAO);
     }
 
     @Test
