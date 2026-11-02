@@ -1,7 +1,8 @@
 import { GPS_COURSE_ERROR_MESSAGES } from './gpsCourse'
 
 // 코스 직접 그리기 규칙 (hooks/useCourseDrawer.js 에서 사용)
-export const LOOP_RADIUS_M = 30 // 출발 지점에서 이 거리 안을 터치하면 출발 지점으로 이어서 순환 코스 완성
+export const LOOP_RADIUS_M = 15 // 출발 지점에서 이 거리 안을 터치하면 출발 지점으로 이어서 순환 코스 완성 (지도에 파란 원으로 보여요)
+export const START_DOT_TOUCH_PX = 15 // 출발 지점 점을 터치해도 순환 완성 — 점 반지름 12px + 선을 민 거리 3px (지도를 축소하면 점이 원보다 커져서)
 export const MAX_DRAW_POINTS = 20 // 찍을 수 있는 지점 개수 상한 (경로 API 호출 횟수 제한). 순환 코스로 출발 지점에 잇는 터치는 개수에 안 세요
 export const MAX_SEGMENT_KM = 3 // 구간 하나(지점 → 지점)의 경로가 이보다 길면 터치 취소
 export const MIN_DRAW_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리

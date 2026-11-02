@@ -3,16 +3,17 @@ import { useNavigate } from 'react-router-dom'
 import { BottomCTA, Button, Modal } from '@/components/common'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import SubHeader from '@/components/layout/SubHeader'
-import { MAX_DRAW_COURSE_KM, MAX_DRAW_POINTS, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM, ROUTE_ERROR_MESSAGES } from '@/constants/courseDraw'
+import { LOOP_RADIUS_M, MAX_DRAW_COURSE_KM, MAX_DRAW_POINTS, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM, ROUTE_ERROR_MESSAGES } from '@/constants/courseDraw'
 import { courseConfirmPath, courseDetailPath } from '@/constants/navigation'
 import { findSimilarDrawCourse } from "@/api/gpsCourses"
 import useCourseDrawer from '@/hooks/useCourseDrawer'
 import styles from './CourseDrawPage.module.css'
 
-/** 지도 위 안내 문구: 경로 요청 중 > 순환 완성 > 기본 */
+/** 지도 위 안내 문구: 경로 요청 중 > 순환 완성 > 순환 가능 > 기본 */
 function getHint(drawer) {
   if (drawer.isRouting) return '보행자 경로를 찾는 중이에요…'
   if (drawer.isLoop) return '순환 코스가 완성됐어요. 이어서 그리려면 되돌리기를 눌러주세요.'
+  if (drawer.anchorCount >= 2) return '파란 원 안이나 출발 지점을 터치하면 순환 코스가 돼요.'
   return '지도를 터치해서 달릴 지점을 순서대로 찍어주세요. 출발 지점을 다시 누르면 순환 코스가 돼요.'
 }
 
@@ -55,6 +56,8 @@ export default function CourseDrawPage() {
   }
 
   const remainingM = Math.max(0, Math.round((MIN_DRAW_COURSE_KM - drawer.distanceKm) * 1000)) // 1km까지 남은 거리
+  // 지점이 2개 이상이면 순환 코스를 만들 수 있어요 → 출발 지점에 터치 범위를 파란 원으로 보여줘요
+  const loopCircle = drawer.anchorCount >= 2 && !drawer.isLoop ? { center: drawer.markers[0], radiusM: LOOP_RADIUS_M } : null
 
   return (
     <>
@@ -62,7 +65,7 @@ export default function CourseDrawPage() {
       <p className={`${styles.hint} ${drawer.isRouting ? styles.routing : ''}`}>{getHint(drawer)}</p>
 
       <div className={styles.mapArea}>
-        <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} offsetLine isLoop={drawer.isLoop} />
+        <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} offsetLine isLoop={drawer.isLoop} circle={loopCircle} />
 
         {/* 처음 5초: 그리기 규칙 안내 */}
         {showGuide && (

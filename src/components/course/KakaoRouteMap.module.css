@@ -73,6 +73,17 @@
   border-top-color: var(--color-danger);
 }
 
+/* 원 위 말풍선: 사라지지 않고 계속 떠 있어요 */
+.circleBubble {
+  background: var(--color-success);
+  transform: translateY(-6px);
+  animation: none;
+}
+
+.circleBubble::after {
+  border-top-color: var(--color-success);
+}
+
 /* 3초 중: 앞 0.2초 나타나고, 뒤 0.5초 사라져요 */
 @keyframes loopBubbleFade {
   0% {

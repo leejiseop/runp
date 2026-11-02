@@ -13,6 +13,8 @@ export const MIN_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리 (직
 const START_PICK_MS = 5 * 1000 // 기록 시작 후 이 시간 동안 더 정확한 위치가 오면 출발점을 그 위치로 바꿔요
 const LOOP_ACCURACY_M = 15 // 오차가 이 값 이하인 위치만 판정에 써요 (기록은 50m 까지 받지만, 15m 판정에는 너무 부정확해서)
 const LOOP_CONFIRM_COUNT = 2 // 반경 안(또는 밖) 위치가 이만큼 연속으로 와야 순환을 켜요(또는 꺼요) — 판정이 깜빡이지 않게
+const ZOOM_IN_M = 100 // 1km 이상 기록한 뒤 출발점에 이만큼 가까워지면 지도를 확대해요 (15m 원이 보이도록)
+const ZOOM_OUT_M = 150 // 출발점에서 이만큼 멀어지면 되돌려요 (확대 거리보다 넉넉히 — 경계에서 확대·축소가 반복되지 않게)
 
 /**
  * GPS로 코스 기록하기
@@ -21,6 +23,8 @@ const LOOP_CONFIRM_COUNT = 2 // 반경 안(또는 밖) 위치가 이만큼 연�
  * - 출발점 보정: 첫 위치는 부정확한 경우가 많아서, 처음 5초 동안 더 정확한 위치가 오면 첫 지점을 바꿔요
  * - 순환 판정: 1km 이상 기록한 뒤, 기록 중일 때 오차 15m 이하 위치만 봐서
  *   출발점 15m 이내가 2번 연속이면 순환(isLoop), 15m 밖이 2번 연속이면 해제
+ *   (오차가 커도 오차를 빼고 15m 밖이면 확실히 밖이라서 해제 판정에 써요 — 순환으로 남으면 먼 곳에서 끝내도 출발점과 이어져요)
+ * - 순환 완성: 순환 상태로 기록을 끝내면 closeLoop로 출발점을 마지막 지점으로 이어요
  * 지점은 { lat, lng, time(위치를 잰 시각, ms) } — 시각은 서버로 보낼 때 지점마다 같이 보내요 (utils/gpsCourse.js refineRunPath)
  * 기록한 지점과 순환 여부는 useCourseDraftStore에 쌓여서 코스 확인 화면에서 그대로 써요.
  */
@@ -34,6 +38,7 @@ export default function useGpsCourseRecorder() {
 
   const [isPaused, setIsPaused] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
+  const [isNearStart, setIsNearStart] = useState(false) // 출발점 근처라 지도를 확대할지
 
   // 3초 타이머 안에서 '가장 최근 위치'를 읽으려고 ref에 보관 (state로 두면 타이머가 매번 새로 시작돼요)
   const latestPositionRef = useRef(null)
@@ -69,9 +74,11 @@ export default function useGpsCourseRecorder() {
     }
 
     // 3) 순환 판정: 기록 중 + 1km 이상 + 오차 15m 이하 위치만
-    if (isPausedRef.current || accuracy > LOOP_ACCURACY_M || getTotalDistanceKm(points) < MIN_COURSE_KM) return
+    const startGapM = getDistanceKm(points[0], position) * 1000
+    const isSurelyOutside = startGapM - accuracy > LOOP_RADIUS_M
+    if (isPausedRef.current || (accuracy > LOOP_ACCURACY_M && !isSurelyOutside) || getTotalDistanceKm(points) < MIN_COURSE_KM) return
     const count = loopCountRef.current
-    const isInside = getDistanceKm(points[0], position) * 1000 <= LOOP_RADIUS_M
+    const isInside = startGapM <= LOOP_RADIUS_M
     count.inside = isInside ? count.inside + 1 : 0
     count.outside = isInside ? 0 : count.outside + 1
 
@@ -101,10 +108,16 @@ export default function useGpsCourseRecorder() {
   // 마지막 지점에서 지금 위치까지 거리(m) — 재시작 가능 여부 판단용
   const lastPoint = points[points.length - 1]
   const distanceFromLastM = lastPoint && position ? Math.round(getDistanceKm(lastPoint, position) * 1000) : 0
-  // 출발점에서 지금 위치까지 거리(m) — 순환 표시용 (시각화는 다음 작업)
+  // 출발점에서 지금 위치까지 거리(m) — 지도 확대 판단용
   const distanceFromStartM = points[0] && position ? Math.round(getDistanceKm(points[0], position) * 1000) : null
 
   const distanceKm = getTotalDistanceKm(points)
+  const isLongEnough = distanceKm >= MIN_COURSE_KM
+
+  if (distanceFromStartM !== null) {
+    if (!isNearStart && isLongEnough && distanceFromStartM <= ZOOM_IN_M) setIsNearStart(true)
+    if (isNearStart && distanceFromStartM > ZOOM_OUT_M) setIsNearStart(false)
+  }
 
   return {
     points,
@@ -113,11 +126,13 @@ export default function useGpsCourseRecorder() {
     isPaused,
     elapsedSec,
     distanceKm,
-    isLongEnough: distanceKm >= MIN_COURSE_KM, // 코스로 만들 만큼 기록했는지
+    isLongEnough, // 코스로 만들 만큼 기록했는지
     distanceFromLastM,
     canResume: distanceFromLastM <= RESUME_RADIUS_M,
     isLoop, // 출발점으로 돌아와 순환 코스로 판정됐는지
     distanceFromStartM,
+    isNearStart,
+    closeLoop: () => addPoint({ lat: points[0].lat, lng: points[0].lng, time: Date.now() }), // 마지막 지점과 출발점을 이어요
     pause: () => setIsPaused(true),
     resume: () => setIsPaused(false),
   }

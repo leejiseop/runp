@@ -5,6 +5,9 @@ import styles from './KakaoRouteMap.module.css'
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 } // 현재 위치를 못 가져오면 서울시청
 const DEFAULT_LEVEL = 4 // 숫자가 작을수록 확대
+const FOCUS_ANIMATION = { animate: { duration: 500 } } // focusLevel 확대·복귀를 부드럽게
+const METERS_PER_LAT = 111320 // 위도 1도의 거리 (말풍선을 원 위쪽 끝에 놓을 때 사용)
+const CIRCLE_COLORS = { blue: '#2563eb', green: '#16a34a' } // 카카오맵 도형은 CSS 변수를 못 읽어서 토큰 값(--color-primary, --color-success)을 직접 적어요
 
 const STATUS_MESSAGES = {
   loading: '지도를 불러오는 중이에요…',
@@ -23,8 +26,10 @@ const STATUS_MESSAGES = {
  * @param offsetLine       (선택) true면 선을 진행 방향 오른쪽으로 밀어 그리고(왕복은 두 줄로 나란히), 번호 지점도 선에 맞춰 옮겨요. 화면 표시만 바뀌고 경로 좌표는 그대로예요
  * @param isLoop           (선택) true면 순환 코스예요 — 출발 지점이 ↻ 모양으로 바뀌고, 위에 말풍선이 잠깐 떠요 (직접 그리기)
  * @param locked           (선택) true면 지도를 끌거나 확대·축소할 수 없어요 (GPS 기록 화면 잠금). 내 위치 따라가기는 그대로
+ * @param circle           (선택) 반투명 원 { center: { lat, lng }, radiusM, tone: 'blue' | 'green', message } — message가 있으면 원 위에 말풍선이 계속 떠 있어요
+ * @param focusLevel       (선택) 값이 있으면 이 확대 수준으로 부드럽게 바꾸고, null로 돌아오면 원래 수준으로 되돌려요
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false, circle = null, focusLevel = null }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
@@ -35,6 +40,12 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
   // 말풍선 자리: markers 는 화면이 다시 그려질 때마다 새 배열일 수 있어서, 좌표 값으로 비교해요 (안 그러면 말풍선이 다시 떠요)
   const startLat = markers[0]?.lat
   const startLng = markers[0]?.lng
+  // 원도 화면이 다시 그려질 때마다 새 객체일 수 있어서, 값으로 비교해요
+  const circleLat = circle?.center.lat
+  const circleLng = circle?.center.lng
+  const circleRadiusM = circle?.radiusM
+  const circleColor = CIRCLE_COLORS[circle?.tone ?? 'blue']
+  const circleMessage = circle?.message
   // 화면에 그릴 선·번호 지점 좌표 (offsetLine 이면 확대 수준에 맞춰 민 좌표)
   const offsetM = getLineOffsetM(level)
   const linePoints = useMemo(() => (offsetLine ? getOffsetPath(points, offsetM) : points), [points, offsetLine, offsetM])
@@ -62,7 +73,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         mapRef.current = map
 
         kakao.maps.event.addListener(map, 'click', (event) => {
-          onMapClickRef.current?.({ lat: event.latLng.getLat(), lng: event.latLng.getLng() })
+          onMapClickRef.current?.({ lat: event.latLng.getLat(), lng: event.latLng.getLng() }, map.getLevel())
         })
 
         kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
@@ -124,6 +135,46 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
     })
     return () => bubble.setMap(null)
   }, [isLoop, startLat, startLng, status])
+
+  // 반투명 원 (순환 판정 범위 등). 말풍선은 지도 터치를 가로채지 않아요
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || circleLat === undefined) return
+    const { kakao } = window
+
+    const shape = new kakao.maps.Circle({
+      map,
+      center: new kakao.maps.LatLng(circleLat, circleLng),
+      radius: circleRadiusM,
+      strokeWeight: 2,
+      strokeColor: circleColor,
+      strokeOpacity: 0.8,
+      fillColor: circleColor,
+      fillOpacity: 0.4,
+    })
+    const bubble =
+      circleMessage &&
+      new kakao.maps.CustomOverlay({
+        map,
+        position: new kakao.maps.LatLng(circleLat + circleRadiusM / METERS_PER_LAT, circleLng),
+        yAnchor: 1,
+        zIndex: 2,
+        content: `<div class="${styles.loopBubble} ${styles.circleBubble}">${circleMessage}</div>`,
+      })
+    return () => {
+      shape.setMap(null)
+      bubble?.setMap(null)
+    }
+  }, [circleLat, circleLng, circleRadiusM, circleColor, circleMessage, status])
+
+  // focusLevel: 값이 생기면 부드럽게 확대하고, 없어지면 원래 수준으로 되돌려요
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || focusLevel === null) return
+    const previousLevel = map.getLevel()
+    map.setLevel(focusLevel, FOCUS_ANIMATION)
+    return () => map.setLevel(previousLevel, FOCUS_ANIMATION)
+  }, [focusLevel, status])
 
   // 잠금: 손으로 지도를 움직이지 못하게 (끌기·확대/축소)
   useEffect(() => {
