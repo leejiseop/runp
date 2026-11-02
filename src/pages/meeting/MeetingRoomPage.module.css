@@ -126,6 +126,13 @@
   white-space: nowrap;
 }
 
+/* 매너점수 (닉네임 바로 아래) */
+.mannerScore {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text-sub);
+}
+
 /* "나"는 닉네임과 같은 크기로 */
 .me {
   font-weight: 700;

@@ -84,13 +84,18 @@ function StartRunButton({ crewId, crewDate, serverTime, receivedAt }) {
   )
 }
 
-/** 참가자 한 명: 닉네임 아래에 "나", 그 아래에 ⚠(차단한 사용자)·방장 */
+/** 참가자 한 명: 닉네임 아래에 매너점수, 그 아래에 "나", 그 아래에 ⚠(차단한 사용자)·방장 */
 function Participant({ participant }) {
-  const { nickname, isHost, isMe, isBlocked } = participant
+  const { nickname, isHost, isMe, isBlocked, mannerScore } = participant
   return (
     <li className={styles.member}>
       <Avatar name={nickname} />
       <span className={styles.memberName}>{nickname}</span>
+      {mannerScore != null && (
+        <span className={styles.mannerScore} aria-label={`매너점수 ${mannerScore}점`}>
+          {mannerScore}점
+        </span>
+      )}
       {isMe && <span className={`${styles.memberName} ${styles.me}`}>나</span>}
       {(isHost || isBlocked) && (
         <span className={styles.tags}>

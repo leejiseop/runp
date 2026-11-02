@@ -8,7 +8,8 @@ import client from './client'
  *   crew: { crewId, crewName, crewDate, confirmDeadline, confirmMinutes(참가확정시간, 분), mannerLimit, maxParticipants,
  *           currentParticipants, goalPace("06:00" | null), recruitmentStatus(RECRUITING | FULL) },
  *   course: { courseId, courseName, distanceMeters(코스 전체 거리), thumbnailUrl },
- *   participants: [{ nickname, isHost, isMe, isBlocked }]  // 참여한 순서. 닉네임은 모임 안에서 겹치지 않아요
+ *   participants: [{ nickname, isHost, isMe, isBlocked, mannerScore(0~200, 기록 없으면 100) }]
+ *                 // 참여한 순서. 닉네임은 모임 안에서 겹치지 않아요
  * }
  * 실패: 401(로그인 필요) · 403 NOT_CREW_PARTICIPANT(참가자가 아님, 나간 경우 포함) · 404 CREW_NOT_FOUND(없거나 삭제된 모임)
  */
