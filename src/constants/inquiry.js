@@ -1,4 +1,4 @@
-// 민원 글자 수 (서버 InquiryCreateRequest 와 같은 값)
+// 문의 글자 수 (서버 InquiryCreateRequest 와 같은 값)
 export const INQUIRY_TITLE_MAX = 50
 export const INQUIRY_CONTENT_MAX = 1000
 

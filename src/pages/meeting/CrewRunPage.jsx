@@ -15,12 +15,21 @@ import { PATHS, crewRunPath, meetingRoomPath, myRecordsPath } from '@/constants/
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useCrewRunReady from '@/hooks/useCrewRunReady'
 import useCrewRunTracker from '@/hooks/useCrewRunTracker'
+import useNowAt from '@/hooks/useNowAt'
 import useCurrentPosition from '@/hooks/useCurrentPosition'
 import useWakeLock from '@/hooks/useWakeLock'
 import useAuthStore from '@/stores/useAuthStore'
 import useCrewRunStore, { getRunDeadlineLocalMs, getRunElapsedSec } from '@/stores/useCrewRunStore'
 import { formatDayTime, formatElapsed, formatPace } from '@/utils/format'
-import { getDistanceM, getFinishMode, getServerNowMs, getStartAvailability, toFinishBody, toPathBody } from '@/utils/running'
+import {
+  getDistanceM,
+  getFinishMode,
+  getResumeAvailability,
+  getServerNowMs,
+  getStartAvailability,
+  toFinishBody,
+  toPathBody,
+} from '@/utils/running'
 import styles from './CrewRunPage.module.css'
 
 /**
@@ -40,7 +49,26 @@ export default function CrewRunPage() {
 }
 
 const NO_POINTS = [] // 코스 경로·지나온 경로가 없을 때 (매번 새 배열을 만들지 않아 지도를 다시 그리지 않게)
-const READY_REFRESH_MS = 30 * 1000 // 준비 화면을 열어 둔 채로 시작 가능 시각이 돼도 버튼이 켜지게 30초마다 다시 계산
+const MINUTE_MS = 60 * 1000
+
+/**
+ * 준비 화면이 다시 계산해야 하는 기기 시각들
+ * - 시작 가능 시각(버튼 켜짐) · 마감 직후(버튼 꺼짐)
+ * - 열리기 전이면 "(N분 남음)" 의 N 이 하나 줄어드는 시각
+ */
+const getReadyChangeTimes = ({ ready, receivedAt, nowMs }) => {
+  const serverTimeMs = new Date(ready.serverTime).getTime()
+  const toLocalMs = (serverMs) => receivedAt + (serverMs - serverTimeMs) // 서버 시각 → 기기 시각
+  const opensAt = new Date(ready.startOpensAt).getTime()
+  const closesAt = new Date(ready.finishDeadlineAt).getTime()
+  const serverNowMs = getServerNowMs({ serverTime: ready.serverTime, receivedAt, nowMs })
+  const times = [toLocalMs(opensAt), toLocalMs(closesAt) + 1]
+  if (serverNowMs < opensAt) {
+    const minutesLeft = Math.ceil((opensAt - serverNowMs) / MINUTE_MS)
+    times.push(toLocalMs(opensAt - (minutesLeft - 1) * MINUTE_MS))
+  }
+  return times
+}
 
 // 준비 정보 API 가 막은 경우 (모임방 대기화면의 CLOSED_MESSAGES 와 같은 모양)
 const READY_CLOSED_MESSAGES = {
@@ -119,16 +147,12 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
   const user = useAuthStore((state) => state.user)
   const startRun = useCrewRunStore((state) => state.startRun)
   const { position, gpsError } = useCurrentPosition()
-  const [now, setNow] = useState(() => Date.now())
+  // 시작 가능 시각·마감·"N분 남음"이 바뀌는 순간에 맞춰 다시 계산해요 (일정 간격으로 깨우지 않아요)
+  const now = useNowAt((nowMs) => getReadyChangeTimes({ ready, receivedAt, nowMs }))
   const [greeting, setGreeting] = useState(false) // 인사 화면을 보고 있는지
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const submittingRef = useRef(false) // 버튼 연타 방지 (상태 갱신 전에 두 번 눌려도 한 번만 요청)
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), READY_REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [])
 
   // 시간은 서버 기준 (serverTime + 응답 뒤 흐른 시간), 반경은 서버가 준 값 (없으면 화면 기본값)
   const serverNowMs = getServerNowMs({ serverTime: ready.serverTime, receivedAt, nowMs: now })
@@ -188,7 +212,7 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
 
   return (
     <>
-      <SubHeader title="RunP" />
+      <SubHeader title="러닝 시작" />
       <div className={styles.page}>
         <Card className={styles.info}>
           <h2 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h2>
@@ -260,7 +284,7 @@ function RunInProgress({ info, course, run }) {
   const resume = useCrewRunStore((state) => state.resume)
   const finishRun = useCrewRunStore((state) => state.finishRun)
   const abortRun = useCrewRunStore((state) => state.abortRun)
-  const { position, positions, distanceKm, elapsedSec, isPaused, gpsError } = useCrewRunTracker()
+  const { position, accuracyM, pausePoint, positions, distanceKm, elapsedSec, isPaused, gpsError } = useCrewRunTracker()
   const wakeLockSupported = useWakeLock()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -273,6 +297,10 @@ function RunInProgress({ info, course, run }) {
   const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M
   const finishMode = getFinishMode({ distanceKm, position, endPoint: info.endPoint, radiusM })
   const distanceToEndM = position ? Math.round(getDistanceM(position, info.endPoint)) : null
+  // 일시정지 중에는 멈춘 곳 반경 안에서만 [다시 달리기]가 켜져요 (종료는 위치와 상관없이 가능)
+  const resumeAvailability = isPaused
+    ? getResumeAvailability({ pausePoint, position, accuracyM, radiusM })
+    : { canResume: true, reason: null, distanceM: null }
   // 50m 이상 달린 뒤부터 평균 페이스 표시 (처음엔 값이 너무 튐)
   const averagePace = distanceKm >= 0.05 ? formatPace(Math.round(elapsedSec / distanceKm)) : `-'--"`
 
@@ -367,19 +395,34 @@ function RunInProgress({ info, course, run }) {
         startPoint={info.startPoint}
         endPoint={info.endPoint}
         endRadiusM={radiusM}
+        pausePoint={isPaused ? pausePoint : null}
+        pauseRadiusM={radiusM}
         travelled={positions}
         currentPosition={position}
       />
 
-      <p className={`${styles.hint} ${styles.numbers}`}>
-        {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
-        {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+      {/* 안내 한 줄: 달리는 중에는 도착지·마감, 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}
+      <p className={`${styles.hint} ${styles.numbers}`} aria-live="polite">
+        {isPaused ? (
+          (resumeAvailability.reason ?? '멈춘 곳 근처예요. 다시 달릴 수 있어요.')
+        ) : (
+          <>
+            {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
+            {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+          </>
+        )}
       </p>
 
       <BottomCTA>
         <div className={styles.buttons}>
           {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
-          <Button size="lg" variant="outline" className={styles.control} onClick={isPaused ? resume : pause} disabled={finishing}>
+          <Button
+            size="lg"
+            variant="outline"
+            className={styles.control}
+            onClick={isPaused ? resume : () => pause(position)} // 누른 순간의 위치를 멈춘 지점으로 저장
+            disabled={finishing || (isPaused && !resumeAvailability.canResume)}
+          >
             <StableLabel
               labels={[
                 '일시정지',
