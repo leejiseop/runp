@@ -1,5 +1,5 @@
 // 모임 인원 규칙 (방장 포함)
-export const MIN_MEETING_MEMBERS = 2
+export const MIN_MEETING_MEMBERS = 1
 export const MAX_MEETING_MEMBERS = 4
 
 // 모임 대기화면을 다시 불러오는 간격 — 새 참가자를 반영해요 (폴링)
