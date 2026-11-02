@@ -1,5 +1,6 @@
 package com.runb.api.modules.crew.controller;
 
+import com.runb.api.modules.crew.dto.CrewConfirmMinutesRequest;
 import com.runb.api.modules.crew.dto.CrewCreateRequest;
 import com.runb.api.modules.crew.dto.CrewCreateResponse;
 import com.runb.api.modules.crew.dto.CrewListResponse;
@@ -16,6 +17,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -99,5 +101,24 @@ public class CrewController {
             @PathVariable Long crewId
     ) {
         return DataResponse.of(crewService.getWaitingRoom(crewId, memberId));
+    }
+
+    /**
+     * 참가확정시간 변경 (방장만): 모임 대기화면의 [변경] 버튼에서 호출
+     * 요청: PATCH /api/crews/{crewId}/confirm-minutes (본문: { "confirmMinutes": 20 }, 5분 단위·5~30분)
+     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": CrewWaitingRoomResponse } (대기화면 조회와 같은 모양)
+     * - 모임이 없거나 삭제됐으면 404 (CREW_NOT_FOUND)
+     * - 참가자가 아니면 403 (NOT_CREW_PARTICIPANT), 방장이 아니면 403 (NOT_CREW_HOST)
+     * - 이미 출발했으면 409 (CREW_ALREADY_STARTED), 출발 5분 전부터는 409 (CONFIRM_CHANGE_CLOSED)
+     * - 값이 5분 단위·5~30분이 아니면 400
+     * 로그인 필요
+     */
+    @PatchMapping("/{crewId}/confirm-minutes")
+    public DataResponse<CrewWaitingRoomResponse> changeConfirmMinutes(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long crewId,
+            @Valid @RequestBody CrewConfirmMinutesRequest request
+    ) {
+        return DataResponse.of(crewService.changeConfirmMinutes(crewId, memberId, request.confirmMinutes()));
     }
 }

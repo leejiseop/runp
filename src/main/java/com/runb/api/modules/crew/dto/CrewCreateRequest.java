@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
  * @param mannerLimit     참여 가능한 최소 매너점수. null 이면 제한 없음
  * @param maxParticipants 최대 인원(방장 포함, 1~4명). null 이면 기본 4명. 1명이면 방장 혼자 뛰는 모임
  * @param goalPace        목표 페이스 (km 당 mm:ss, 예: "05:30"). null 이면 미설정
- * @param confirmMinutes  참가확정시간(분). null 이면 기본 30분
+ * @param confirmMinutes  참가확정시간(분, 5분 단위·5~30분). null 이면 기본 30분
  * @param startPoint      모임 출발지
  * @param endPoint        모임 도착지 (순환 코스는 출발지와 같은 위치)
  */
@@ -48,6 +48,7 @@ public record CrewCreateRequest(
         String goalPace,
 
         @Min(value = 5, message = "참가확정시간은 최소 5분입니다.")
+        @Max(value = 30, message = "참가확정시간은 최대 30분입니다.")
         Integer confirmMinutes,
 
         @NotNull(message = "출발지를 입력해 주세요.")

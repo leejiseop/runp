@@ -26,6 +26,7 @@ public record CrewWaitingRoomResponse(
 
     /**
      * @param confirmDeadline     참가 확정 마감 시각 (출발 confirmMinute 분 전). 지나면 모임 나가기 불가
+     * @param confirmMinutes      참가확정시간(분). 방장의 참가확정시간 변경 창에 현재 값으로 보여준다
      * @param currentParticipants 현재 참가 인원 (= participants 개수)
      */
     public record CrewInfo(
@@ -33,6 +34,7 @@ public record CrewWaitingRoomResponse(
             String crewName,
             LocalDateTime crewDate,
             LocalDateTime confirmDeadline,
+            Integer confirmMinutes,
             Integer mannerLimit,
             Integer maxParticipants,
             Integer currentParticipants,
@@ -75,6 +77,7 @@ public record CrewWaitingRoomResponse(
                 crew.getName(),
                 toSeoul(crew.getStartAt()),
                 toSeoul(crew.getStartAt().minusMinutes(crew.getConfirmMinute())),
+                crew.getConfirmMinute(),
                 crew.getMannerscoreLimit(),
                 crew.getMaxParticipants(),
                 current,
