@@ -19,6 +19,7 @@ const TOUCH_END_EVENTS = ['touchend', 'touchcancel', 'mouseup', 'keydown'] // �
 
 // GPS는 3초마다 점이 찍혀서 번호 점은 숨기고 경로 선만 그려요 (매 렌더마다 새 배열을 만들지 않도록 상수로)
 const NO_MARKERS = []
+const STATUS_LABELS = { paused: '일시정지', stopped: '자동 정지', recording: '기록 중' }
 const CIRCLE_FOCUS_LEVEL = 2 // 원 중심(출발점·일시정지 지점) 근처에서 확대할 수준 (15m 원이 잘 보이도록)
 
 /**
@@ -31,6 +32,7 @@ const CIRCLE_FOCUS_LEVEL = 2 // 원 중심(출발점·일시정지 지점) 근�
  *   화면을 터치하는 동안에는 잠기지 않고, 손을 떼고 5초 동안 터치가 없으면 다시 잠겨요
  * - 순환 판정: 1km 이상 기록하면 출발점에 파란 원(반경 15m)을 그려요. 순환으로 판정되면 초록 원 + 말풍선으로 바뀌고,
  *   그 상태로 [기록 완료]를 누르면 출발점과 이어서 순환 코스가 돼요. 출발점 근처에서는 원이 보이도록 지도를 확대해요
+ * - 자동 정지: 약 6초 동안 멈춰 있으면 시간이 멈추고 내 위치 위에 노란 말풍선을 띄워요(순환 말풍선이 있으면 그것만). 새 지점이 찍히면 다시 시작
  * - 일시정지: 일시정지 지점에 반경 15m 원을 그려요(이때는 순환 원 대신). 벗어나면 파란 원 + [재시작] 비활성 + 지도 상단 안내, 돌아오면 초록 원 + 활성 + 말풍선.
  *   일시정지 지점 근처에서도 지도를 확대해요
  */
@@ -99,6 +101,7 @@ export default function CourseGpsRecordPage() {
         message: recorder.isLoop ? '여기서 종료하면 순환 코스로 생성돼요' : undefined,
       }
     : null
+  const statusKey = recorder.isPaused ? 'paused' : recorder.isStopped ? 'stopped' : 'recording'
   const resumeCircle = {
     center: recorder.points[recorder.points.length - 1],
     radiusM: RESUME_RADIUS_M,
@@ -117,11 +120,10 @@ export default function CourseGpsRecordPage() {
           currentPosition={recorder.position}
           locked={isLocked}
           circle={recorder.isPaused ? resumeCircle : loopCircle}
+          positionMessage={recorder.isStopped && !recorder.isLoop ? '자동 정지 상태예요' : undefined}
           focusLevel={recorder.isMapZoomed ? CIRCLE_FOCUS_LEVEL : null}
         />
-        <span className={`${styles.status} ${recorder.isPaused ? styles.paused : ''}`}>
-          {recorder.isPaused ? '일시정지' : '기록 중'}
-        </span>
+        <span className={`${styles.status} ${statusKey !== 'recording' ? styles.paused : ''}`}>{STATUS_LABELS[statusKey]}</span>
         {/* 원이 화면 밖이어도 보이도록 지도 위에 고정해요 */}
         {recorder.isPaused && !recorder.canResume && (
           <p className={styles.resumeNotice} role="status">

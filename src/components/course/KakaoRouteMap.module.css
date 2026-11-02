@@ -51,7 +51,7 @@
 .loopBubble {
   position: relative;
   padding: var(--space-1) var(--space-3);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 700;
   white-space: nowrap;
   color: #fff;
@@ -82,6 +82,18 @@
 
 .circleBubble::after {
   border-top-color: var(--bubble-color);
+}
+
+/* 내 위치 위 말풍선: 안전 알림처럼 노란 바탕에 검정 글씨 */
+.positionBubble {
+  color: #000;
+  background: #facc15;
+  transform: translateY(-18px); /* 내 위치 점 위로 */
+  animation: none;
+}
+
+.positionBubble::after {
+  border-top-color: #facc15;
 }
 
 /* 3초 중: 앞 0.2초 나타나고, 뒤 0.5초 사라져요 */

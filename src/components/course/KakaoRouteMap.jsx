@@ -27,9 +27,10 @@ const STATUS_MESSAGES = {
  * @param isLoop           (선택) true면 순환 코스예요 — 출발 지점이 ↻ 모양으로 바뀌고, 위에 말풍선이 잠깐 떠요 (직접 그리기)
  * @param locked           (선택) true면 지도를 끌거나 확대·축소할 수 없어요 (GPS 기록 화면 잠금). 내 위치 따라가기는 그대로
  * @param circle           (선택) 반투명 원 { center: { lat, lng }, radiusM, tone: 'blue' | 'green', message } — message가 있으면 원 위에 말풍선이 계속 떠 있어요
+ * @param positionMessage  (선택) 내 현재 위치 위에 계속 띄울 말풍선 문구 (노란 알림)
  * @param focusLevel       (선택) 값이 있으면 이 확대 수준으로 부드럽게 바꾸고, null로 돌아오면 원래 수준으로 되돌려요
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false, circle = null, focusLevel = null }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false, circle = null, positionMessage, focusLevel = null }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
@@ -46,6 +47,8 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
   const circleRadiusM = circle?.radiusM
   const circleColor = CIRCLE_COLORS[circle?.tone ?? 'blue']
   const circleMessage = circle?.message
+  const myLat = currentPosition?.lat
+  const myLng = currentPosition?.lng
   // 화면에 그릴 선·번호 지점 좌표 (offsetLine 이면 확대 수준에 맞춰 민 좌표)
   const offsetM = getLineOffsetM(level)
   const linePoints = useMemo(() => (offsetLine ? getOffsetPath(points, offsetM) : points), [points, offsetLine, offsetM])
@@ -166,6 +169,22 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
       bubble?.setMap(null)
     }
   }, [circleLat, circleLng, circleRadiusM, circleColor, circleMessage, status])
+
+  // 내 위치 위 말풍선
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || !positionMessage || myLat === undefined) return
+    const { kakao } = window
+
+    const bubble = new kakao.maps.CustomOverlay({
+      map,
+      position: new kakao.maps.LatLng(myLat, myLng),
+      yAnchor: 1,
+      zIndex: 2,
+      content: `<div class="${styles.loopBubble} ${styles.positionBubble}">${positionMessage}</div>`,
+    })
+    return () => bubble.setMap(null)
+  }, [positionMessage, myLat, myLng, status])
 
   // focusLevel: 값이 생기면 부드럽게 확대하고, 없어지면 원래 수준으로 되돌려요
   useEffect(() => {
