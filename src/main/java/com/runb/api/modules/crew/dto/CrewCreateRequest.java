@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
  * @param courseId        모임을 개설할 러닝 코스 ID
  * @param crewDate        모임 출발 일시 (서울 시간 기준, 예: 2026-10-25T07:30:00)
  * @param mannerLimit     참여 가능한 최소 매너점수. null 이면 제한 없음
- * @param maxParticipants 최대 인원(방장 포함). null 이면 기본 4명
+ * @param maxParticipants 최대 인원(방장 포함, 1~4명). null 이면 기본 4명. 1명이면 방장 혼자 뛰는 모임
  * @param goalPace        목표 페이스 (km 당 mm:ss, 예: "05:30"). null 이면 미설정
  * @param confirmMinutes  참가확정시간(분). null 이면 기본 30분
  * @param startPoint      모임 출발지
@@ -41,7 +41,7 @@ public record CrewCreateRequest(
         @Max(value = 200, message = "매너점수 제한은 200 이하여야 합니다.")
         Integer mannerLimit,
 
-        @Min(value = 2, message = "모집 인원은 2명 이상으로 설정해야 합니다.")
+        @Min(value = 1, message = "모집 인원은 1명 이상으로 설정해야 합니다.")
         Integer maxParticipants,
 
         @Pattern(regexp = "^\\d{2}:[0-5]\\d$", message = "목표 페이스는 mm:ss 형식으로 입력해 주세요.")

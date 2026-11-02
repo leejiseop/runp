@@ -212,6 +212,24 @@ class CrewServiceTest {
     }
 
     @Test
+    @DisplayName("최대 인원 1명이면 방장 혼자인 모임을 만든다 (닉네임도 1개)")
+    void createCrew_oneParticipant() {
+        givenCourseAndMember();
+        given(crewNicknameGenerator.generate(1)).willReturn(List.of("달리는 치타"));
+        given(crewRepository.save(any(Crew.class))).willAnswer(invocation -> {
+            Crew crew = invocation.getArgument(0);
+            ReflectionTestUtils.setField(crew, "id", CREW_ID);
+            return crew;
+        });
+
+        CrewCreateResponse response = crewService.createCrew(MEMBER_ID, request(FUTURE_DATE, null, 1, null, null));
+
+        assertThat(response.maxParticipants()).isEqualTo(1);
+        assertThat(response.currentParticipants()).isEqualTo(1);
+        assertThat(response.nicknameList()).containsExactly("달리는 치타");
+    }
+
+    @Test
     @DisplayName("최대 인원이 상한(4명)을 넘으면 400")
     void createCrew_overMaxParticipants() {
         assertThatThrownBy(() -> crewService.createCrew(MEMBER_ID, request(FUTURE_DATE, null, 5, null, null)))
