@@ -62,6 +62,7 @@ public interface CrewParticipantRepository extends JpaRepository<CrewParticipant
     /**
      * [모임 대기화면용] 참가 취소하지 않은 참가자를 참여한 순서대로 (참가 시각이 같으면 회원 ID 순)
      * 차단 여부: :memberId 가 그 참가자를 차단했는지(해제하지 않은 차단만). 참가자마다 따로 조회하지 않도록 한 쿼리에서 계산한다
+     * 매너점수: 회원당 한 행(uk_mannerscore_member)이라 LEFT JOIN 으로 함께 가져온다. 기록이 없으면 null
      */
     @Query("""
             SELECT new com.runb.api.modules.crew.repository.CrewWaitingParticipant(
@@ -69,8 +70,10 @@ public interface CrewParticipantRepository extends JpaRepository<CrewParticipant
                 CASE WHEN EXISTS (
                     SELECT 1 FROM MemberBlock b
                     WHERE b.blocker.id = :memberId AND b.blocked = p.member AND b.deletedAt IS NULL
-                ) THEN true ELSE false END)
+                ) THEN true ELSE false END,
+                ms.score)
             FROM CrewParticipant p
+            LEFT JOIN Mannerscore ms ON ms.member = p.member
             WHERE p.crew.id = :crewId AND p.canceledAt IS NULL
             ORDER BY p.joinedAt ASC, p.member.id ASC
             """)

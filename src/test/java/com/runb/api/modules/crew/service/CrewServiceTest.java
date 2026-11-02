@@ -502,13 +502,13 @@ class CrewServiceTest {
     }
 
     @Test
-    @DisplayName("대기화면: 참여 순서대로 닉네임·방장·본인·차단 여부를 주고 시각은 서울 시간으로 바꾼다")
+    @DisplayName("대기화면: 참여 순서대로 닉네임·방장·본인·차단 여부·매너점수를 주고 시각은 서울 시간으로 바꾼다")
     void getWaitingRoom_success() {
         given(crewRepository.findActiveWithCourse(CREW_ID)).willReturn(Optional.of(waitingCrew()));
         given(crewParticipantRepository.findWaitingParticipants(CREW_ID, MEMBER_ID)).willReturn(List.of(
-                new CrewWaitingParticipant(7L, "달리는 치타", true, true),
-                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, true), // 본인은 차단 여부가 와도 false
-                new CrewWaitingParticipant(9L, "꾸준한 거북이", null, false)));
+                new CrewWaitingParticipant(7L, "달리는 치타", true, true, 132),
+                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, true, 95), // 본인은 차단 여부가 와도 false
+                new CrewWaitingParticipant(9L, "꾸준한 거북이", null, false, null))); // 매너점수 기록 없음
         given(clock.instant()).willReturn(OffsetDateTime.parse("2026-10-24T09:12:10Z").toInstant());
         given(clock.getZone()).willReturn(ZoneId.of("UTC"));
 
@@ -525,11 +525,11 @@ class CrewServiceTest {
         assertThat(response.course().distanceMeters()).isEqualTo(2600);
         assertThat(response.course().thumbnailUrl()).isEqualTo("https://cdn.test/course/thumb/12.png");
         assertThat(response.participants())
-                .extracting(p -> p.nickname(), p -> p.isHost(), p -> p.isMe(), p -> p.isBlocked())
+                .extracting(p -> p.nickname(), p -> p.isHost(), p -> p.isMe(), p -> p.isBlocked(), p -> p.mannerScore())
                 .containsExactly(
-                        tuple("달리는 치타", true, false, true),
-                        tuple("가벼운 토끼", false, true, false),
-                        tuple("꾸준한 거북이", false, false, false));
+                        tuple("달리는 치타", true, false, true, 132),
+                        tuple("가벼운 토끼", false, true, false, 95),
+                        tuple("꾸준한 거북이", false, false, false, 100)); // 기록이 없으면 기본 100점
     }
 
     @Test
@@ -547,7 +547,7 @@ class CrewServiceTest {
     void getWaitingRoom_notParticipant() {
         given(crewRepository.findActiveWithCourse(CREW_ID)).willReturn(Optional.of(waitingCrew()));
         given(crewParticipantRepository.findWaitingParticipants(CREW_ID, MEMBER_ID)).willReturn(List.of(
-                new CrewWaitingParticipant(7L, "달리는 치타", true, false)));
+                new CrewWaitingParticipant(7L, "달리는 치타", true, false, 100)));
 
         assertThatThrownBy(() -> crewService.getWaitingRoom(CREW_ID, MEMBER_ID))
                 .isInstanceOf(ForbiddenException.class).hasMessage("NOT_CREW_PARTICIPANT");
@@ -568,13 +568,13 @@ class CrewServiceTest {
     }
 
     private static CrewWaitingParticipant host() {
-        return new CrewWaitingParticipant(MEMBER_ID, "달리는 치타", true, false);
+        return new CrewWaitingParticipant(MEMBER_ID, "달리는 치타", true, false, 100);
     }
 
     @Test
     @DisplayName("참가확정시간 변경: 방장이 바꾸면 저장하고 바뀐 마감 시각으로 대기화면을 응답한다")
     void changeConfirmMinutes_success() {
-        Crew crew = givenCrewWithParticipants(host(), new CrewWaitingParticipant(9L, "꾸준한 거북이", false, false));
+        Crew crew = givenCrewWithParticipants(host(), new CrewWaitingParticipant(9L, "꾸준한 거북이", false, false, 100));
         givenSeoulNow("18:00:00");
 
         CrewWaitingRoomResponse response = crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 10);
@@ -621,8 +621,8 @@ class CrewServiceTest {
     @DisplayName("참가확정시간 변경: 방장이 아니면 403 NOT_CREW_HOST")
     void changeConfirmMinutes_notHost() {
         Crew crew = givenCrewWithParticipants(
-                new CrewWaitingParticipant(7L, "달리는 치타", true, false),
-                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, false));
+                new CrewWaitingParticipant(7L, "달리는 치타", true, false, 100),
+                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, false, 100));
 
         assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 10))
                 .isInstanceOf(ForbiddenException.class).hasMessage("NOT_CREW_HOST");
@@ -632,7 +632,7 @@ class CrewServiceTest {
     @Test
     @DisplayName("참가확정시간 변경: 참가자가 아니면 403 NOT_CREW_PARTICIPANT")
     void changeConfirmMinutes_notParticipant() {
-        givenCrewWithParticipants(new CrewWaitingParticipant(7L, "달리는 치타", true, false));
+        givenCrewWithParticipants(new CrewWaitingParticipant(7L, "달리는 치타", true, false, 100));
 
         assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 10))
                 .isInstanceOf(ForbiddenException.class).hasMessage("NOT_CREW_PARTICIPANT");

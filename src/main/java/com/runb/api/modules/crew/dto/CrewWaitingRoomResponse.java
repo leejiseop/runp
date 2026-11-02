@@ -3,6 +3,7 @@ package com.runb.api.modules.crew.dto;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.repository.CrewWaitingParticipant;
+import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -58,13 +59,15 @@ public record CrewWaitingRoomResponse(
     /**
      * 회원 정보 대신 모임 랜덤 닉네임만 내보낸다. 닉네임은 모임 안에서 겹치지 않아 프론트의 목록 key 로 쓴다
      *
-     * @param isBlocked 내가 차단한 사용자인지 (본인은 항상 false)
+     * @param isBlocked   내가 차단한 사용자인지 (본인은 항상 false)
+     * @param mannerScore 매너점수 (0~200). 기록이 없으면 기본 100점
      */
     public record ParticipantInfo(
             String nickname,
             boolean isHost,
             boolean isMe,
-            boolean isBlocked
+            boolean isBlocked,
+            int mannerScore
     ) {
     }
 
@@ -97,7 +100,8 @@ public record CrewWaitingRoomResponse(
                             p.nickname(),
                             Boolean.TRUE.equals(p.isHost()),
                             isMe,
-                            !isMe && Boolean.TRUE.equals(p.blocked()));
+                            !isMe && Boolean.TRUE.equals(p.blocked()),
+                            p.mannerScore() != null ? p.mannerScore() : Mannerscore.BASE_SCORE);
                 })
                 .toList();
         return new CrewWaitingRoomResponse(toSeoul(now), crewInfo, courseInfo, participantInfos);
