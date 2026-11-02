@@ -3,6 +3,7 @@ package com.runb.api.modules.crew.dto;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.repository.CrewWaitingParticipant;
+import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -26,6 +27,7 @@ public record CrewWaitingRoomResponse(
 
     /**
      * @param confirmDeadline     참가 확정 마감 시각 (출발 confirmMinute 분 전). 지나면 모임 나가기 불가
+     * @param confirmMinutes      참가확정시간(분). 방장의 참가확정시간 변경 창에 현재 값으로 보여준다
      * @param currentParticipants 현재 참가 인원 (= participants 개수)
      */
     public record CrewInfo(
@@ -33,6 +35,7 @@ public record CrewWaitingRoomResponse(
             String crewName,
             LocalDateTime crewDate,
             LocalDateTime confirmDeadline,
+            Integer confirmMinutes,
             Integer mannerLimit,
             Integer maxParticipants,
             Integer currentParticipants,
@@ -56,13 +59,15 @@ public record CrewWaitingRoomResponse(
     /**
      * 회원 정보 대신 모임 랜덤 닉네임만 내보낸다. 닉네임은 모임 안에서 겹치지 않아 프론트의 목록 key 로 쓴다
      *
-     * @param isBlocked 내가 차단한 사용자인지 (본인은 항상 false)
+     * @param isBlocked   내가 차단한 사용자인지 (본인은 항상 false)
+     * @param mannerScore 매너점수 (0~200). 기록이 없으면 기본 100점
      */
     public record ParticipantInfo(
             String nickname,
             boolean isHost,
             boolean isMe,
-            boolean isBlocked
+            boolean isBlocked,
+            int mannerScore
     ) {
     }
 
@@ -75,6 +80,7 @@ public record CrewWaitingRoomResponse(
                 crew.getName(),
                 toSeoul(crew.getStartAt()),
                 toSeoul(crew.getStartAt().minusMinutes(crew.getConfirmMinute())),
+                crew.getConfirmMinute(),
                 crew.getMannerscoreLimit(),
                 crew.getMaxParticipants(),
                 current,
@@ -94,7 +100,8 @@ public record CrewWaitingRoomResponse(
                             p.nickname(),
                             Boolean.TRUE.equals(p.isHost()),
                             isMe,
-                            !isMe && Boolean.TRUE.equals(p.blocked()));
+                            !isMe && Boolean.TRUE.equals(p.blocked()),
+                            p.mannerScore() != null ? p.mannerScore() : Mannerscore.BASE_SCORE);
                 })
                 .toList();
         return new CrewWaitingRoomResponse(toSeoul(now), crewInfo, courseInfo, participantInfos);

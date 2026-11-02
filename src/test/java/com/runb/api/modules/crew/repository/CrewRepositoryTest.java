@@ -14,6 +14,8 @@ import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.location.entity.Location;
 import com.runb.api.modules.location.repository.LocationRepository;
+import com.runb.api.modules.mannerscore.entity.Mannerscore;
+import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.entity.MemberBlock;
 import com.runb.api.modules.member.repository.MemberBlockRepository;
@@ -60,6 +62,8 @@ class CrewRepositoryTest {
     private MemberRepository memberRepository;
     @Autowired
     private MemberBlockRepository memberBlockRepository;
+    @Autowired
+    private MannerscoreRepository mannerscoreRepository;
     @Autowired
     private EntityManager entityManager;
 
@@ -277,7 +281,7 @@ class CrewRepositoryTest {
     }
 
     @Test
-    @DisplayName("대기화면: 참가 취소한 사람을 빼고 참여 순서대로, 내가 차단한(해제 안 한) 사람만 blocked=true")
+    @DisplayName("대기화면: 참가 취소한 사람을 빼고 참여 순서대로, 내가 차단한(해제 안 한) 사람만 blocked=true, 매너점수는 없으면 null")
     void findWaitingParticipants() {
         Member blocked = saveMember("crew-wait-blocked");
         Member released = saveMember("crew-wait-released");
@@ -290,16 +294,24 @@ class CrewRepositoryTest {
 
         memberBlockRepository.save(MemberBlock.builder().blocker(me).blocked(blocked).build());
         memberBlockRepository.save(MemberBlock.builder().blocker(me).blocked(released).build()).delete();
+
+        // 매너점수: blocked 120점(좋아요 10), released 89점(싫어요 5), me 는 기록 없음
+        Mannerscore blockedScore = Mannerscore.createDefault(blocked);
+        blockedScore.applyVotes(10, 0);
+        Mannerscore releasedScore = Mannerscore.createDefault(released);
+        releasedScore.applyVotes(0, 5);
+        mannerscoreRepository.saveAll(List.of(blockedScore, releasedScore));
         flushAndClear();
 
         List<CrewWaitingParticipant> participants = crewParticipantRepository.findWaitingParticipants(crew.getId(), me.getId());
 
         assertThat(participants)
-                .extracting(CrewWaitingParticipant::nickname, CrewWaitingParticipant::isHost, CrewWaitingParticipant::blocked)
+                .extracting(CrewWaitingParticipant::nickname, CrewWaitingParticipant::isHost, CrewWaitingParticipant::blocked,
+                        CrewWaitingParticipant::mannerScore)
                 .containsExactly(
-                        tuple("달리는 치타", true, true),
-                        tuple("가벼운 토끼", false, false),
-                        tuple("상쾌한 사슴", false, false));
+                        tuple("달리는 치타", true, true, 120),
+                        tuple("가벼운 토끼", false, false, null),
+                        tuple("상쾌한 사슴", false, false, 89));
     }
 
     @Test

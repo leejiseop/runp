@@ -1,14 +1,22 @@
 package com.runb.api.modules.running.controller;
 
 import com.runb.api.config.SecurityConfig;
+import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.global.dto.CoordinateResponse;
 import com.runb.api.global.security.JwtProvider;
+import com.runb.api.modules.mannerscore.dto.MannerEvaluation;
+import com.runb.api.modules.mannerscore.dto.MannerEvaluationCooldownResponse;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartResponse;
+import com.runb.api.modules.running.dto.TeammateEvaluationResponse;
+import com.runb.api.modules.running.dto.TeammateResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.service.RunningRecordService;
+import com.runb.api.modules.running.service.RunningTeammateService;
+import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -45,6 +53,87 @@ class CrewRunningRecordControllerTest {
 
     @MockitoBean
     private RunningRecordService runningRecordService;
+
+    @MockitoBean
+    private RunningTeammateService runningTeammateService;
+
+    private static final String TARGET_KEY = "Ab3_dE5fGh7iJk9lMn1oPq";
+
+    @Test
+    void 토큰_없이_팀원_목록을_조회하면_401_JSON() throws Exception {
+        mockMvc.perform(get("/api/crews/102/running-records/teammates"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        verify(runningTeammateService, never()).getTeammates(anyLong(), anyLong());
+    }
+
+    @Test
+    void 팀원_목록은_익명_키와_닉네임만_주고_회원_id는_없다() throws Exception {
+        when(runningTeammateService.getTeammates(102L, 101L)).thenReturn(List.of(
+                new TeammateResponse(TARGET_KEY, "느긋한 거북", true, MannerEvaluation.LIKE, LocalDateTime.of(2026, 11, 15, 9, 0)),
+                new TeammateResponse("Zz9_yY8xXw7vVu6tTs5rRq", "쉬어가는 표범", false, null, null)));
+
+        mockMvc.perform(get("/api/crews/102/running-records/teammates")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].targetKey").value(TARGET_KEY))
+                .andExpect(jsonPath("$.data[0].nickname").value("느긋한 거북"))
+                .andExpect(jsonPath("$.data[0].finished").value(true))
+                .andExpect(jsonPath("$.data[0].myEvaluation").value("LIKE"))
+                .andExpect(jsonPath("$.data[0].nextEvaluableAt").value("2026-11-15T09:00:00"))
+                .andExpect(jsonPath("$.data[1].finished").value(false))
+                .andExpect(jsonPath("$.data[0].memberId").doesNotExist())
+                .andExpect(jsonPath("$.data[0].targetParticipantId").doesNotExist())
+                .andExpect(jsonPath("$.data[1].memberId").doesNotExist());
+    }
+
+    @Test
+    void 팀원_평가는_201이고_응답에_회원_id가_없다() throws Exception {
+        when(runningTeammateService.evaluate(102L, 101L, TARGET_KEY, MannerEvaluation.DISLIKE))
+                .thenReturn(new TeammateEvaluationResponse(TARGET_KEY, MannerEvaluation.DISLIKE, LocalDateTime.of(2026, 11, 15, 9, 0)));
+
+        mockMvc.perform(post("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/evaluation")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "evaluation": "DISLIKE" }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(201))
+                .andExpect(jsonPath("$.data.targetKey").value(TARGET_KEY))
+                .andExpect(jsonPath("$.data.evaluation").value("DISLIKE"))
+                .andExpect(jsonPath("$.data.nextEvaluableAt").value("2026-11-15T09:00:00"))
+                .andExpect(jsonPath("$.data.targetParticipantId").doesNotExist())
+                .andExpect(jsonPath("$.data.memberId").doesNotExist());
+    }
+
+    @Test
+    void 평가_값이_LIKE_DISLIKE가_아니면_400() throws Exception {
+        mockMvc.perform(post("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/evaluation")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "evaluation": "GOOD" }
+                                """))
+                .andExpect(status().isBadRequest());
+        verify(runningTeammateService, never()).evaluate(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void 이미_평가한_팀원이면_409와_다시_평가할_수_있는_시각을_그대로_준다() throws Exception {
+        when(runningTeammateService.evaluate(102L, 101L, TARGET_KEY, MannerEvaluation.LIKE))
+                .thenThrow(new ConflictException("2주 안에 이미 평가한 상대입니다.",
+                        new MannerEvaluationCooldownResponse(LocalDateTime.of(2026, 11, 15, 9, 0))));
+
+        mockMvc.perform(post("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/evaluation")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "evaluation": "LIKE" }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.data.nextEvaluableAt").value("2026-11-15T09:00:00"));
+    }
 
     private static final String START_BODY = """
             { "latitude": 37.510, "longitude": 127.100, "startLatitude": 37.510, "startLongitude": 127.100 }

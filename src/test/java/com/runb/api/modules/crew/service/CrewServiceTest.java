@@ -212,6 +212,24 @@ class CrewServiceTest {
     }
 
     @Test
+    @DisplayName("최대 인원 1명이면 방장 혼자인 모임을 만든다 (닉네임도 1개)")
+    void createCrew_oneParticipant() {
+        givenCourseAndMember();
+        given(crewNicknameGenerator.generate(1)).willReturn(List.of("달리는 치타"));
+        given(crewRepository.save(any(Crew.class))).willAnswer(invocation -> {
+            Crew crew = invocation.getArgument(0);
+            ReflectionTestUtils.setField(crew, "id", CREW_ID);
+            return crew;
+        });
+
+        CrewCreateResponse response = crewService.createCrew(MEMBER_ID, request(FUTURE_DATE, null, 1, null, null));
+
+        assertThat(response.maxParticipants()).isEqualTo(1);
+        assertThat(response.currentParticipants()).isEqualTo(1);
+        assertThat(response.nicknameList()).containsExactly("달리는 치타");
+    }
+
+    @Test
     @DisplayName("최대 인원이 상한(4명)을 넘으면 400")
     void createCrew_overMaxParticipants() {
         assertThatThrownBy(() -> crewService.createCrew(MEMBER_ID, request(FUTURE_DATE, null, 5, null, null)))
@@ -484,13 +502,13 @@ class CrewServiceTest {
     }
 
     @Test
-    @DisplayName("대기화면: 참여 순서대로 닉네임·방장·본인·차단 여부를 주고 시각은 서울 시간으로 바꾼다")
+    @DisplayName("대기화면: 참여 순서대로 닉네임·방장·본인·차단 여부·매너점수를 주고 시각은 서울 시간으로 바꾼다")
     void getWaitingRoom_success() {
         given(crewRepository.findActiveWithCourse(CREW_ID)).willReturn(Optional.of(waitingCrew()));
         given(crewParticipantRepository.findWaitingParticipants(CREW_ID, MEMBER_ID)).willReturn(List.of(
-                new CrewWaitingParticipant(7L, "달리는 치타", true, true),
-                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, true), // 본인은 차단 여부가 와도 false
-                new CrewWaitingParticipant(9L, "꾸준한 거북이", null, false)));
+                new CrewWaitingParticipant(7L, "달리는 치타", true, true, 132),
+                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, true, 95), // 본인은 차단 여부가 와도 false
+                new CrewWaitingParticipant(9L, "꾸준한 거북이", null, false, null))); // 매너점수 기록 없음
         given(clock.instant()).willReturn(OffsetDateTime.parse("2026-10-24T09:12:10Z").toInstant());
         given(clock.getZone()).willReturn(ZoneId.of("UTC"));
 
@@ -507,11 +525,11 @@ class CrewServiceTest {
         assertThat(response.course().distanceMeters()).isEqualTo(2600);
         assertThat(response.course().thumbnailUrl()).isEqualTo("https://cdn.test/course/thumb/12.png");
         assertThat(response.participants())
-                .extracting(p -> p.nickname(), p -> p.isHost(), p -> p.isMe(), p -> p.isBlocked())
+                .extracting(p -> p.nickname(), p -> p.isHost(), p -> p.isMe(), p -> p.isBlocked(), p -> p.mannerScore())
                 .containsExactly(
-                        tuple("달리는 치타", true, false, true),
-                        tuple("가벼운 토끼", false, true, false),
-                        tuple("꾸준한 거북이", false, false, false));
+                        tuple("달리는 치타", true, false, true, 132),
+                        tuple("가벼운 토끼", false, true, false, 95),
+                        tuple("꾸준한 거북이", false, false, false, 100)); // 기록이 없으면 기본 100점
     }
 
     @Test
@@ -529,9 +547,114 @@ class CrewServiceTest {
     void getWaitingRoom_notParticipant() {
         given(crewRepository.findActiveWithCourse(CREW_ID)).willReturn(Optional.of(waitingCrew()));
         given(crewParticipantRepository.findWaitingParticipants(CREW_ID, MEMBER_ID)).willReturn(List.of(
-                new CrewWaitingParticipant(7L, "달리는 치타", true, false)));
+                new CrewWaitingParticipant(7L, "달리는 치타", true, false, 100)));
 
         assertThatThrownBy(() -> crewService.getWaitingRoom(CREW_ID, MEMBER_ID))
                 .isInstanceOf(ForbiddenException.class).hasMessage("NOT_CREW_PARTICIPANT");
+    }
+
+    // ===== 참가확정시간 변경 (waitingCrew: 출발 19:00, 참가확정시간 30분) =====
+
+    private Crew givenCrewWithParticipants(CrewWaitingParticipant... participants) {
+        Crew crew = waitingCrew();
+        given(crewRepository.findActiveByIdForUpdate(CREW_ID)).willReturn(Optional.of(crew));
+        given(crewParticipantRepository.findWaitingParticipants(CREW_ID, MEMBER_ID)).willReturn(List.of(participants));
+        return crew;
+    }
+
+    private void givenSeoulNow(String time) {
+        given(clock.instant()).willReturn(OffsetDateTime.parse("2026-10-24T" + time + "+09:00").toInstant());
+        given(clock.getZone()).willReturn(SEOUL);
+    }
+
+    private static CrewWaitingParticipant host() {
+        return new CrewWaitingParticipant(MEMBER_ID, "달리는 치타", true, false, 100);
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 방장이 바꾸면 저장하고 바뀐 마감 시각으로 대기화면을 응답한다")
+    void changeConfirmMinutes_success() {
+        Crew crew = givenCrewWithParticipants(host(), new CrewWaitingParticipant(9L, "꾸준한 거북이", false, false, 100));
+        givenSeoulNow("18:00:00");
+
+        CrewWaitingRoomResponse response = crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 10);
+
+        assertThat(crew.getConfirmMinute()).isEqualTo(10);
+        assertThat(response.crew().confirmMinutes()).isEqualTo(10);
+        assertThat(response.crew().confirmDeadline()).isEqualTo(LocalDateTime.of(2026, 10, 24, 18, 50));
+        assertThat(response.participants()).extracting(p -> p.nickname()).containsExactly("달리는 치타", "꾸준한 거북이");
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 참가확정시간이 지났어도 출발 5분 전보다 이르면 바꿀 수 있다 (패널티 구제)")
+    void changeConfirmMinutes_afterDeadline() {
+        Crew crew = givenCrewWithParticipants(host());
+        givenSeoulNow("18:54:59"); // 마감 18:30 은 지났고 출발 5분 전(18:55) 직전
+
+        crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 5);
+
+        assertThat(crew.getConfirmMinute()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 출발 5분 전부터는 409 CONFIRM_CHANGE_CLOSED")
+    void changeConfirmMinutes_tooCloseToStart() {
+        Crew crew = givenCrewWithParticipants(host());
+        givenSeoulNow("18:55:00");
+
+        assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 5))
+                .isInstanceOf(ConflictException.class).hasMessage("CONFIRM_CHANGE_CLOSED");
+        assertThat(crew.getConfirmMinute()).isEqualTo(30);
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 이미 출발했으면 409 CREW_ALREADY_STARTED")
+    void changeConfirmMinutes_alreadyStarted() {
+        givenCrewWithParticipants(host());
+        givenSeoulNow("19:00:00");
+
+        assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 5))
+                .isInstanceOf(ConflictException.class).hasMessage("CREW_ALREADY_STARTED");
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 방장이 아니면 403 NOT_CREW_HOST")
+    void changeConfirmMinutes_notHost() {
+        Crew crew = givenCrewWithParticipants(
+                new CrewWaitingParticipant(7L, "달리는 치타", true, false, 100),
+                new CrewWaitingParticipant(MEMBER_ID, "가벼운 토끼", false, false, 100));
+
+        assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 10))
+                .isInstanceOf(ForbiddenException.class).hasMessage("NOT_CREW_HOST");
+        assertThat(crew.getConfirmMinute()).isEqualTo(30);
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 참가자가 아니면 403 NOT_CREW_PARTICIPANT")
+    void changeConfirmMinutes_notParticipant() {
+        givenCrewWithParticipants(new CrewWaitingParticipant(7L, "달리는 치타", true, false, 100));
+
+        assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 10))
+                .isInstanceOf(ForbiddenException.class).hasMessage("NOT_CREW_PARTICIPANT");
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 모임이 없거나 삭제됐으면 404")
+    void changeConfirmMinutes_crewNotFound() {
+        given(crewRepository.findActiveByIdForUpdate(CREW_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 10))
+                .isInstanceOf(NotFoundException.class).hasMessage("CREW_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("참가확정시간 변경: 5분 단위가 아니면 400")
+    void changeConfirmMinutes_notFiveMinuteUnit() {
+        Crew crew = givenCrewWithParticipants(host());
+        givenSeoulNow("18:00:00");
+
+        assertThatThrownBy(() -> crewService.changeConfirmMinutes(CREW_ID, MEMBER_ID, 12))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(crew.getConfirmMinute()).isEqualTo(30);
     }
 }

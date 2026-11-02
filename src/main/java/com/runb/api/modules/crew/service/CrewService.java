@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 모임 개설, 모임 목록 조회, 모임 대기화면 조회
+ * 모임 개설, 모임 목록 조회, 모임 대기화면 조회, 참가확정시간 변경
  */
 @Service
 @RequiredArgsConstructor
@@ -53,6 +53,8 @@ public class CrewService {
     private static final int MAX_CREWS_PER_COURSE_AND_TIME = 3;
     private static final int DEFAULT_CONFIRM_MINUTES = 30;
     private static final int CONFIRM_MINUTES_UNIT = 5;
+    // 출발 이 시간(분) 전부터는 참가확정시간을 바꿀 수 없다
+    private static final int CONFIRM_CHANGE_CLOSE_MINUTES = 5;
     // 모임 목록 검색어 길이 (노션: 2~30자)
     private static final int MIN_KEYWORD_LENGTH = 2;
     private static final int MAX_KEYWORD_LENGTH = 30;
@@ -146,9 +148,9 @@ public class CrewService {
     /**
      * 모임 대기화면 조회
      * 1. 삭제되지 않은 모임을 코스와 함께 가져옴 (없으면 404)
-     * 2. 참가 취소하지 않은 참가자를 참여한 순서대로, 내가 차단했는지와 함께 가져옴
+     * 2. 참가 취소하지 않은 참가자를 참여한 순서대로, 내가 차단했는지·매너점수와 함께 가져옴
      * 3. 그 안에 내가 없으면 참가자가 아니므로 403
-     * 회원 정보는 내보내지 않고 모임 랜덤 닉네임과 방장·본인·차단 여부만 응답한다
+     * 회원 정보는 내보내지 않고 모임 랜덤 닉네임과 방장·본인·차단 여부·매너점수만 응답한다
      */
     public CrewWaitingRoomResponse getWaitingRoom(Long crewId, Long memberId) {
         Crew crew = crewRepository.findActiveWithCourse(crewId)
@@ -161,6 +163,41 @@ public class CrewService {
         }
 
         return CrewWaitingRoomResponse.of(OffsetDateTime.now(clock), crew, participants, memberId);
+    }
+
+    /**
+     * 참가확정시간 변경 (방장만)
+     * 404 CREW_NOT_FOUND -> 403 NOT_CREW_PARTICIPANT -> 403 NOT_CREW_HOST -> 409 CREW_ALREADY_STARTED
+     * -> 409 CONFIRM_CHANGE_CLOSED -> 400 (5분 단위가 아님)
+     * - 출발 5분 전부터는 바꿀 수 없다. 참가확정시간이 이미 지났어도 그 전이면 바꿀 수 있다
+     *   (참가가 어려워진 사람이 나갈 수 있게 줄여서 매너점수 패널티를 구제)
+     * - 모임 행을 잠가 참가·나가기 요청과 동시에 와도 한쪽이 끝난 뒤의 마감 시각으로 처리된다
+     * 응답은 대기화면 조회와 같은 모양 (바뀐 confirmDeadline 반영)
+     */
+    @Transactional
+    public CrewWaitingRoomResponse changeConfirmMinutes(Long crewId, Long memberId, Integer confirmMinutes) {
+        Crew crew = crewRepository.findActiveByIdForUpdate(crewId)
+                .orElseThrow(() -> new NotFoundException("CREW_NOT_FOUND"));
+
+        List<CrewWaitingParticipant> participants = crewParticipantRepository.findWaitingParticipants(crewId, memberId);
+        CrewWaitingParticipant me = participants.stream()
+                .filter(p -> p.memberId().equals(memberId))
+                .findFirst()
+                .orElseThrow(() -> new ForbiddenException("NOT_CREW_PARTICIPANT"));
+        if (!Boolean.TRUE.equals(me.isHost())) {
+            throw new ForbiddenException("NOT_CREW_HOST");
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        if (!now.isBefore(crew.getStartAt())) {
+            throw new ConflictException("CREW_ALREADY_STARTED");
+        }
+        if (!now.isBefore(crew.getStartAt().minusMinutes(CONFIRM_CHANGE_CLOSE_MINUTES))) {
+            throw new ConflictException("CONFIRM_CHANGE_CLOSED");
+        }
+
+        crew.changeConfirmMinute(resolveConfirmMinutes(confirmMinutes));
+        return CrewWaitingRoomResponse.of(now, crew, participants, memberId);
     }
 
     private static OffsetDateTime latest(OffsetDateTime a, OffsetDateTime b) {
@@ -272,7 +309,7 @@ public class CrewService {
         return seconds;
     }
 
-    // 최소 5분은 요청 DTO 에서 이미 검사했다
+    // 최소 5분·최대 30분은 요청 DTO 에서 이미 검사했다 (개설·변경 공통)
     private int resolveConfirmMinutes(Integer confirmMinutes) {
         if (confirmMinutes == null) {
             return DEFAULT_CONFIRM_MINUTES;

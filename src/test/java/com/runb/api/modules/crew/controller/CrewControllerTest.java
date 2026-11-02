@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,9 +28,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(CrewController.class)
 @Import({SecurityConfig.class, JwtProvider.class})
@@ -141,14 +144,18 @@ class CrewControllerTest {
         verify(crewService, never()).getWaitingRoom(any(), any());
     }
 
-    @Test
-    void 대기화면을_명세의_JSON_모양으로_응답한다() throws Exception {
-        CrewWaitingRoomResponse response = new CrewWaitingRoomResponse(
+    private static CrewWaitingRoomResponse waitingRoom(int confirmMinutes, LocalDateTime confirmDeadline) {
+        return new CrewWaitingRoomResponse(
                 LocalDateTime.of(2026, 10, 24, 18, 12, 10),
                 new CrewWaitingRoomResponse.CrewInfo(101L, "석촌호수 한 바퀴", LocalDateTime.of(2026, 10, 24, 19, 0),
-                        LocalDateTime.of(2026, 10, 24, 18, 30), null, 4, 1, null, RecruitmentStatus.RECRUITING),
+                        confirmDeadline, confirmMinutes, null, 4, 1, null, RecruitmentStatus.RECRUITING),
                 new CrewWaitingRoomResponse.CourseInfo(12L, "석촌호수 순환 코스", 2600, "https://cdn.test/12.png"),
-                List.of(new CrewWaitingRoomResponse.ParticipantInfo("가벼운 토끼", true, true, false)));
+                List.of(new CrewWaitingRoomResponse.ParticipantInfo("가벼운 토끼", true, true, false, 95)));
+    }
+
+    @Test
+    void 대기화면을_명세의_JSON_모양으로_응답한다() throws Exception {
+        CrewWaitingRoomResponse response = waitingRoom(30, LocalDateTime.of(2026, 10, 24, 18, 30));
         given(crewService.getWaitingRoom(101L, 103L)).willReturn(response);
 
         mockMvc.perform(get("/api/crews/101/waiting-room").header(HttpHeaders.AUTHORIZATION, bearer()))
@@ -157,13 +164,15 @@ class CrewControllerTest {
                 .andExpect(jsonPath("$.data.serverTime").value("2026-10-24T18:12:10"))
                 .andExpect(jsonPath("$.data.crew.crewDate").value("2026-10-24T19:00:00"))
                 .andExpect(jsonPath("$.data.crew.confirmDeadline").value("2026-10-24T18:30:00"))
+                .andExpect(jsonPath("$.data.crew.confirmMinutes").value(30))
                 .andExpect(jsonPath("$.data.crew.mannerLimit").doesNotExist())
                 .andExpect(jsonPath("$.data.crew.recruitmentStatus").value("RECRUITING"))
                 .andExpect(jsonPath("$.data.course.thumbnailUrl").value("https://cdn.test/12.png"))
                 .andExpect(jsonPath("$.data.participants[0].nickname").value("가벼운 토끼"))
                 .andExpect(jsonPath("$.data.participants[0].isHost").value(true))
                 .andExpect(jsonPath("$.data.participants[0].isMe").value(true))
-                .andExpect(jsonPath("$.data.participants[0].isBlocked").value(false));
+                .andExpect(jsonPath("$.data.participants[0].isBlocked").value(false))
+                .andExpect(jsonPath("$.data.participants[0].mannerScore").value(95));
     }
 
     @Test
@@ -174,5 +183,39 @@ class CrewControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403))
                 .andExpect(jsonPath("$.message").value("NOT_CREW_PARTICIPANT"));
+    }
+
+    private MockHttpServletRequestBuilder changeConfirmMinutes(String body) {
+        return patch("/api/crews/101/confirm-minutes").header(HttpHeaders.AUTHORIZATION, bearer())
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    @Test
+    void 참가확정시간을_바꾸면_대기화면_모양으로_응답한다() throws Exception {
+        given(crewService.changeConfirmMinutes(101L, 103L, 10))
+                .willReturn(waitingRoom(10, LocalDateTime.of(2026, 10, 24, 18, 50)));
+
+        mockMvc.perform(changeConfirmMinutes("{\"confirmMinutes\": 10}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.crew.confirmMinutes").value(10))
+                .andExpect(jsonPath("$.data.crew.confirmDeadline").value("2026-10-24T18:50:00"));
+    }
+
+    @Test
+    void 참가확정시간이_비었거나_5분_미만_30분_초과면_400() throws Exception {
+        for (String body : List.of("{}", "{\"confirmMinutes\": 0}", "{\"confirmMinutes\": 35}")) {
+            mockMvc.perform(changeConfirmMinutes(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(crewService, never()).changeConfirmMinutes(any(), any(), any());
+    }
+
+    @Test
+    void 토큰_없이_참가확정시간을_바꾸면_401() throws Exception {
+        mockMvc.perform(patch("/api/crews/101/confirm-minutes")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"confirmMinutes\": 10}"))
+                .andExpect(status().isUnauthorized());
+        verify(crewService, never()).changeConfirmMinutes(any(), any(), any());
     }
 }
