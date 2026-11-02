@@ -130,7 +130,7 @@ export default function CourseConfirmPage() {
             }
 
             // 4. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey (예: course/thumb/{uuid}.png)
-            const t업humbnailFile = await createRouteThumbnailFile(points)
+            const thumbnailFile = await createRouteThumbnailFile(points)
             const thumbnailKey = await uploadImage(thumbnailFile, IMAGE_PURPOSE.COURSE_THUMBNAIL)
 
             // 5. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null

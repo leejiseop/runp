@@ -103,3 +103,10 @@
   line-height: 1.6;
   color: var(--color-text-sub);
 }
+
+/* 비슷한 코스 안내 모달 버튼: 두 개를 반반 나란히 (러닝 기록 화면 결과 창과 같은 모양) */
+.similarButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
