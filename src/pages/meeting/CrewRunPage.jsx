@@ -21,7 +21,15 @@ import useWakeLock from '@/hooks/useWakeLock'
 import useAuthStore from '@/stores/useAuthStore'
 import useCrewRunStore, { getRunDeadlineLocalMs, getRunElapsedSec } from '@/stores/useCrewRunStore'
 import { formatDayTime, formatElapsed, formatPace } from '@/utils/format'
-import { getDistanceM, getFinishMode, getServerNowMs, getStartAvailability, toFinishBody, toPathBody } from '@/utils/running'
+import {
+  getDistanceM,
+  getFinishMode,
+  getResumeAvailability,
+  getServerNowMs,
+  getStartAvailability,
+  toFinishBody,
+  toPathBody,
+} from '@/utils/running'
 import styles from './CrewRunPage.module.css'
 
 /**
@@ -276,7 +284,7 @@ function RunInProgress({ info, course, run }) {
   const resume = useCrewRunStore((state) => state.resume)
   const finishRun = useCrewRunStore((state) => state.finishRun)
   const abortRun = useCrewRunStore((state) => state.abortRun)
-  const { position, positions, distanceKm, elapsedSec, isPaused, gpsError } = useCrewRunTracker()
+  const { position, accuracyM, pausePoint, positions, distanceKm, elapsedSec, isPaused, gpsError } = useCrewRunTracker()
   const wakeLockSupported = useWakeLock()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -289,6 +297,10 @@ function RunInProgress({ info, course, run }) {
   const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M
   const finishMode = getFinishMode({ distanceKm, position, endPoint: info.endPoint, radiusM })
   const distanceToEndM = position ? Math.round(getDistanceM(position, info.endPoint)) : null
+  // 일시정지 중에는 멈춘 곳 반경 안에서만 [다시 달리기]가 켜져요 (종료는 위치와 상관없이 가능)
+  const resumeAvailability = isPaused
+    ? getResumeAvailability({ pausePoint, position, accuracyM, radiusM })
+    : { canResume: true, reason: null, distanceM: null }
   // 50m 이상 달린 뒤부터 평균 페이스 표시 (처음엔 값이 너무 튐)
   const averagePace = distanceKm >= 0.05 ? formatPace(Math.round(elapsedSec / distanceKm)) : `-'--"`
 
@@ -383,19 +395,34 @@ function RunInProgress({ info, course, run }) {
         startPoint={info.startPoint}
         endPoint={info.endPoint}
         endRadiusM={radiusM}
+        pausePoint={isPaused ? pausePoint : null}
+        pauseRadiusM={radiusM}
         travelled={positions}
         currentPosition={position}
       />
 
-      <p className={`${styles.hint} ${styles.numbers}`}>
-        {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
-        {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+      {/* 안내 한 줄: 달리는 중에는 도착지·마감, 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}
+      <p className={`${styles.hint} ${styles.numbers}`} aria-live="polite">
+        {isPaused ? (
+          (resumeAvailability.reason ?? '멈춘 곳 근처예요. 다시 달릴 수 있어요.')
+        ) : (
+          <>
+            {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
+            {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+          </>
+        )}
       </p>
 
       <BottomCTA>
         <div className={styles.buttons}>
           {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
-          <Button size="lg" variant="outline" className={styles.control} onClick={isPaused ? resume : pause} disabled={finishing}>
+          <Button
+            size="lg"
+            variant="outline"
+            className={styles.control}
+            onClick={isPaused ? resume : () => pause(position)} // 누른 순간의 위치를 멈춘 지점으로 저장
+            disabled={finishing || (isPaused && !resumeAvailability.canResume)}
+          >
             <StableLabel
               labels={[
                 '일시정지',

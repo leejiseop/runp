@@ -30,6 +30,8 @@ const readToken = (name) => getComputedStyle(document.documentElement).getProper
  * @param endPoint         도착지 { lat, lng } (모임 좌표) | null (준비 화면은 도착 마커를 그리지 않아요)
  * @param startRadiusM     출발 반경 원 반지름 (m) | null 이면 안 그려요
  * @param endRadiusM       도착 반경 원 반지름 (m) | null 이면 안 그려요
+ * @param pausePoint       일시정지 중 멈춘 지점 { lat, lng } | null — "멈춘 곳" 마커 + 반경 원 (다시 달릴 수 있는 범위)
+ * @param pauseRadiusM     멈춘 곳 반경 원 반지름 (m)
  * @param travelled        지나온 경로 [{ lat, lng }] (준비 단계는 빈 배열)
  * @param currentPosition  내 현재 위치 { lat, lng } | null
  */
@@ -66,7 +68,17 @@ class MapErrorBoundary extends Component {
   }
 }
 
-function KakaoCrewRunMap({ coursePath, startPoint, endPoint, startRadiusM = null, endRadiusM = null, travelled, currentPosition }) {
+function KakaoCrewRunMap({
+  coursePath,
+  startPoint,
+  endPoint,
+  startRadiusM = null,
+  endRadiusM = null,
+  pausePoint = null,
+  pauseRadiusM = null,
+  travelled,
+  currentPosition,
+}) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const colorsRef = useRef(null)
@@ -104,6 +116,7 @@ function KakaoCrewRunMap({ coursePath, startPoint, endPoint, startRadiusM = null
           travelled: readToken('--color-primary'),
           start: readToken('--color-success'), // 출발 마커와 같은 색
           end: readToken('--color-danger'), // 도착 마커와 같은 색
+          pause: readToken('--color-warning-text'), // 멈춘 곳 마커와 같은 색 (도착 원과 구분)
         }
         mapRef.current = new kakao.maps.Map(containerRef.current, {
           center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
@@ -166,6 +179,11 @@ function KakaoCrewRunMap({ coursePath, startPoint, endPoint, startRadiusM = null
     if (startPoint && startRadiusM) drawn.push(circle(startPoint, startRadiusM, colorsRef.current.start))
     // 순환 코스에 출발 원이 이미 있으면 같은 자리라 도착 원은 그리지 않아요
     if (endPoint && endRadiusM && !(isLoop && startRadiusM)) drawn.push(circle(endPoint, endRadiusM, colorsRef.current.end))
+    // 일시정지 중: 멈춘 곳 마커 + 다시 달릴 수 있는 반경 원
+    if (pausePoint) {
+      drawn.push(marker(pausePoint, '멈춘 곳', styles.pause))
+      if (pauseRadiusM) drawn.push(circle(pausePoint, pauseRadiusM, colorsRef.current.pause))
+    }
     courseDrawnRef.current = drawn
 
     const fitTarget = coursePath.length >= 2 ? 'path' : 'markers'
@@ -175,7 +193,7 @@ function KakaoCrewRunMap({ coursePath, startPoint, endPoint, startRadiusM = null
     }
     // fitCourse 는 같은 props 로 매번 새로 만들어져서 의존성에서 빼요 (그릴 내용이 바뀔 때만 다시 실행)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, coursePath, startPoint, endPoint, startRadiusM, endRadiusM])
+  }, [status, coursePath, startPoint, endPoint, startRadiusM, endRadiusM, pausePoint, pauseRadiusM])
 
   // 3) 지나온 선 (코스 선 위에 실선으로)
   useEffect(() => {
