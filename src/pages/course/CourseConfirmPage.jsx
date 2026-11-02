@@ -28,16 +28,14 @@ import CourseTagPicker from '@/components/course/CourseTagPicker'
 import SubHeader from '@/components/layout/SubHeader'
 import LiveRouteMap from '@/components/meeting/LiveRouteMap'
 import {DRAW_COURSE_ERROR_MESSAGES, MIN_DRAW_COURSE_KM} from "@/constants/courseDraw"
-import {GPS_COURSE_ERROR_MESSAGES, MAX_COURSE_DESCRIPTION, MAX_COURSE_NAME} from "@/constants/gpsCourse"
+import {GPS_COURSE_ERROR_MESSAGES, MAX_COURSE_DESCRIPTION, MAX_COURSE_NAME, MIN_COURSE_DISTANCE_M} from "@/constants/gpsCourse"
 import { EMPTY_TAG_SELECTION } from '@/constants/courseTags' // 고른 태그의 빈 모양 { tags: {}, etcTag: '' }
-import { getTagNames, toTagRequest } from '@/utils/tag'
+import { toTagRequest } from '@/utils/tag'
 // toTagRequest: 고른 태그 → 서버 요청 칸 { terrainTagId, surfaceTagId, restroomTagId, etcTag } (tpgh02 님)
-// getTagNames: 고른 태그 → 이름 목록 (가짜 저장소에 넣을 때)
 import {IMAGE_ACCEPT, IMAGE_PURPOSE} from "@/constants/image" // 업로드 용도(course, course-thumbnail)와 허용 형식
 import {PATHS} from '@/constants/navigation'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
-import useCourseStore from '@/stores/useCourseStore'
 import {getTotalDistanceKm} from '@/utils/geo'
 import {createRouteThumbnailFile, getRunTimes, refineRunPath, toDrawCoursePath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 시작·종료 시각, 좌표 정제, 그린 경로 변환
 import {getDistrictName} from '@/utils/loadKakaoMap'
@@ -53,11 +51,6 @@ export default function CourseConfirmPage() {
     const segments = useCourseDraftStore((state) => state.segments) // 그리기: 구간별 보행자 경로 (leejiseop 님)
     const isLoop = useCourseDraftStore((state) => state.isLoop) // GPS: 기록 중 출발점 15m 이내로 돌아와 순환으로 판정됐는지 (useGpsCourseRecorder)
     const elapsedSec = useCourseDraftStore((state) => state.elapsedSec) // 운동 시간(초), GPS만 있음
-
-    // ==== 가짜 저장소 (목업) - 코스 목록이 이걸 읽어서 같이 넣어둠 ====
-    // TODO: 코스 목록 API (GET /api/courses) 가 연결되면 삭제
-    const addCourse = useCourseStore((state) => state.addCourse)
-    const addCompletion = useCourseStore((state) => state.addCompletion)
 
     // ==== 입력값 ====
     const [title, setTitle] = useState('')
@@ -116,53 +109,52 @@ export default function CourseConfirmPage() {
         setSaving(true)
         setErrorMessage(null)
         try {
-            // 1. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey (예: course/thumb/{uuid}.png
-            const thumbnailFile = await createRouteThumbnailFile(points)
+            // 1. 보낼 경로 정제 (튄 점 제거 + 20m 간격 + 2000개 이하)
+            // 이미지를 올리기 전에 먼저 정제해야 아래 1km 검사를 앞에서 할 수 있음
+            const path = refineRunPath(points)
+
+            // 2. 정제한 경로로 거리 계산
+            // 서버는 이 경로로 잰 길이가 distanceM의 90~101%여야 통과
+            //  (GpsCourseService.validateDistance)
+            // -> 원본으로 잰 거리를 보내면 정제로 짧아진 경로와 차이가 커질 수 있어서, 거리도 정제한 경로로 계산
+            const pathDistanceKm = getTotalDistanceKm(path.map(({ latitude, longitude}) => ({lat: latitude, lng: longitude})),
+              // getTotalDistanceKm은 {lat, lng}를 받음
+            )
+            const distanceM = Math.round(pathDistanceKm * 1000) // km -> m
+
+            // 3. 정제하면 거리가 조금 줄어서 1km 미만이 될 수 있음 -> 이미지를 S3에 올리기 전에 멈춤
+            //  (그대로 보내면 이미지만 올라가고 서버가 400으로 거절함)
+            if (distanceM < MIN_COURSE_DISTANCE_M) {
+                setErrorMessage(GPS_COURSE_ERROR_MESSAGES['Bad Request - COURSE_DISTANCE_TOO_SHORT'])
+                return  // return 해도 아래 finally가 실행돼서 저장 잠금은 풀림
+            }
+
+            // 4. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey (예: course/thumb/{uuid}.png)
+            const t업humbnailFile = await createRouteThumbnailFile(points)
             const thumbnailKey = await uploadImage(thumbnailFile, IMAGE_PURPOSE.COURSE_THUMBNAIL)
 
-            // 2. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null
+            // 5. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null
             const photoKey = photoFile ? await uploadImage(photoFile, IMAGE_PURPOSE.COURSE) : null
 
-            // 3. 시작/종료 시각: 첫 지점·마지막 지점을 잰 시각 (utils/gpsCourse.js getRunTimes)
+            // 6. 시작/종료 시각: 첫 지점/마지막 지점을 잰 시각 (utils/gpsCourse.js getRunTimes)
             const {startedAt, endedAt} = getRunTimes(points, elapsedSec)
 
-            // 4. 보낼 경로 정제 (튄 점 제거 + 20m 간격 + 2000개 이하)
-            // 서버는 이 경로로 잰 길이가 distanceM의 90~101%여야 통과 (GpsCourseService.validateDistance)
-            //  -> 원본으로 잰 거리를 보내면 정제로 짧아진 경로와 차이가 커질 수 있어서, 거리도 정제한 경로로 계산
-            const path = refineRunPath(points)
-            const pathDistanceKm = getTotalDistanceKm(
-              path.map(({latitude, longitude}) => ({lat: latitude, lng: longitude})), // getTotalDistanceKm은 { lat, lng }를 받음
-            )
-
-            // 5. 트랙 등록 API 호출 -> 서버 응답이 course로 들어옴
+            // 7. 트랙 등록 API 호출 -> 서버 응답이 course로 들어옴
             const course = await createGpsCourse({
                 courseName: title.trim(),
-                description: description.trim() || null,  // 비어있으면 보내지 않음
+                description: description.trim() || null,    // 비어있으면 보내지 않음
                 photoKey,
-                courseType: isLoop ? 'LOOP' : 'ONE_WAY', // 기록 중 순환 판정 결과 (오차 15m 이하 위치로 출발점 15m 이내 2번 연속)
-                distanceM: Math.round(pathDistanceKm * 1000),  // 정제한 경로의 거리, km -> m
+                courseType: isLoop ? 'LOOP' : 'ONE_WAY',    // 기록 중 순환 판정 결과
+                distanceM,  // 정제한 경로의 거리
                 path,
                 thumbnailKey,
-                startedAt,  // 예: "2026-10-28T01:00:00.000Z" (서버 OffsetDateTime)
+                startedAt,
                 endedAt,
                 elapsedSec,
-                ...toTagRequest(tags),   // 고른 태그 → { terrainTagId, surfaceTagId, restroomTagId, etcTag } 펼쳐 넣기 (안 고른 칸은 빠짐)
+                ...toTagRequest(tags),  // 고른 태그 펼쳐 넣기 (안 고른 칸은 빠짐)
             })
 
-            // 5. 가짜 저장소에도 넣어 둠 (코스 목록이 아직 목업)
-            // TODO: 목록 API 연결 후 삭제
-            const mockCourseId = addCourse({
-                title: course.courseName,
-                description: description.trim(),
-                district: course.locationName,  // 서버가 판정한 자치구
-                points,
-                distanceKm,
-                tags: getTagNames(tags),
-                imageUrl: images[0] ?? null,
-            })
-            addCompletion(mockCourseId)
-
-            // 6. 서버 응답을 화면에 ->
+            // 8. 서버 응답을 화면에 -> 결과 창에 자치구/완주 수 표시
             setCreatedCourse(course)
         } catch (error) {
             // 서버 에러 message(예: COURSE_LOCATION_NOT_FOUND -> 화면 문구, 표에 없으면 기본 문구)
