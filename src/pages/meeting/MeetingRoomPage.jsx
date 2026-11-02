@@ -20,6 +20,7 @@ import {
 import { PATHS, crewRunPath } from '@/constants/navigation'
 import { RUN_START_OPEN_BEFORE_MIN, RUN_TIME_LIMIT_HOURS } from '@/constants/running'
 import useCrewWaitingRoom, { isWaitingRoomClosed } from '@/hooks/useCrewWaitingRoom'
+import useNowAt from '@/hooks/useNowAt'
 import useAuthStore from '@/stores/useAuthStore'
 import { formatDayTime, formatDistance, formatPace, formatTimeLeft } from '@/utils/format'
 import styles from './MeetingRoomPage.module.css'
@@ -54,25 +55,23 @@ function Countdown({ crewDate, serverTime, receivedAt }) {
   return leftSec > 0 ? <>출발까지 {formatTimeLeft(leftSec)}</> : <>출발 시간이에요</>
 }
 
-const START_REFRESH_MS = 30 * 1000 // 화면을 열어 둔 채로 약속 5분 전이 돼도 버튼이 나타나게 30초마다 다시 계산
-
 /**
  * 모임 러닝 [시작하기]: 약속 5분 전 ~ 마감(약속 + 4시간) 사이에만 보여요 → 모임 러닝 준비 화면으로 이동
  * 지금 시각은 Countdown 과 같이 serverTime + (응답 뒤 흐른 시간) 으로 계산해요 (기기 시계가 틀려도 서버 기준)
  * 참가 여부는 따로 보지 않아요 — 대기화면은 참가자만 열 수 있고, 최종 판단은 러닝 준비 화면과 서버가 해요
  * 위치 동의는 이동한 화면의 라우트(RequireLocationConsent)가 확인해요
+ * 화면을 열어 둔 채로 시작 가능 시각·마감 시각이 되면 그 순간 바로 나타나고 사라져요 (useNowAt)
  */
 function StartRunButton({ crewId, crewDate, serverTime, receivedAt }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), START_REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [])
-
-  const serverNowMs = toMs(serverTime) + (now - receivedAt)
   const startMs = toMs(crewDate)
   const opensAt = startMs - RUN_START_OPEN_BEFORE_MIN * 60 * 1000
   const closesAt = startMs + RUN_TIME_LIMIT_HOURS * 60 * 60 * 1000
+  // 서버 시각 → 기기 시각: 응답을 받은 기기 시각 + (그 시각 − serverTime)
+  const toLocalMs = (serverMs) => receivedAt + (serverMs - toMs(serverTime))
+  // 열리는 순간(opensAt 부터 보임)과 닫히는 순간(closesAt 이 지나면 숨김)에 다시 계산해요
+  const now = useNowAt([toLocalMs(opensAt), toLocalMs(closesAt) + 1])
+
+  const serverNowMs = toMs(serverTime) + (now - receivedAt)
   if (serverNowMs < opensAt || serverNowMs > closesAt) return null
 
   return (

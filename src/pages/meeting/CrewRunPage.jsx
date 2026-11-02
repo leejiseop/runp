@@ -13,6 +13,7 @@ import { PATHS, crewRunPath, meetingRoomPath } from '@/constants/navigation'
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useCrewRunReady from '@/hooks/useCrewRunReady'
 import useCrewRunTracker from '@/hooks/useCrewRunTracker'
+import useNowAt from '@/hooks/useNowAt'
 import useCurrentPosition from '@/hooks/useCurrentPosition'
 import useWakeLock from '@/hooks/useWakeLock'
 import useAuthStore from '@/stores/useAuthStore'
@@ -38,7 +39,26 @@ export default function CrewRunPage() {
 }
 
 const NO_POINTS = [] // 코스 경로·지나온 경로가 없을 때 (매번 새 배열을 만들지 않아 지도를 다시 그리지 않게)
-const READY_REFRESH_MS = 30 * 1000 // 준비 화면을 열어 둔 채로 시작 가능 시각이 돼도 버튼이 켜지게 30초마다 다시 계산
+const MINUTE_MS = 60 * 1000
+
+/**
+ * 준비 화면이 다시 계산해야 하는 기기 시각들
+ * - 시작 가능 시각(버튼 켜짐) · 마감 직후(버튼 꺼짐)
+ * - 열리기 전이면 "(N분 남음)" 의 N 이 하나 줄어드는 시각
+ */
+const getReadyChangeTimes = ({ ready, receivedAt, nowMs }) => {
+  const serverTimeMs = new Date(ready.serverTime).getTime()
+  const toLocalMs = (serverMs) => receivedAt + (serverMs - serverTimeMs) // 서버 시각 → 기기 시각
+  const opensAt = new Date(ready.startOpensAt).getTime()
+  const closesAt = new Date(ready.finishDeadlineAt).getTime()
+  const serverNowMs = getServerNowMs({ serverTime: ready.serverTime, receivedAt, nowMs })
+  const times = [toLocalMs(opensAt), toLocalMs(closesAt) + 1]
+  if (serverNowMs < opensAt) {
+    const minutesLeft = Math.ceil((opensAt - serverNowMs) / MINUTE_MS)
+    times.push(toLocalMs(opensAt - (minutesLeft - 1) * MINUTE_MS))
+  }
+  return times
+}
 
 // 준비 정보 API 가 막은 경우 (모임방 대기화면의 CLOSED_MESSAGES 와 같은 모양)
 const READY_CLOSED_MESSAGES = {
@@ -117,16 +137,12 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
   const user = useAuthStore((state) => state.user)
   const startRun = useCrewRunStore((state) => state.startRun)
   const { position, gpsError } = useCurrentPosition()
-  const [now, setNow] = useState(() => Date.now())
+  // 시작 가능 시각·마감·"N분 남음"이 바뀌는 순간에 맞춰 다시 계산해요 (일정 간격으로 깨우지 않아요)
+  const now = useNowAt((nowMs) => getReadyChangeTimes({ ready, receivedAt, nowMs }))
   const [greeting, setGreeting] = useState(false) // 인사 화면을 보고 있는지
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const submittingRef = useRef(false) // 버튼 연타 방지 (상태 갱신 전에 두 번 눌려도 한 번만 요청)
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), READY_REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [])
 
   // 시간은 서버 기준 (serverTime + 응답 뒤 흐른 시간), 반경은 서버가 준 값 (없으면 화면 기본값)
   const serverNowMs = getServerNowMs({ serverTime: ready.serverTime, receivedAt, nowMs: now })
