@@ -73,7 +73,7 @@ export default function CourseGpsRecordPage() {
 
   const remainingM = Math.max(0, Math.round((MIN_COURSE_KM - recorder.distanceKm) * 1000)) // 최소 거리(1km)까지 남은 거리
 
-  // [재시작]: 마지막 지점에서 50m 안이면 바로 재시작, 벗어났으면 안내
+  // [재시작]: 마지막 지점에서 30m 안이면 바로 재시작, 벗어났으면 안내
   const handleResume = () => {
     if (recorder.canResume) recorder.resume()
     else setModal('tooFar')
@@ -142,7 +142,7 @@ export default function CourseGpsRecordPage() {
         </Button>
       )}
 
-      {/* 재시작하려는데 50m 넘게 벗어난 경우 */}
+      {/* 재시작하려는데 30m 넘게 벗어난 경우 */}
       <Modal
         open={modal === 'tooFar'}
         onClose={() => setModal(null)}
