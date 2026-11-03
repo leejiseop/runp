@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { getCourses } from '@/api/courses'
 import { getCrews } from '@/api/crews'
-import { Button, EmptyState, SectionHeader } from '@/components/common'
+import { Button, EmptyState, MapAttribution, SectionHeader } from '@/components/common'
 import CourseCard from '@/components/course/CourseCard'
 import MeetingCard from '@/components/meeting/MeetingCard'
 import LocationConsentModal from '@/components/terms/LocationConsentModal'
@@ -115,11 +115,14 @@ export default function HomePage() {
           emptyTitle={district ? `${district.locationName}에 등록된 코스가 아직 없어요` : '아직 등록된 코스가 없어요'}
         />
         {courses.items.length > 0 && (
-          <div className={styles.grid}>
-            {courses.items.map((course) => (
-              <CourseCard key={course.id} course={course} />
-            ))}
-          </div>
+          <>
+            <div className={styles.grid}>
+              {courses.items.map((course) => (
+                <CourseCard key={course.id} course={course} />
+              ))}
+            </div>
+            <MapAttribution />
+          </>
         )}
       </section>
 

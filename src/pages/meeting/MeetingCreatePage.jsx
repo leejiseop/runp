@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { createCrew } from '@/api/crews'
 import { getMyMannerscore } from '@/api/mannerscores'
-import { Button, Card, EmptyState, Input, MapThumbnail, Modal, Notice, SelectSheet, Stepper } from '@/components/common'
+import { Button, Card, EmptyState, Input, MapAttribution, MapThumbnail, Modal, Notice, SelectSheet, Stepper } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import MeetingPointPicker from '@/components/meeting/MeetingPointPicker'
@@ -200,6 +200,7 @@ export default function MeetingCreatePage() {
               )}
             </div>
           </Card>
+          {course?.thumbnailUrl && <MapAttribution />}
           <Button variant="outline" leftIcon="mapPin" fullWidth onClick={() => setPointDraft(meetingPoints)} disabled={!course}>
             출발지·도착지 설정
           </Button>

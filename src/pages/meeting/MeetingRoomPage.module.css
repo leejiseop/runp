@@ -188,3 +188,8 @@
   font-size: var(--font-size-sm);
   color: var(--color-danger);
 }
+
+/* 썸네일 지도 출처: 썸네일 바로 아래 */
+.attribution {
+  margin-top: var(--space-1);
+}

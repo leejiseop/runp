@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { leaveCrew } from '@/api/crewParticipants'
 import { changeConfirmMinutes } from '@/api/crewWaitingRoom'
-import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, Modal, SectionHeader, Stepper } from '@/components/common'
+import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapAttribution, MapThumbnail, Modal, SectionHeader, Stepper } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import CommentSection from '@/components/meeting/CommentSection'
@@ -368,6 +368,7 @@ function WaitingRoom({ crewId }) {
           {badge.label}
         </Badge>
       </div>
+      {course.thumbnailUrl && <MapAttribution className={styles.attribution} />}
 
       {/* 모임 정보 + 인원 */}
       <Card className={styles.info}>
