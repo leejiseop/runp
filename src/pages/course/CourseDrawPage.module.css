@@ -82,6 +82,27 @@
   }
 }
 
+/* 경로 서비스 장애로 직선으로 이었을 때 안내: 3초 중 앞 0.2초 나타나고, 뒤 0.5초 사라져요 (그리기 규칙 안내와 같은 페이드) */
+.routeNotice {
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  text-align: center;
+  animation: routeNoticeFade 3s ease forwards;
+}
+
+@keyframes routeNoticeFade {
+  0% {
+    opacity: 0;
+  }
+  6.67%,
+  83.33% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* 경로를 찾는 중 */
 .routing {
   color: var(--color-primary);

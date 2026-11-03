@@ -8,15 +8,18 @@ export const MAX_SEGMENT_KM = 3 // 구간 하나(지점 → 지점)의 경로가
 export const MIN_DRAW_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리
 export const MAX_DRAW_COURSE_KM = 40 // 코스 총거리 상한 — 넘으면 경로를 더 요청하지 않아요 (서버로 보낼 경로 좌표가 너무 많아지지 않도록)
 
+// 경로 서비스 장애로 직선으로 이었을 때 3초 안내 (key: useCourseDrawer 의 toFallbackNotice)
+export const ROUTE_FALLBACK_NOTICES = {
+  rateLimit: '경로 요청이 많아 직선으로 연결했어요',
+  server: '경로 서버에 문제가 있어 직선으로 연결했어요',
+  network: '네트워크가 불안정해 직선으로 연결했어요',
+}
+
 // 경로 요청 실패 안내 (key: useCourseDrawer 의 routeError)
 export const ROUTE_ERROR_MESSAGES = {
   noRoad: {
     title: '근처에 보행자 도로가 없어요',
     description: '걸어서 갈 수 있는 길 가까이를 다시 터치해 주세요.',
-  },
-  rateLimit: {
-    title: '잠시 후 다시 시도해 주세요',
-    description: '경로 요청이 많아 지금은 경로를 찾을 수 없어요. 잠시 뒤에 다시 터치해 주세요.',
   },
   tooLong: {
     title: '구간이 너무 길어요',

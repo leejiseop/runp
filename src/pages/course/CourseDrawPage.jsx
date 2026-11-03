@@ -21,6 +21,7 @@ function getHint(drawer) {
  * 코스 직접 그리기: 지점을 찍을 때마다 보행자 도로를 따라 경로가 이어져요 (hooks/useCourseDrawer.js)
  * - [그리기 완료]: 1km 이상 그리면 눌려요 → 코스 확인 화면으로
  * - 처음 들어오면 지도 가운데에 그리기 규칙을 5초 동안 보여주고 서서히 사라져요 (지도 터치는 막지 않아요)
+ * - 경로 서비스 장애로 직선으로 이으면 지도 가운데에 이유를 3초 동안 보여줘요 (그리기 규칙 안내와 같은 모양, 떠 있으면 이 안내만)
  * - 지점을 찍은 뒤 화면을 벗어나면(하단 탭·뒤로 가기 등) 임시저장된다고 알려주고 확인받아요 (useBlocker). 코스 생성에서 방법을 고르면 이어서 할 수 있어요
  */
 export default function CourseDrawPage() {
@@ -78,8 +79,23 @@ export default function CourseDrawPage() {
       <div className={styles.mapArea}>
         <KakaoRouteMap points={drawer.points} markers={drawer.markers} onMapClick={drawer.addPoint} offsetLine isLoop={drawer.isLoop} circle={loopCircle} />
 
+        {/* 직선으로 이었을 때 3초 안내 (key: 또 실패하면 3초를 다시 세요) */}
+        {drawer.routeNotice && (
+          <p
+            key={drawer.routeNotice.id}
+            className={`${styles.guide} ${styles.routeNotice}`}
+            role="status"
+            onAnimationEnd={() => {
+              drawer.clearRouteNotice()
+              setShowGuide(false) // 그리기 규칙 안내가 다시 처음부터 뜨지 않게
+            }}
+          >
+            {drawer.routeNotice.message}
+          </p>
+        )}
+
         {/* 처음 5초: 그리기 규칙 안내 */}
-        {showGuide && (
+        {showGuide && !drawer.routeNotice && (
           <div className={styles.guide} role="status" onAnimationEnd={() => setShowGuide(false)}>
             <ul className={styles.guideList}>
               <li>지점은 최대 {MAX_DRAW_POINTS}개까지 찍을 수 있어요</li>
