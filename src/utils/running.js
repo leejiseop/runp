@@ -1,5 +1,6 @@
 import {
   RUN_ALLOWED_RADIUS_M,
+  RUN_FINISH_RADIUS_M,
   RUN_MIN_SAVE_DISTANCE_M,
   RUN_PATH_MAX_POINTS,
   RUN_PATH_MIN_POINTS,
@@ -86,7 +87,7 @@ export const getResumeAvailability = ({ pausePoint, position, accuracyM = null, 
  * - OUTSIDE: 도착지 반경 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
  * @param radiusM  도착 반경 (m)
  */
-export const getFinishMode = ({ distanceKm, position, endPoint, radiusM = RUN_ALLOWED_RADIUS_M }) => {
+export const getFinishMode = ({ distanceKm, position, endPoint, radiusM = RUN_FINISH_RADIUS_M }) => {
   if (distanceKm * 1000 < RUN_MIN_SAVE_DISTANCE_M) return 'DISCARD'
   if (position && getDistanceM(position, endPoint) <= radiusM) return 'COMPLETE'
   return 'OUTSIDE'
