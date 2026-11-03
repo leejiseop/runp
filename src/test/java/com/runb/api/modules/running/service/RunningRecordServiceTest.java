@@ -472,7 +472,7 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("1km 미만으로 끝내 삭제된 기록만 있으면 마감 전에 다시 시작할 수 있다")
+        @DisplayName("포기해서 삭제된 기록만 있으면 마감 전에 다시 시작할 수 있다")
         void restartAfterDiscarded_success() {
             // 삭제된 기록은 existsBy...DeletedAtIsNull 에 잡히지 않는다 (DB 동작은 RunningRecordRepositoryTest 에서 확인)
             givenStartable();
@@ -642,44 +642,37 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("정확히 1km면 저장한다")
-        void exactlyOneKilometer_saved() {
+        @DisplayName("아주 짧게(50m) 달리고 끝내도 저장한다 (최소 거리 규칙 없음). 완주 판정은 그대로")
+        void veryShortDistance_saved() {
             givenStartedRecord();
+            given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(false); // 코스를 지나가지 않음
+            OffsetDateTime now = STARTED_AT.plusMinutes(1);
 
-            RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(10), atEnd(500, 1000));
+            RunningFinishResponse response = finishAt(now, atEnd(30, 50));
 
             assertThat(response.saved()).isTrue();
-            assertThat(response.distanceMeters()).isEqualTo(1000);
-            assertThat(response.averagePaceSeconds()).isEqualTo(500);
-        }
-
-        @Test
-        @DisplayName("1km 미만(999m)이면 기록을 soft delete 하고 saved=false 로 응답한다")
-        void underOneKilometer_discarded() {
-            givenStartedRecord();
-            OffsetDateTime now = STARTED_AT.plusMinutes(10);
-
-            RunningFinishResponse response = finishAt(now, atEnd(500, 999));
-
-            assertThat(response.saved()).isFalse();
-            assertThat(response.runningRecordId()).isNull();
-            assertThat(response.completionStatus()).isNull();
-            assertThat(response.averagePaceSeconds()).isNull();
-            assertThat(response.distanceMeters()).isEqualTo(999);
+            assertThat(response.runningRecordId()).isEqualTo(RECORD_ID);
+            assertThat(response.distanceMeters()).isEqualTo(50);
+            assertThat(response.averagePaceSeconds()).isEqualTo(600); // 30초 × 1000 ÷ 50m
+            assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
             assertThat(response.endedAt()).isEqualTo(now);
-            assertThat(record.getDeletedAt()).isNotNull();
-            assertThat(record.getCompletionStatus()).isNull();
+            assertThat(record.getDeletedAt()).isNull();
+            verify(courseRepository, never()).increaseCompletionCount(any());
         }
 
         @Test
-        @DisplayName("0m로 끝내도 페이스 계산 오류 없이 저장하지 않는다")
-        void zeroDistance_discarded() {
+        @DisplayName("0m로 끝내도 저장하고, 페이스는 0으로 나누지 않고 null")
+        void zeroDistance_savedWithoutPace() {
             givenStartedRecord();
+            given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(false);
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(1), atEnd(30, 0));
 
-            assertThat(response.saved()).isFalse();
-            assertThat(record.getDeletedAt()).isNotNull();
+            assertThat(response.saved()).isTrue();
+            assertThat(response.averagePaceSeconds()).isNull();
+            assertThat(record.getAveragePaceSeconds()).isNull();
+            assertThat(record.isFinished()).isTrue();
+            assertThat(record.getDeletedAt()).isNull();
         }
 
         @Test
