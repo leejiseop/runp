@@ -13,6 +13,8 @@ export const kakaoRedirectUri = () => `${window.location.origin}${PATHS.KAKAO_CA
  * 카카오 로그인 화면으로 이동해요.
  * state: 돌아왔을 때 내가 시작한 로그인인지 확인하는 임의의 값이에요. 없으면 다른 사람의 코드로 로그인시키는 공격(로그인 CSRF)을 막지 못해요.
  * 모바일에서 카카오톡을 거쳐 새 탭으로 돌아올 수 있어서 sessionStorage 가 아니라 localStorage 에 둬요.
+ * prompt=login: 브라우저에 카카오 로그인이 남아 있어도 매번 카카오 로그인 화면을 보여 줘요.
+ *   없으면 앞사람이 로그아웃·탈퇴한 뒤에도 같은 브라우저에서 비밀번호 없이 앞사람의 카카오 계정으로 진행돼요.
  */
 export function startKakaoLogin() {
   const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -26,6 +28,7 @@ export function startKakaoLogin() {
     redirect_uri: kakaoRedirectUri(),
     response_type: 'code',
     scope: 'account_email', // 이메일만 받아요. 닉네임·프로필 사진은 쓰지 않아요
+    prompt: 'login',
     state,
   })
   window.location.assign(`${AUTHORIZE_URL}?${params}`)
