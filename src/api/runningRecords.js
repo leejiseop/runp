@@ -66,10 +66,10 @@ export const abandonRun = (runningRecordId) => client.post(`/api/members/me/runn
  * 모임 러닝 종료 — 마감 이후에 도착한 요청도 받아서 마감 시각으로 저장해요
  * @param body  { latitude, longitude (내 위치), endLatitude, endLongitude (모임 도착지 — TODO: 백엔드 refactor/#27 머지 후 제거),
  *                elapsedSeconds (일시정지 뺀 운동 시간, 정수 초), distanceMeters (일시정지 뺀 거리, 정수 m),
- *                path ([{ latitude, longitude }] 달린 경로, 시간 순서, 2~2000개 필수 — 1km 미만 종료도 필수) }
+ *                path ([{ latitude, longitude }] 달린 경로, 시간 순서, 2~2000개 필수 — 짧게 끝내도 필수) }
  * @returns { saved, runningRecordId, crewId, startedAt, endedAt, elapsedSeconds, distanceMeters,
  *            averagePaceSeconds (초/km), completionStatus ('COMPLETED' | 'INCOMPLETE'), distanceToEndMeters }
- *          saved=false 면 1km 미만이라 저장하지 않은 것 (runningRecordId·averagePaceSeconds·completionStatus 는 null)
+ *          종료하면 거리와 상관없이 항상 저장돼요 (saved 는 항상 true, 하위 호환용). 거리 0 이면 averagePaceSeconds 는 null
  *          COMPLETED = 도착지 15m(finishRadiusMeters) 안에서 종료 + 코스의 80% 이상을 판정 범위(getCourseArea) 안으로 지나감
  *                      (둘 중 하나라도 아니면 INCOMPLETE)
  * 실패: 400(운동 시간이 너무 김, 경로 개수·형식, 이 모임 기록이 아님) · 403(본인 기록 아님) · 404(기록 없음·정리됨) · 409(이미 종료)

@@ -12,9 +12,6 @@ export const RUN_START_OPEN_BEFORE_MIN = 5
 // 마감 = 약속 시간 + 이 시간. 마감 전까지 시작할 수 있고, 종료 마감도 모두 이 시각이에요 (시간)
 export const RUN_TIME_LIMIT_HOURS = 4
 
-// 이보다 짧게 달리고 끝내면 기록이 저장되지 않아요 (m)
-export const RUN_MIN_SAVE_DISTANCE_M = 1000
-
 // 종료 요청에 담는 경로(path): 이 간격(m)으로 줄여서 보내요. 서버는 2~2000개만 받아요
 export const RUN_PATH_STEP_M = 20
 export const RUN_PATH_MIN_POINTS = 2
