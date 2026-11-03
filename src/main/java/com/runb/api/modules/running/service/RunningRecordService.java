@@ -66,6 +66,8 @@ public class RunningRecordService {
     static final Duration UNFINISHED_GRACE = Duration.ofMinutes(10);
     // 시작은 약속 5분 전 ~ 마감 사이라서, 시작 시각 + 이 시간이면 항상 마감 이후다
     static final Duration MAX_RUNNING_WINDOW = RUNNING_TIME_LIMIT.plus(START_OPEN_BEFORE);
+    // 아직 끝나지 않은 러닝 기록이 있어서 새로 시작할 수 없음 (409). 화면은 이 코드로 진행 중 기록 안내를 띄운다
+    static final String RUNNING_IN_PROGRESS = "RUNNING_IN_PROGRESS";
     // 모임 좌표는 NOT NULL(V5)이라 정상이면 나오지 않지만, 비어 있으면 500 대신 400으로 알린다
     static final String CREW_POINT_MISSING_MESSAGE = "모임 출발지·도착지 정보가 없습니다.";
     // 내가 달린 코스 한 페이지 최대 개수 (내가 쓴 후기와 같음)
@@ -126,10 +128,14 @@ public class RunningRecordService {
             throw new ForbiddenException("모임 참가자만 이용할 수 있습니다.");
         }
 
+        // 회원 행을 잠가서(FOR UPDATE) 같은 회원의 시작·종료·포기를 한 번에 하나씩 처리한다
+        // → 두 탭에서 동시에 시작해도 뒤 요청은 앞 요청이 끝난 뒤 아래 검사를 다시 해서 기록이 하나만 생긴다
+        Member member = lockMember(memberId);
+
         // 다른 모임에서 달리는 중이어도 막는다. 1km 미만으로 끝내 soft delete 된 기록은 세지 않는다
-        // 동시에 들어온 시작 요청은 서버에서 따로 막지 않는다 (화면에서 버튼을 비활성화해 막기로 함)
+        // 화면이 진행 중 기록 안내를 띄울 수 있게 에러 코드로 알린다
         if (runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(memberId)) {
-            throw new ConflictException("아직 끝나지 않은 러닝 기록이 있습니다.");
+            throw new ConflictException(RUNNING_IN_PROGRESS);
         }
 
         OffsetDateTime now = OffsetDateTime.now(clock);
@@ -152,9 +158,6 @@ public class RunningRecordService {
             throw new BadRequestException("출발지 " + (int) ALLOWED_RADIUS_METERS + "m 이내에서만 시작할 수 있습니다.");
         }
 
-        Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
-
         RunningRecord record = runningRecordRepository.save(RunningRecord.builder()
                 .member(member)
                 .course(crew.getCourse())
@@ -167,6 +170,8 @@ public class RunningRecordService {
 
     @Transactional
     public RunningFinishResponse finish(Long crewId, Long recordId, Long memberId, RunningFinishRequest request) {
+        // 시작·포기와 같은 회원 잠금: 종료와 포기가 겹쳐 "종료됐는데 삭제된 기록"이 생기지 않게
+        lockMember(memberId);
         RunningRecord record = runningRecordRepository.findByIdAndDeletedAtIsNull(recordId)
                 .orElseThrow(() -> new NotFoundException("러닝 기록을 찾을 수 없습니다."));
         if (!record.getMember().getId().equals(memberId)) {
@@ -330,6 +335,12 @@ public class RunningRecordService {
         if (!sameCourse || !startedInWindow) {
             throw new BadRequestException("이 모임에서 시작한 러닝 기록이 아닙니다.");
         }
+    }
+
+    // 회원 행 쓰기 잠금 (member 모듈의 findByIdForUpdate 호출만). 트랜잭션이 끝날 때 풀린다
+    private Member lockMember(Long memberId) {
+        return memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
     }
 
     private OffsetDateTime finishDeadlineAt(OffsetDateTime crewStartAt) {

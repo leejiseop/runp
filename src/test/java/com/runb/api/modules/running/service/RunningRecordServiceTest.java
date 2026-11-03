@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import com.runb.api.exception.BadRequestException;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -293,16 +296,30 @@ class RunningRecordServiceTest {
             return new RunningStartRequest(latitude, longitude, DECOY_LAT, DECOY_LNG);
         }
 
+        // 참가자 확인을 통과하면 회원 행을 잠근다 (같은 회원의 시작·종료·포기를 한 번에 하나씩)
         private void givenParticipant() {
             given(crewRepository.findById(CREW_ID)).willReturn(Optional.of(crew));
             given(crewParticipantRepository.existsById_CrewIdAndId_MemberIdAndCanceledAtIsNull(CREW_ID, MEMBER_ID))
                     .willReturn(true);
+            given(memberRepository.findByIdForUpdate(MEMBER_ID)).willReturn(Optional.of(member));
         }
 
         private void givenStartable() {
             givenParticipant();
-            given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.of(member));
             given(runningRecordRepository.save(any(RunningRecord.class))).willAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        @Test
+        @DisplayName("진행 중 기록을 확인하기 전에 회원 행을 잠그고, 잠근 회원으로 기록을 저장한다")
+        void locksMemberBeforeCheck() {
+            givenStartable();
+
+            serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart);
+
+            InOrder order = inOrder(memberRepository, runningRecordRepository);
+            order.verify(memberRepository).findByIdForUpdate(MEMBER_ID);
+            order.verify(runningRecordRepository).existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(MEMBER_ID);
+            verify(memberRepository, never()).findById(any());
         }
 
         @Test
@@ -439,14 +456,15 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("다른 모임을 포함해 안 끝난 기록이 있으면 409")
+        @DisplayName("다른 모임을 포함해 안 끝난 기록이 있으면 409 RUNNING_IN_PROGRESS")
         void unfinishedRecordExists_conflict() {
             givenParticipant();
             given(runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(MEMBER_ID))
                     .willReturn(true);
 
             assertThatThrownBy(() -> serviceAt(CREW_START_AT).start(CREW_ID, MEMBER_ID, atStart))
-                    .isInstanceOf(ConflictException.class);
+                    .isInstanceOf(ConflictException.class)
+                    .hasMessage(RunningRecordService.RUNNING_IN_PROGRESS);
             verify(runningRecordRepository, never()).save(any());
         }
 
@@ -498,10 +516,30 @@ class RunningRecordServiceTest {
                     .startedAt(STARTED_AT)
                     .elapsedSeconds(0)
                     .build();
+            // 종료도 시작·포기와 같은 회원 잠금을 먼저 건다
+            lenient().when(memberRepository.findByIdForUpdate(MEMBER_ID)).thenReturn(Optional.of(member));
+            lenient().when(memberRepository.findByIdForUpdate(OTHER_MEMBER_ID))
+                    .thenReturn(Optional.of(Member.builder().id(OTHER_MEMBER_ID).build()));
         }
 
         private void givenRecord() {
             given(runningRecordRepository.findByIdAndDeletedAtIsNull(RECORD_ID)).willReturn(Optional.of(record));
+        }
+
+        @Test
+        @DisplayName("기록을 읽기 전에 회원 행을 잠근다 (종료와 포기가 겹치지 않게)")
+        void locksMemberBeforeReadingRecord() {
+            givenRecord();
+            record.finish(STARTED_AT.plusMinutes(10), 600, 2000, 300, CompletionStatus.INCOMPLETE); // 이미 종료 → 409 로 바로 끝남
+
+            assertThatThrownBy(() -> serviceAt(STARTED_AT.plusMinutes(20))
+                    .finish(CREW_ID, RECORD_ID, MEMBER_ID, new RunningFinishRequest(END_LAT, END_LNG, null, null, 600, 2000,
+                            List.of(new CoordinateRequest(START_LAT, START_LNG), new CoordinateRequest(END_LAT, END_LNG)))))
+                    .isInstanceOf(ConflictException.class);
+
+            InOrder order = inOrder(memberRepository, runningRecordRepository);
+            order.verify(memberRepository).findByIdForUpdate(MEMBER_ID);
+            order.verify(runningRecordRepository).findByIdAndDeletedAtIsNull(RECORD_ID);
         }
 
         private void givenStartedRecord() {
