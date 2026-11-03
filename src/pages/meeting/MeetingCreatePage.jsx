@@ -179,11 +179,15 @@ export default function MeetingCreatePage() {
       <SubHeader title="모임 개설" />
       <form className={styles.form} onSubmit={handleSubmit}>
         {/* 선택한 코스 — 아래 [출발지·도착지 설정] 버튼으로 지도를 크게 보며 골라요
-            TODO: 코스 API 연동 후 MapThumbnail 대신 코스 이미지(thumbnailUrl)로 교체 */}
+            썸네일 이미지가 없으면 회색 바탕에 경로만 그려요 */}
         <div className={styles.courseBlock}>
           <Card className={styles.course}>
             <div className={styles.thumb}>
-              <MapThumbnail seed={course?.courseId ?? 0} points={course?.path} height="100%" />
+              {course?.thumbnailUrl ? (
+                <img src={course.thumbnailUrl} alt="" className={styles.thumbImage} />
+              ) : (
+                <MapThumbnail points={course?.path} isLoop={course?.courseType === 'LOOP'} height="100%" />
+              )}
             </div>
             <div>
               <p className={styles.caption}>선택한 코스</p>

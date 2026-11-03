@@ -11,7 +11,7 @@ import styles from './CourseCard.module.css'
 export default function CourseCard({ course }) {
   const liked = useLikeStore((state) => state.likedIds.includes(course.id))
   const toggleLike = useLikeStore((state) => state.toggle)
-  const [imageFailed, setImageFailed] = useState(false) // 썸네일 사진을 못 불러오면 가짜 지도로 대신함
+  const [imageFailed, setImageFailed] = useState(false) // 썸네일을 못 불러오면 회색 바탕 + 경로 아이콘으로 대신함
 
   return (
     <Card padding="none" className={styles.card}>
@@ -19,7 +19,7 @@ export default function CourseCard({ course }) {
         {course.thumbnailUrl && !imageFailed ? (
             <img src={course.thumbnailUrl} alt="" className={styles.image} onError={() => setImageFailed(true)} />
         ) : (
-            <MapThumbnail seed={course.mapSeed} points={course.points} height={110} />
+            <MapThumbnail height={110} />
         )}
         <IconButton
           icon="heart"

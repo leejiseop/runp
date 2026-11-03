@@ -10,5 +10,4 @@ export const toCourseCard = (course) => ({
   completions: course.completionCount,
   reviews: course.reviewCount,
   thumbnailUrl: course.courseThumbnail,
-  mapSeed: course.courseId, // 썸네일을 못 불러왔을 때 보여줄 예시 경로
 })

@@ -357,12 +357,12 @@ function WaitingRoom({ crewId }) {
     <>
       <SubHeader title="모임방" />
 
-      {/* 코스 썸네일 (없으면 예시 지도) */}
+      {/* 코스 썸네일 (없으면 회색 바탕 + 경로 아이콘) */}
       <div className={styles.map}>
         {course.thumbnailUrl ? (
           <img className={styles.thumbnail} src={course.thumbnailUrl} alt={`${course.courseName} 코스`} />
         ) : (
-          <MapThumbnail seed={course.courseId} height={200} />
+          <MapThumbnail height={200} />
         )}
         <Badge tone={badge.tone} className={styles.status}>
           {badge.label}
