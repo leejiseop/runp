@@ -26,7 +26,7 @@ export const getMyCourses = ({ page = 0, size = COURSE_PAGE_SIZE } = {}) =>
 
 /**
  * 코스 상세
- * @returns { courseId, coursename, description, photoUrl, courseTumbnail, courseType,
+ * @returns { courseId, coursename, description, photoUrl, courseThumbnail, courseType,
  * locationName, distanceM,
  * startPoint, endPoint, path: [{latitude, longitude}], completion, likeCount, reviewCount,
  * tags: [{tagId, category, name}], liked, createdAt}

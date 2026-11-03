@@ -273,7 +273,7 @@ export default function CourseDetailPage() {
             />
 
             <div className={styles.map}>
-                <CourseRouteMap path={course.path} />
+                <CourseRouteMap path={course.path} thumbnailUrl={course.courseThumbnail} />
             </div>
 
             <section className={styles.info}>
