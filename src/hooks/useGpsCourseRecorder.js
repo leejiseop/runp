@@ -16,6 +16,8 @@ export const MIN_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리 (직
 const START_PICK_MS = 5 * 1000 // 기록 시작 후 이 시간 동안 더 정확한 위치가 오면 출발점을 그 위치로 바꿔요
 const LOOP_ACCURACY_M = 15 // 오차가 이 값 이하인 위치만 판정에 써요 (기록은 50m 까지 받지만, 15m 판정에는 너무 부정확해서)
 const LOOP_CONFIRM_COUNT = 2 // 반경 안(또는 밖) 위치가 이만큼 연속으로 와야 순환을 켜요(또는 꺼요) — 판정이 깜빡이지 않게
+const FIRST_FIX_NOTICE_MS = 5 * 1000 // 첫 위치를 이만큼 못 받으면 안내를 띄워요
+const WEAK_SIGNAL_MS = 10 * 1000 // 기록 중에 새 위치가 이만큼 안 오면 신호가 약하다고 알려줘요
 const ZOOM_IN_M = 100 // 원 중심(출발점·일시정지 지점)에 이만큼 가까워지면 지도를 확대해요 (15m 원이 보이도록)
 const ZOOM_OUT_M = 150 // 원 중심에서 이만큼 멀어지면 되돌려요 (확대 거리보다 넉넉히 — 경계에서 확대·축소가 반복되지 않게)
 
@@ -36,6 +38,8 @@ const backupRecording = (elapsedSec) => {
  *   출발점 15m 이내가 2번 연속이면 순환(isLoop), 15m 밖이 2번 연속이면 해제
  *   (오차가 커도 오차를 빼고 15m 밖이면 확실히 밖이라서 해제 판정에 써요 — 순환으로 남으면 먼 곳에서 끝내도 출발점과 이어져요)
  * - 순환 완성: 순환 상태로 기록을 끝내면 closeLoop로 출발점을 마지막 지점으로 이어요
+ * - 위치 찾는 중: 첫 지점이 찍히기 전에는 시간이 흐르지 않아요. 5초가 지나도 못 받으면 안내를 띄워요(isFirstFixSlow)
+ * - 신호 약함: 기록 중에 새 위치가 10초 동안 안 오면 알려줘요(isSignalWeak). 시간은 멈추고, 새 위치가 오면 풀려요
  * - 임시저장: 지점이 찍힐 때마다(3초), 일시정지할 때, 화면이 숨겨지거나 화면을 벗어날 때 저장해요 (utils/courseDraftBackup.js)
  * - 복구: 들어왔을 때 지점이 이미 있으면 임시저장에서 이어하는 거예요 → 시간을 이어받고 일시정지 상태로 시작해요.
  *   화면이 꺼진 동안의 구간은 기록이 없어서, 재시작 규칙(일시정지 지점 근처)을 그대로 적용해요 — 먼 곳과 직선으로 이어지지 않게
@@ -43,7 +47,7 @@ const backupRecording = (elapsedSec) => {
  * 기록한 지점과 순환 여부는 useCourseDraftStore에 쌓여서 코스 확인 화면에서 그대로 써요.
  */
 export default function useGpsCourseRecorder() {
-  const { position, gpsError } = useCurrentPosition()
+  const { position, gpsError, rejectedAccuracy } = useCurrentPosition()
   const points = useCourseDraftStore((state) => state.points)
   const isLoop = useCourseDraftStore((state) => state.isLoop)
   const addPoint = useCourseDraftStore((state) => state.addPoint)
@@ -54,6 +58,11 @@ export default function useGpsCourseRecorder() {
   const [elapsedSec, setElapsedSec] = useState(() => useCourseDraftStore.getState().elapsedSec) // 이어하기면 이어받아요
   const [isMapZoomed, setIsMapZoomed] = useState(false) // 원 중심 근처라 지도를 확대할지
   const [isStopped, setIsStopped] = useState(false) // 자동 정지: 멈춰 있어서 시간도 멈춘 상태
+  const [isFirstFixLate, setIsFirstFixLate] = useState(false) // 첫 위치를 기다린 지 5초가 지났는지
+  const [staleFix, setStaleFix] = useState(undefined) // 10초 동안 그대로인 위치 (지금 위치와 같으면 새 위치가 안 오는 중이에요)
+
+  const isWaitingForPosition = points.length === 0
+  const isSignalWeak = !isWaitingForPosition && !isPaused && staleFix === position
 
   // 3초 타이머 안에서 '가장 최근 위치'를 읽으려고 ref에 보관 (state로 두면 타이머가 매번 새로 시작돼요)
   const latestPositionRef = useRef(null)
@@ -130,12 +139,24 @@ export default function useGpsCourseRecorder() {
     if (isLoop && count.outside >= LOOP_CONFIRM_COUNT) setIsLoop(false)
   }, [position, addPoint, replaceFirstPoint, setIsLoop])
 
-  // 움직이는 동안만: 1초 타이머
+  // 첫 위치를 기다린 지 5초가 지나면 안내
   useEffect(() => {
-    if (isPaused || isStopped) return
+    const timer = setTimeout(() => setIsFirstFixLate(true), FIRST_FIX_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  // 위치가 올 때마다 10초를 새로 세요 — 그동안 새 위치가 안 오면 신호 약함
+  useEffect(() => {
+    const timer = setTimeout(() => setStaleFix(position), WEAK_SIGNAL_MS)
+    return () => clearTimeout(timer)
+  }, [position])
+
+  // 움직이는 동안만: 1초 타이머 (첫 지점이 찍히기 전, 신호가 약할 때는 멈춰요)
+  useEffect(() => {
+    if (isPaused || isStopped || isWaitingForPosition || isSignalWeak) return
     const clock = setInterval(() => setElapsedSec((sec) => sec + 1), 1000)
     return () => clearInterval(clock)
-  }, [isPaused, isStopped])
+  }, [isPaused, isStopped, isWaitingForPosition, isSignalWeak])
 
   // 기록 중일 때만: 3초 지점 기록 (자동 정지 중에도 돌면서 다시 움직이는지 확인해요)
   useEffect(() => {
@@ -187,6 +208,10 @@ export default function useGpsCourseRecorder() {
     points,
     position,
     gpsError,
+    rejectedAccuracy, // 오차가 커서 버린 위치의 오차(m)
+    isWaitingForPosition, // 첫 지점이 찍히기 전
+    isFirstFixSlow: isWaitingForPosition && isFirstFixLate, // 첫 위치가 5초 넘게 안 옴
+    isSignalWeak,
     isPaused,
     isStopped,
     elapsedSec,
