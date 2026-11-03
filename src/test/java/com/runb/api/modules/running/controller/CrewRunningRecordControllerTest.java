@@ -241,7 +241,7 @@ class CrewRunningRecordControllerTest {
         when(runningRecordService.getReady(102L, 101L))
                 .thenReturn(new RunningReadyResponse(102L, 7L, startAt, startAt.minusMinutes(5), startAt.plusHours(4),
                         new CoordinateResponse(37.510, 127.100), new CoordinateResponse(37.520, 127.100),
-                        15, 30, startAt.minusMinutes(10), "달리는 치타"));
+                        15, 15, startAt.minusMinutes(10), "달리는 치타"));
 
         mockMvc.perform(get("/api/crews/102/running-records/ready")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
@@ -256,7 +256,7 @@ class CrewRunningRecordControllerTest {
                 .andExpect(jsonPath("$.data.endPoint.latitude").value(37.520))
                 .andExpect(jsonPath("$.data.endPoint.longitude").value(127.100))
                 .andExpect(jsonPath("$.data.allowedRadiusMeters").value(15.0))
-                .andExpect(jsonPath("$.data.finishRadiusMeters").value(30.0))
+                .andExpect(jsonPath("$.data.finishRadiusMeters").value(15.0))
                 .andExpect(jsonPath("$.data.serverTime").value("2026-11-01T06:50:00+09:00"))
                 .andExpect(jsonPath("$.data.myNickname").value("달리는 치타"));
     }
