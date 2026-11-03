@@ -10,7 +10,7 @@ const toPoint = (coordinate) => (coordinate ? { lat: coordinate.latitude, lng: c
  * @returns {
  *   crewId, courseId,
  *   startAt(약속), startOpensAt(시작 가능, 약속 5분 전), finishDeadlineAt(마감, 약속 + 4시간),
- *   startPoint { lat, lng }, endPoint { lat, lng } (모임 출발지·도착지), allowedRadiusMeters(출발·도착 반경 m),
+ *   startPoint { lat, lng }, endPoint { lat, lng } (모임 출발지·도착지), allowedRadiusMeters(출발 반경 m), finishRadiusMeters(도착 반경 m),
  *   serverTime (서버 현재 시각 — 화면은 serverTime + 응답 뒤 흐른 시간으로 지금 시각을 계산해요),
  *   myNickname (이 모임에서 내 랜덤 닉네임, 출발 인사 화면용 — 서버 배포 전에는 없을 수 있어요)
  * }
