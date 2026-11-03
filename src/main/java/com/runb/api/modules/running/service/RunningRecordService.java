@@ -63,8 +63,6 @@ public class RunningRecordService {
     static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
     // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님)
     static final Duration RUNNING_TIME_LIMIT = Duration.ofHours(4);
-    // 이보다 짧게 달리고 끝내면 기록을 저장하지 않는다
-    static final int MIN_SAVE_DISTANCE_METERS = 1000;
     // 프론트 운동 시간이 서버가 잰 경과 시간보다 이만큼(초)까지는 길어도 허용 (네트워크 지연 등)
     static final long ELAPSED_TOLERANCE_SECONDS = 60;
     // 마감 후 이 시간까지는 늦게 도착한 종료 요청을 받고, 지나면 끝나지 않은 기록을 정리한다
@@ -142,7 +140,7 @@ public class RunningRecordService {
         // → 두 탭에서 동시에 시작해도 뒤 요청은 앞 요청이 끝난 뒤 아래 검사를 다시 해서 기록이 하나만 생긴다
         Member member = lockMember(memberId);
 
-        // 다른 모임에서 달리는 중이어도 막는다. 1km 미만으로 끝내 soft delete 된 기록은 세지 않는다
+        // 다른 모임에서 달리는 중이어도 막는다. 포기해서 soft delete 된 기록은 세지 않는다
         // 화면이 진행 중 기록 안내를 띄울 수 있게 에러 코드로 알린다
         if (runningRecordRepository.existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(memberId)) {
             throw new ConflictException(RUNNING_IN_PROGRESS);
@@ -216,12 +214,7 @@ public class RunningRecordService {
         double distanceToEnd = DistanceUtils.haversineMeters(
                 request.latitude(), request.longitude(), crew.getEndLatitude(), crew.getEndLongitude());
 
-        if (request.distanceMeters() < MIN_SAVE_DISTANCE_METERS) {
-            record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), null, null);
-            record.delete();
-            return RunningFinishResponse.notSaved(record, crewId, distanceToEnd);
-        }
-
+        // 거리와 상관없이 종료하면 항상 저장한다 (최소 거리 규칙 없음)
         // 도착지 밖에서 종료해도 거절하지 않고 완주 불인정으로 저장한다
         // 완주 판정 = 도착지 반경(15m) 안에서 끝냄 AND 뛴 경로가 코스를 실제로 지나감
         // - 도착지만 보면 지름길로 도착해도 완주가 되고, 경로만 보면 도착지가 아닌 곳에서 끝내도 완주가 되기 때문 (기능 명세 1.4 2.3)
@@ -231,7 +224,10 @@ public class RunningRecordService {
         boolean ranCourse = arrivedAtEnd && courseMatchService.isCompleted(crew.getCourseId(), request.path());
         CompletionStatus completionStatus = ranCourse ? CompletionStatus.COMPLETED : CompletionStatus.INCOMPLETE;
 
-        int averagePaceSeconds = (int) Math.round(request.elapsedSeconds() * 1000.0 / request.distanceMeters());
+        // 1km 당 초. 거리 0 이면 페이스가 없으므로 null (0으로 나누지 않게)
+        Integer averagePaceSeconds = request.distanceMeters() == 0
+                ? null
+                : (int) Math.round(request.elapsedSeconds() * 1000.0 / request.distanceMeters());
 
         // 저장 거리는 프론트 값 그대로 (일시정지 구간을 뺀 거리라서. 경로는 완주 판정에만 사용)
         record.finish(endedAt, request.elapsedSeconds(), request.distanceMeters(), averagePaceSeconds, completionStatus);
@@ -310,7 +306,7 @@ public class RunningRecordService {
     /**
      * 내가 달린 코스 목록 (마이페이지 > 내 러닝 기록 > 달린 코스, 최신순, cursor 방식)
      * 모임 러닝·GPS 코스 등록(첫 기록)·기존 코스 완주 기록이 모두 running_record 에 쌓이므로 여기서 한 번에 보여준다.
-     * 끝난 기록만 최근에 끝난 순으로 보여준다 (달리는 중인 모임 기록, 1km 미만이라 저장하지 않은 기록은 빠짐)
+     * 끝난 기록만 최근에 끝난 순으로 보여준다 (달리는 중인 모임 기록, 포기해서 지운 기록은 빠짐)
      *
      * @param memberId 로그인한 회원 (토큰에서 꺼낸 값)
      * @param cursor   이전 응답의 nextCursor = 마지막 기록 ID (첫 페이지는 null)

@@ -109,7 +109,7 @@ class RunningRecordRepositoryTest {
     }
 
     @Test
-    @DisplayName("1km 미만으로 끝내 soft delete 된 기록은 진행 중으로 보지 않아 다시 시작할 수 있다")
+    @DisplayName("soft delete 된(포기한) 기록은 진행 중으로 보지 않아 다시 시작할 수 있다")
     void softDeleted_notCountedAsUnfinished() {
         RunningRecord discarded = runningRecordRepository.save(unfinishedRecord(member, NOW.minusMinutes(30)));
         discarded.finish(NOW.minusMinutes(20), 600, 800, null, null);
