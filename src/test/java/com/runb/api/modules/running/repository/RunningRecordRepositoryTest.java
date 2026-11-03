@@ -9,6 +9,8 @@ import com.runb.api.modules.course.entity.CourseType;
 import com.runb.api.modules.course.entity.SourceType;
 import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.crew.entity.Crew;
+import com.runb.api.modules.crew.entity.CrewParticipant;
+import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.location.entity.Location;
 import com.runb.api.modules.location.repository.LocationRepository;
@@ -48,6 +50,8 @@ class RunningRecordRepositoryTest {
     private RunningCrewScheduleRepository runningCrewScheduleRepository;
     @Autowired
     private CrewRepository crewRepository;
+    @Autowired
+    private CrewParticipantRepository crewParticipantRepository;
     @Autowired
     private CourseRepository courseRepository;
     @Autowired
@@ -176,6 +180,77 @@ class RunningRecordRepositoryTest {
     @DisplayName("없는 모임이면 일정이 비어 있다")
     void schedule_notFound() {
         assertThat(runningCrewScheduleRepository.findSchedule(-1L)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("진행 중 기록 조회: 끝난 기록·삭제된 기록은 빼고, 안 끝난 기록 중 가장 최근 것")
+    void activeRecord() {
+        runningRecordRepository.save(finishedRecord(member, NOW.minusHours(2)));
+        RunningRecord abandoned = runningRecordRepository.save(unfinishedRecord(member, NOW.minusMinutes(5)));
+        abandoned.delete();
+        RunningRecord active = runningRecordRepository.save(unfinishedRecord(member, NOW.minusMinutes(20)));
+        runningRecordRepository.flush();
+
+        assertThat(runningRecordRepository
+                .findFirstByMember_IdAndEndedAtIsNullAndDeletedAtIsNullOrderByStartedAtDesc(member.getId()))
+                .get().extracting(RunningRecord::getId).isEqualTo(active.getId());
+        assertThat(runningRecordRepository
+                .findFirstByMember_IdAndEndedAtIsNullAndDeletedAtIsNullOrderByStartedAtDesc(saveMember("running-none").getId()))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("기록의 모임 찾기: 참가한(취소 안 한) 같은 코스 모임 중 약속 시간이 범위 안인 것. 삭제된 모임도 찾는다")
+    void crewOfRecord() {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-11-01T07:00:00+09:00");
+        Crew joined = saveCrew(startAt);
+        joinCrew(joined, member, null);
+        joined.delete(); // 마감 뒤 삭제된 모임
+        Crew canceled = saveCrew(startAt.plusMinutes(1));
+        joinCrew(canceled, member, startAt.minusHours(1)); // 참가 취소
+        Crew outOfRange = saveCrew(startAt.plusHours(6));
+        joinCrew(outOfRange, member, null);
+        crewRepository.flush();
+        entityManager.clear();
+
+        // 기록을 07:02 에 시작 → 범위: 03:02 ~ 07:07
+        OffsetDateTime startedAt = startAt.plusMinutes(2);
+        RecordCrew found = runningCrewScheduleRepository.findCrewOfRecord(
+                member.getId(), course.getId(), startedAt.minusHours(4), startedAt.plusMinutes(5)).orElseThrow();
+
+        assertThat(found.getCrewId()).isEqualTo(joined.getId());
+        assertThat(found.getStartAt()).isEqualTo(startAt.toInstant());
+        assertThat(runningCrewScheduleRepository.findCrewOfRecord(
+                saveMember("running-stranger").getId(), course.getId(), startedAt.minusHours(4), startedAt.plusMinutes(5)))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("포기(soft delete)한 기록은 정리 배치가 건너뛰고, 정리된 기록은 포기 대상 조회에 잡히지 않는다(→ 404)")
+    void abandonAndCleanupDoNotConflict() {
+        RunningRecord abandoned = runningRecordRepository.save(unfinishedRecord(member, NOW.minusHours(5)));
+        abandoned.delete();
+        RunningRecord leftOver = runningRecordRepository.save(unfinishedRecord(member, NOW.minusHours(6)));
+        runningRecordRepository.flush();
+
+        int cleaned = runningRecordRepository.softDeleteUnfinishedStartedBefore(NOW.minusHours(4).minusMinutes(15), NOW);
+
+        assertThat(cleaned).isEqualTo(1); // 이미 포기한 기록은 다시 고치지 않는다
+        assertThat(runningRecordRepository.findByIdAndDeletedAtIsNull(leftOver.getId())).isEmpty();
+        assertThat(runningRecordRepository.findByIdAndDeletedAtIsNull(abandoned.getId())).isEmpty();
+    }
+
+    private Crew saveCrew(OffsetDateTime startAt) {
+        return crewRepository.save(Crew.builder().course(course).name("진행 중 기록 테스트 모임").startAt(startAt)
+                .startPoint(course.getStartPoint()).endPoint(course.getEndPoint())
+                .build());
+    }
+
+    private void joinCrew(Crew crew, Member runner, OffsetDateTime canceledAt) {
+        crewParticipantRepository.save(CrewParticipant.builder()
+                .crew(crew).member(runner).isHost(false).randomNickname("닉네임" + crew.getId())
+                .joinedAt(crew.getStartAt().minusDays(1)).canceledAt(canceledAt)
+                .build());
     }
 
     private Member saveMember(String loginId) {
