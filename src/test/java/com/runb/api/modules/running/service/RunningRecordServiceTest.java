@@ -26,6 +26,7 @@ import com.runb.api.modules.course.repository.CourseRepository;
 import com.runb.api.modules.course.service.CourseMatchService;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.running.dto.ActiveRunningRecordResponse;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningReadyResponse;
@@ -34,6 +35,7 @@ import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
 import com.runb.api.modules.running.repository.CrewSchedule;
+import com.runb.api.modules.running.repository.RecordCrew;
 import com.runb.api.modules.running.repository.RunningCrewScheduleRepository;
 import com.runb.api.modules.running.repository.RunningRecordRepository;
 import java.time.Clock;
@@ -866,5 +868,120 @@ class RunningRecordServiceTest {
                 OffsetDateTime.parse("2026-11-01T07:45:00+09:00"), now)).willReturn(2);
 
         assertThat(serviceAt(now).discardUnfinishedAfterDeadline()).isEqualTo(2);
+    }
+
+    @Nested
+    @DisplayName("진행 중 기록 조회·포기")
+    class ActiveAndAbandon {
+
+        private RunningRecord unfinished;
+
+        @BeforeEach
+        void setUpRecord() {
+            Course namedCourse = Course.builder().id(COURSE_ID).name("망원 한강 코스").build();
+            unfinished = RunningRecord.builder()
+                    .id(RECORD_ID).member(member).course(namedCourse).startedAt(STARTED_AT).elapsedSeconds(0)
+                    .build();
+        }
+
+        private RecordCrew recordCrew(Long crewId, OffsetDateTime startAt) {
+            return new RecordCrew() {
+                public Long getCrewId() { return crewId; }
+                public Instant getStartAt() { return startAt.toInstant(); }
+            };
+        }
+
+        @Test
+        @DisplayName("진행 중 기록과 그 기록을 시작한 모임·마감 시각을 준다 (모임 찾는 범위: 시작 − 4시간 ~ 시작 + 5분)")
+        void active_withCrew() {
+            given(runningRecordRepository.findFirstByMember_IdAndEndedAtIsNullAndDeletedAtIsNullOrderByStartedAtDesc(MEMBER_ID))
+                    .willReturn(Optional.of(unfinished));
+            given(runningCrewScheduleRepository.findCrewOfRecord(
+                    MEMBER_ID, COURSE_ID, STARTED_AT.minusHours(4), STARTED_AT.plusMinutes(5)))
+                    .willReturn(Optional.of(recordCrew(CREW_ID, CREW_START_AT)));
+
+            ActiveRunningRecordResponse active = serviceAt(STARTED_AT.plusMinutes(30)).getActiveRunningRecord(MEMBER_ID);
+
+            assertThat(active.runningRecordId()).isEqualTo(RECORD_ID);
+            assertThat(active.crewId()).isEqualTo(CREW_ID);
+            assertThat(active.courseId()).isEqualTo(COURSE_ID);
+            assertThat(active.courseName()).isEqualTo("망원 한강 코스");
+            assertThat(active.startedAt()).isEqualTo(STARTED_AT);
+            assertThat(active.finishDeadlineAt()).isEqualTo(DEADLINE);
+        }
+
+        @Test
+        @DisplayName("모임을 못 찾으면 crewId 는 null, 마감은 시작 + 4시간 5분 (가장 늦은 경우)")
+        void active_crewNotFound() {
+            given(runningRecordRepository.findFirstByMember_IdAndEndedAtIsNullAndDeletedAtIsNullOrderByStartedAtDesc(MEMBER_ID))
+                    .willReturn(Optional.of(unfinished));
+            given(runningCrewScheduleRepository.findCrewOfRecord(any(), any(), any(), any())).willReturn(Optional.empty());
+
+            ActiveRunningRecordResponse active = serviceAt(STARTED_AT.plusMinutes(30)).getActiveRunningRecord(MEMBER_ID);
+
+            assertThat(active.crewId()).isNull();
+            assertThat(active.finishDeadlineAt()).isEqualTo(STARTED_AT.plus(RunningRecordService.MAX_RUNNING_WINDOW));
+        }
+
+        @Test
+        @DisplayName("진행 중 기록이 없으면 null")
+        void active_none() {
+            given(runningRecordRepository.findFirstByMember_IdAndEndedAtIsNullAndDeletedAtIsNullOrderByStartedAtDesc(MEMBER_ID))
+                    .willReturn(Optional.empty());
+
+            assertThat(serviceAt(STARTED_AT).getActiveRunningRecord(MEMBER_ID)).isNull();
+        }
+
+        @Test
+        @DisplayName("포기하면 회원을 잠그고 기록을 soft delete 한다 (완주 수는 건드리지 않는다)")
+        void abandon_success() {
+            given(memberRepository.findByIdForUpdate(MEMBER_ID)).willReturn(Optional.of(member));
+            given(runningRecordRepository.findByIdAndDeletedAtIsNull(RECORD_ID)).willReturn(Optional.of(unfinished));
+
+            serviceAt(STARTED_AT.plusMinutes(30)).abandon(RECORD_ID, MEMBER_ID);
+
+            assertThat(unfinished.getDeletedAt()).isNotNull();
+            InOrder order = inOrder(memberRepository, runningRecordRepository);
+            order.verify(memberRepository).findByIdForUpdate(MEMBER_ID);
+            order.verify(runningRecordRepository).findByIdAndDeletedAtIsNull(RECORD_ID);
+            verify(courseRepository, never()).increaseCompletionCount(any());
+            verify(runningRecordRepository, never()).delete(any());
+        }
+
+        @Test
+        @DisplayName("이미 정리됐거나 없는 기록이면 404 RUNNING_RECORD_NOT_FOUND")
+        void abandon_notFound() {
+            given(memberRepository.findByIdForUpdate(MEMBER_ID)).willReturn(Optional.of(member));
+            given(runningRecordRepository.findByIdAndDeletedAtIsNull(RECORD_ID)).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> serviceAt(STARTED_AT).abandon(RECORD_ID, MEMBER_ID))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(RunningRecordService.RUNNING_RECORD_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("다른 사람 기록이면 403 NOT_MY_RUNNING_RECORD, 지우지 않는다")
+        void abandon_notMine() {
+            given(memberRepository.findByIdForUpdate(OTHER_MEMBER_ID)).willReturn(Optional.of(Member.builder().id(OTHER_MEMBER_ID).build()));
+            given(runningRecordRepository.findByIdAndDeletedAtIsNull(RECORD_ID)).willReturn(Optional.of(unfinished));
+
+            assertThatThrownBy(() -> serviceAt(STARTED_AT).abandon(RECORD_ID, OTHER_MEMBER_ID))
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage(RunningRecordService.NOT_MY_RUNNING_RECORD);
+            assertThat(unfinished.getDeletedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("이미 종료한 기록이면 409 RUNNING_ALREADY_FINISHED, 지우지 않는다")
+        void abandon_finished() {
+            unfinished.finish(STARTED_AT.plusMinutes(30), 1800, 5000, 360, CompletionStatus.COMPLETED);
+            given(memberRepository.findByIdForUpdate(MEMBER_ID)).willReturn(Optional.of(member));
+            given(runningRecordRepository.findByIdAndDeletedAtIsNull(RECORD_ID)).willReturn(Optional.of(unfinished));
+
+            assertThatThrownBy(() -> serviceAt(STARTED_AT.plusHours(1)).abandon(RECORD_ID, MEMBER_ID))
+                    .isInstanceOf(ConflictException.class)
+                    .hasMessage(RunningRecordService.RUNNING_ALREADY_FINISHED);
+            assertThat(unfinished.getDeletedAt()).isNull();
+        }
     }
 }

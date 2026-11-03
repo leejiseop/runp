@@ -20,6 +20,9 @@ public interface RunningRecordRepository extends JpaRepository<RunningRecord, Lo
     // 회원의 안 끝난 기록이 있는지 (GPS 코스 기록은 ended_at 이 항상 있어서 걸리지 않는다)
     boolean existsByMember_IdAndEndedAtIsNullAndDeletedAtIsNull(Long memberId);
 
+    // [진행 중 기록 조회] 회원의 안 끝난 기록 (시작 잠금 때문에 정상이면 하나뿐, 혹시 여러 개면 가장 최근 것)
+    Optional<RunningRecord> findFirstByMember_IdAndEndedAtIsNullAndDeletedAtIsNullOrderByStartedAtDesc(Long memberId);
+
     Optional<RunningRecord> findByIdAndDeletedAtIsNull(Long id);
 
     /**

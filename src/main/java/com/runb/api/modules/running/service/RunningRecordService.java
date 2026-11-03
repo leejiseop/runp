@@ -16,6 +16,7 @@ import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.course.repository.CourseRepository; // 코스 완주 수 +1 (increaseCompletionCount)
 import com.runb.api.modules.course.repository.CourseThumbnailView;
 import com.runb.api.modules.course.service.CourseMatchService;  // 경로 완주 판정 (코스 80% + 거리 80%)
+import com.runb.api.modules.running.dto.ActiveRunningRecordResponse;
 import com.runb.api.modules.running.dto.MyRunningRecordListResponse;
 import com.runb.api.modules.running.dto.MyRunningRecordResponse;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
@@ -26,6 +27,7 @@ import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
 import com.runb.api.modules.running.repository.CrewSchedule;
+import com.runb.api.modules.running.repository.RecordCrew;
 import com.runb.api.modules.running.repository.RunningCrewScheduleRepository;
 import com.runb.api.modules.running.repository.RunningRecordRepository;
 import java.time.Clock;
@@ -33,6 +35,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -68,6 +71,10 @@ public class RunningRecordService {
     static final Duration MAX_RUNNING_WINDOW = RUNNING_TIME_LIMIT.plus(START_OPEN_BEFORE);
     // 아직 끝나지 않은 러닝 기록이 있어서 새로 시작할 수 없음 (409). 화면은 이 코드로 진행 중 기록 안내를 띄운다
     static final String RUNNING_IN_PROGRESS = "RUNNING_IN_PROGRESS";
+    // 진행 중 기록 포기 실패 코드 (404 · 403 · 409)
+    static final String RUNNING_RECORD_NOT_FOUND = "RUNNING_RECORD_NOT_FOUND";
+    static final String NOT_MY_RUNNING_RECORD = "NOT_MY_RUNNING_RECORD";
+    static final String RUNNING_ALREADY_FINISHED = "RUNNING_ALREADY_FINISHED";
     // 모임 좌표는 NOT NULL(V5)이라 정상이면 나오지 않지만, 비어 있으면 500 대신 400으로 알린다
     static final String CREW_POINT_MISSING_MESSAGE = "모임 출발지·도착지 정보가 없습니다.";
     // 내가 달린 코스 한 페이지 최대 개수 (내가 쓴 후기와 같음)
@@ -234,6 +241,53 @@ public class RunningRecordService {
         }
 
         return RunningFinishResponse.saved(record, crewId, distanceToEnd);
+    }
+
+    /**
+     * 내 진행 중 러닝 기록 (없으면 null)
+     * 화면이 기록 ID 를 잃어버리면(탭을 닫음 등) 끝낼 수도, 새로 시작할 수도(409) 없어서 이 기록을 찾아 정리하게 한다.
+     * 기록에는 모임이 없어서, 같은 코스이고 시작 시각이 약속 5분 전 ~ 마감 사이인 내 모임을 찾는다 (종료 검증과 같은 기준)
+     */
+    public ActiveRunningRecordResponse getActiveRunningRecord(Long memberId) {
+        return runningRecordRepository.findFirstByMember_IdAndEndedAtIsNullAndDeletedAtIsNullOrderByStartedAtDesc(memberId)
+                .map(record -> {
+                    Long courseId = record.getCourse().getId();
+                    OffsetDateTime startedAt = record.getStartedAt();
+                    // 약속 5분 전 ≤ 시작 ≤ 약속 + 4시간  ⇔  시작 − 4시간 ≤ 약속 ≤ 시작 + 5분
+                    Optional<RecordCrew> crew = runningCrewScheduleRepository.findCrewOfRecord(
+                            memberId, courseId, startedAt.minus(RUNNING_TIME_LIMIT), startedAt.plus(START_OPEN_BEFORE));
+                    OffsetDateTime deadline = crew
+                            .map(found -> finishDeadlineAt(OffsetDateTime.ofInstant(found.getStartAt(), clock.getZone())))
+                            .orElse(startedAt.plus(MAX_RUNNING_WINDOW)); // 모임을 못 찾으면 가장 늦은 마감
+                    return new ActiveRunningRecordResponse(
+                            record.getId(),
+                            crew.map(RecordCrew::getCrewId).orElse(null),
+                            courseId,
+                            record.getCourse().getName(),
+                            startedAt,
+                            deadline);
+                })
+                .orElse(null);
+    }
+
+    /**
+     * 진행 중 러닝 기록 포기: 기록을 지우지 않고 삭제 표시(soft delete)만 해서 새로 시작할 수 있게 한다
+     * 완료 수(completion_count)는 완주 종료 때만 늘어서 영향이 없고, 내 기록 목록·매너 평가의 "러닝 종료" 판정에서도 빠진다
+     * 시작·종료와 같은 회원 잠금을 걸어서, 포기와 종료가 겹치지 않는다
+     * 실패: 404(없음·이미 정리됨 — 마감 뒤 정리 배치 포함) · 403(본인 기록 아님) · 409(이미 종료한 기록)
+     */
+    @Transactional
+    public void abandon(Long recordId, Long memberId) {
+        lockMember(memberId);
+        RunningRecord record = runningRecordRepository.findByIdAndDeletedAtIsNull(recordId)
+                .orElseThrow(() -> new NotFoundException(RUNNING_RECORD_NOT_FOUND));
+        if (!record.getMember().getId().equals(memberId)) {
+            throw new ForbiddenException(NOT_MY_RUNNING_RECORD);
+        }
+        if (record.isFinished()) {
+            throw new ConflictException(RUNNING_ALREADY_FINISHED);
+        }
+        record.delete();
     }
 
     /**
