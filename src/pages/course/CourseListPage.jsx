@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { getCourses } from '@/api/courses'
 import { getLocations } from '@/api/locations'
-import { Button, EmptyState, Input, PageTitle, SelectSheet } from '@/components/common'
+import { Button, EmptyState, Input, MapAttribution, PageTitle, SelectSheet } from '@/components/common'
 import CourseCard from '@/components/course/CourseCard'
 import { toCourseCard } from '@/utils/course'
 import styles from './CourseListPage.module.css'
@@ -204,6 +204,7 @@ export default function CourseListPage() {
               ))}
             </ul>
         )}
+        {showList && courses.length > 0 && <MapAttribution />}
 
         {hasNext && <div ref={sentinelRef} className={styles.sentinel} />}
         {status === 'loadingMore' && <p className={styles.status}>더 불러오는 중이에요…</p>}

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { leaveCrew } from '@/api/crewParticipants'
 import { changeConfirmMinutes } from '@/api/crewWaitingRoom'
-import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapThumbnail, Modal, SectionHeader, Stepper } from '@/components/common'
+import { Avatar, Badge, BottomCTA, Button, Card, EmptyState, MapAttribution, MapThumbnail, Modal, SectionHeader, Stepper } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import CommentSection from '@/components/meeting/CommentSection'
@@ -357,17 +357,18 @@ function WaitingRoom({ crewId }) {
     <>
       <SubHeader title="모임방" />
 
-      {/* 코스 썸네일 (없으면 예시 지도) */}
+      {/* 코스 썸네일 (없으면 회색 바탕 + 경로 아이콘) */}
       <div className={styles.map}>
         {course.thumbnailUrl ? (
           <img className={styles.thumbnail} src={course.thumbnailUrl} alt={`${course.courseName} 코스`} />
         ) : (
-          <MapThumbnail seed={course.courseId} height={200} />
+          <MapThumbnail height={200} />
         )}
         <Badge tone={badge.tone} className={styles.status}>
           {badge.label}
         </Badge>
       </div>
+      {course.thumbnailUrl && <MapAttribution className={styles.attribution} />}
 
       {/* 모임 정보 + 인원 */}
       <Card className={styles.info}>

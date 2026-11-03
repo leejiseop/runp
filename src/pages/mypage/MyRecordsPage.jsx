@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { getMyCourses } from '@/api/courses'
 import { getMyReviews } from '@/api/reviews'
 import { getMyRunningRecords } from '@/api/runningRecords'
-import { Badge, Button, Card, EmptyState, ListItem, Tabs } from '@/components/common'
+import { Badge, Button, Card, EmptyState, ListItem, MapAttribution, Tabs } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import SubHeader from '@/components/layout/SubHeader'
 import { courseDetailPath, PATHS } from '@/constants/navigation'
@@ -122,6 +122,7 @@ function MyRunList() {
           ))}
         </ul>
       </Card>
+      <MapAttribution />
 
       {hasNext && <div ref={sentinelRef} className={styles.sentinel} />}
       {status === 'loadingMore' && <p className={styles.status}>더 불러오는 중이에요…</p>}

@@ -65,7 +65,7 @@ export default function CourseCard({ course }) {
           {course.thumbnailUrl && !imageFailed ? (
               <img src={course.thumbnailUrl} alt="" className={styles.image} onError={() => setImageFailed(true)} />
           ) : (
-              <MapThumbnail seed={course.mapSeed} points={course.points} height={110} />
+              <MapThumbnail height={110} />
           )}
           <IconButton
               icon="heart"

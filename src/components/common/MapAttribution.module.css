@@ -1,0 +1,11 @@
+.attribution {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+  text-align: right;
+}
+
+.attribution a {
+  color: inherit;
+  text-decoration: underline;
+}

@@ -27,6 +27,13 @@
   border-radius: var(--radius-md);
 }
 
+.thumbImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .caption {
   font-size: var(--font-size-xs);
   font-weight: 700;

@@ -41,9 +41,12 @@ jobs:
           VITE_KAKAO_REST_API_KEY: ${{ vars.VITE_KAKAO_REST_API_KEY }}
           # 회원가입 이메일 인증 단계 ('true' 일 때만). 백엔드 SIGNUP_EMAIL_VERIFICATION_ENABLED 와 같이 켠다.
           VITE_SIGNUP_EMAIL_VERIFICATION: ${{ vars.VITE_SIGNUP_EMAIL_VERIFICATION }}
+          VITE_MAP_TILES_URL: ${{ vars.VITE_MAP_TILES_URL }}
         run: |
           [ -n "$VITE_API_BASE_URL" ] || { echo "::error::Environment variable VITE_API_BASE_URL 가 없습니다"; exit 1; }
           [ -n "$VITE_KAKAO_MAP_KEY" ] || { echo "::error::Environment variable VITE_KAKAO_MAP_KEY 가 없습니다"; exit 1; }
+          # 지도 주소가 없어도 빌드는 해요 (썸네일이 회색 바탕 + 경로로만 만들어짐)
+          [ -n "$VITE_MAP_TILES_URL" ] || echo "::warning::Environment variable VITE_MAP_TILES_URL 가 없어서 썸네일에 지도가 빠집니다"
           npm run build
           test -f dist/index.html
 
