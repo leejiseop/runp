@@ -82,8 +82,8 @@ public class MannerscoreVoteService {
             throw new NotFoundException("TARGET_PARTICIPANT_NOT_FOUND");
         }
 
-        // 4. 둘 다 이 모임 러닝을 종료했는지
-        if (!hasFinishedRunning(crew, voterId) || !hasFinishedRunning(crew, targetId)) {
+        // 4. 평가하는 사람이 이 모임 러닝을 종료했는지 (대상은 아직 달리는 중이거나 안 뛰었어도 평가할 수 있다)
+        if (!hasFinishedRunning(crew, voterId)) {
             throw new ForbiddenException("RUNNING_NOT_FINISHED");
         }
 
