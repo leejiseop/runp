@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { useBlocker, useNavigate } from 'react-router-dom'
 import { BottomCTA, Button, Modal } from '@/components/common'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import SubHeader from '@/components/layout/SubHeader'
@@ -21,6 +21,7 @@ function getHint(drawer) {
  * 코스 직접 그리기: 지점을 찍을 때마다 보행자 도로를 따라 경로가 이어져요 (hooks/useCourseDrawer.js)
  * - [그리기 완료]: 1km 이상 그리면 눌려요 → 코스 확인 화면으로
  * - 처음 들어오면 지도 가운데에 그리기 규칙을 5초 동안 보여주고 서서히 사라져요 (지도 터치는 막지 않아요)
+ * - 지점을 찍은 뒤 화면을 벗어나면(하단 탭·뒤로 가기 등) 임시저장된다고 알려주고 확인받아요 (useBlocker). 코스 생성에서 방법을 고르면 이어서 할 수 있어요
  */
 export default function CourseDrawPage() {
   const navigate = useNavigate()
@@ -30,8 +31,18 @@ export default function CourseDrawPage() {
   const [ checking, setChecking ] = useState(false) // 서버에 비슷한 코스를 묻는 중 -> [그리기 완료] 잠금
   const [ similarCourse, setSimilarCourse ] = useState(null)  // 서버가 찾은 비슷한 코스 { courseId, courseName, locationName, distanceM }, 있으면 모달 열림
 
+  // [그리기 완료]·비슷한 코스 안내창의 버튼으로 나갈 때는 확인창을 띄우지 않아요 (직접 고른 이동이니까)
+  const allowLeaveRef = useRef(false)
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => drawer.anchorCount > 0 && !allowLeaveRef.current && currentLocation.pathname !== nextLocation.pathname,
+  )
+  const leaveTo = (path) => {
+    allowLeaveRef.current = true
+    navigate(path)
+  }
+
   // 확인 화면으로 (그리기 완료 / 그래도 만들기)
-  const goToConfirm = () => navigate(courseConfirmPath('draw'))
+  const goToConfirm = () => leaveTo(courseConfirmPath('draw'))
 
   /**
    * [그리기 완료] 버튼
@@ -105,6 +116,25 @@ export default function CourseDrawPage() {
         )}
       </BottomCTA>
 
+      {/* 하단 탭·뒤로 가기 등으로 화면을 벗어나려 할 때 */}
+      <Modal
+        open={blocker.state === 'blocked'}
+        onClose={() => blocker.reset()}
+        title="그리기 화면에서 나갈까요?"
+        footer={
+          <div className={styles.similarButtons}>
+            <Button variant="outline" fullWidth onClick={() => blocker.reset()}>
+              계속 그리기
+            </Button>
+            <Button fullWidth onClick={() => blocker.proceed()}>
+              이동
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.modalText}>지금까지 그린 코스는 임시저장돼요. 코스 생성에서 방법을 고르면 이어서 할 수 있어요.</p>
+      </Modal>
+
       {/* 경로를 못 받았을 때: 방금 찍은 지점은 이미 취소된 상태예요 */}
       <Modal
         open={Boolean(errorMessage)}
@@ -128,7 +158,7 @@ export default function CourseDrawPage() {
             variant="outline"
             size="lg"
             fullWidth
-            onClick={() => navigate(courseDetailPath(similarCourse.courseId))}
+            onClick={() => leaveTo(courseDetailPath(similarCourse.courseId))}
           >기존 코스 보러 가기</Button>
           <Button
             size="lg"
