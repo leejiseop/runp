@@ -4,7 +4,7 @@
 export const RUN_ALLOWED_RADIUS_M = 15
 
 // 도착지에서 이 거리 안이어야 완주 인정 (m). 준비 정보의 finishRadiusMeters 가 없을 때만 써요
-export const RUN_FINISH_RADIUS_M = 30
+export const RUN_FINISH_RADIUS_M = 15
 
 // 약속 시간 이만큼 전부터 시작 가능 (분)
 export const RUN_START_OPEN_BEFORE_MIN = 5
