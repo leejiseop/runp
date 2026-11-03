@@ -51,7 +51,7 @@
 .loopBubble {
   position: relative;
   padding: var(--space-1) var(--space-3);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 700;
   white-space: nowrap;
   color: #fff;
@@ -71,6 +71,29 @@
   margin-left: -5px;
   border: 5px solid transparent;
   border-top-color: var(--color-danger);
+}
+
+/* 원 위 말풍선: 사라지지 않고 계속 떠 있어요. 색(--bubble-color)은 원과 같아요 */
+.circleBubble {
+  background: var(--bubble-color);
+  transform: translateY(-6px);
+  animation: none;
+}
+
+.circleBubble::after {
+  border-top-color: var(--bubble-color);
+}
+
+/* 내 위치 위 말풍선: 안전 알림처럼 노란 바탕에 검정 글씨 */
+.positionBubble {
+  color: #000;
+  background: #facc15;
+  transform: translateY(-18px); /* 내 위치 점 위로 */
+  animation: none;
+}
+
+.positionBubble::after {
+  border-top-color: #facc15;
 }
 
 /* 3초 중: 앞 0.2초 나타나고, 뒤 0.5초 사라져요 */

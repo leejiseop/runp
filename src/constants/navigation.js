@@ -74,7 +74,7 @@ export const MORE_MENU = [
     icon: 'headset',
     items: [
       { label: '공지사항', to: PATHS.NOTICES },
-      { label: '나의 민원', to: PATHS.INQUIRIES }, // 민원 작성은 나의 민원 화면의 [민원 작성하기]로
+      { label: '나의 문의', to: PATHS.INQUIRIES }, // 문의 작성은 나의 문의 화면의 [문의 작성하기]로
       { label: '자주 묻는 질문', to: PATHS.FAQ },
     ],
   },

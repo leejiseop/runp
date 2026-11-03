@@ -14,6 +14,7 @@ export default function useCrewRunTracker() {
   const run = useCrewRunStore((state) => state.run)
   const addPosition = useCrewRunStore((state) => state.addPosition)
   const [position, setPosition] = useState(null) // 지금 위치 (멈춘 동안 포함)
+  const [accuracyM, setAccuracyM] = useState(null) // 지금 위치의 GPS 오차(m) — 다시 달리기 안내에 써요
   const [gpsError, setGpsError] = useState(null)
   const [now, setNow] = useState(() => Date.now())
 
@@ -33,6 +34,7 @@ export default function useCrewRunTracker() {
         const point = { lat: coords.latitude, lng: coords.longitude }
         setGpsError(null)
         setPosition(point)
+        setAccuracyM(coords.accuracy)
         addPosition(point)
       },
       (error) => {
@@ -45,6 +47,8 @@ export default function useCrewRunTracker() {
 
   return {
     position,
+    accuracyM,
+    pausePoint: run?.pausePoint ?? null,
     positions: run?.positions ?? [],
     distanceKm: run?.distanceKm ?? 0,
     elapsedSec: getRunElapsedSec(run, now),

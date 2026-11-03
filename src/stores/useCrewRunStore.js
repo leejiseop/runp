@@ -23,6 +23,7 @@ const now = () => Date.now()
  *                    (이 값이 없는 예전 기록은 localStartMs 부터 재요)
  *   pausedTotalMs    지금까지 멈춰 있던 시간 합
  *   pausedAtMs       지금 멈춘 시각 (달리는 중이면 null)
+ *   pausePoint       멈춘 지점 { lat, lng } — 이 반경 안에서만 다시 달릴 수 있어요 (달리는 중이면 null)
  *   distanceKm       멈춘 동안을 뺀 누적 거리
  *   positions        지도에 그릴 경로 [{ lat, lng }]
  *   lastPoint        거리 계산의 이전 지점. 다시 달리기를 누르면 비워서 멈춘 동안 이동한 거리는 더하지 않아요
@@ -63,10 +64,13 @@ const useCrewRunStore = create(
         })
       },
 
-      pause: () => {
+      // point: [일시정지]를 누른 순간의 내 위치. 모르면 마지막 기록점 → 시작 위치로 대신해요
+      // 멈춘 지점은 저장해 둬서 새로고침해도 "멈춘 곳 반경 안에서만 다시 달리기"가 이어져요
+      pause: (point) => {
         const { run } = get()
         if (!run || run.pausedAtMs !== null) return
-        set({ run: { ...run, pausedAtMs: now() } })
+        const pausePoint = point ?? run.lastPoint ?? run.positions.at(-1) ?? run.startPosition ?? null
+        set({ run: { ...run, pausedAtMs: now(), pausePoint } })
       },
 
       resume: () => {
@@ -75,7 +79,8 @@ const useCrewRunStore = create(
         // 마감 이후 구간은 운동 시간에서 이미 빠지므로, 멈춘 시간도 마감까지만 더해요
         const pausedUntil = Math.min(now(), getRunDeadlineLocalMs(run))
         const pausedMs = Math.max(0, pausedUntil - run.pausedAtMs)
-        set({ run: { ...run, pausedTotalMs: run.pausedTotalMs + pausedMs, pausedAtMs: null, lastPoint: null } })
+        // 다시 달린 뒤 첫 위치는 거리에 더하지 않고 새 기준점으로만 써요 (lastPoint 비움)
+        set({ run: { ...run, pausedTotalMs: run.pausedTotalMs + pausedMs, pausedAtMs: null, pausePoint: null, lastPoint: null } })
       },
 
       // GPS 위치 하나를 기록해요. 멈춘 동안은 거리·경로에 넣지 않아요

@@ -9,7 +9,7 @@ import useAuthStore from '@/stores/useAuthStore'
 import { formatDotDate } from '@/utils/format'
 import styles from './InquiryDetailPage.module.css'
 
-/** 나의 민원 상세: 내가 쓴 내용 + 운영진 답변 (로그인 필요) */
+/** 나의 문의 상세: 내가 쓴 내용 + 운영진 답변 (로그인 필요) */
 export default function InquiryDetailPage() {
   const isLoggedIn = useAuthStore((state) => state.user !== null)
 
@@ -18,13 +18,13 @@ export default function InquiryDetailPage() {
 
   return (
     <>
-      <SubHeader title="나의 민원" />
+      <SubHeader title="나의 문의" />
       <InquiryDetail />
     </>
   )
 }
 
-/** GET /api/members/me/inquiries/{inquiryId} — 남의 민원(403)·없는 민원(404)은 같은 안내를 보여줘요 */
+/** GET /api/members/me/inquiries/{inquiryId} — 남의 문의(403)·없는 문의(404)는 같은 안내를 보여줘요 */
 function InquiryDetail() {
   const { id } = useParams()
   const [inquiry, setInquiry] = useState(null)
@@ -57,16 +57,16 @@ function InquiryDetail() {
       .catch(applyError)
   }
 
-  if (status === 'loading') return <p className={styles.status}>민원을 불러오는 중이에요…</p>
+  if (status === 'loading') return <p className={styles.status}>문의를 불러오는 중이에요…</p>
 
   if (status === 'notFound') {
     return (
       <EmptyState
         icon="headset"
-        title="민원을 찾을 수 없어요"
+        title="문의를 찾을 수 없어요"
         action={
           <Button to={PATHS.INQUIRIES} variant="outline" size="sm">
-            나의 민원 목록
+            나의 문의 목록
           </Button>
         }
       />
@@ -77,7 +77,7 @@ function InquiryDetail() {
     return (
       <EmptyState
         icon="headset"
-        title="민원을 불러오지 못했어요"
+        title="문의를 불러오지 못했어요"
         action={
           <Button variant="outline" size="sm" onClick={retry}>
             다시 시도

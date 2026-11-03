@@ -54,6 +54,32 @@ export const getStartAvailability = ({ ready, position, serverNowMs, radiusM = R
 }
 
 /**
+ * 일시정지 뒤 지금 다시 달릴 수 있는지 — 멈춘 지점 반경 안에서만 (쉬는 동안 다른 곳으로 이동해서 이어 달리지 않게)
+ * getStartAvailability 와 같은 모양으로 돌려줘요. 최종 판단은 아니에요 (서버는 일시정지를 모르고, 종료 때 경로로 완주를 판정해요)
+ * @param pausePoint  멈춘 지점 { lat, lng } | null (모르면 막지 않아요 — 이 기능 전에 멈춘 기록 등)
+ * @param position    지금 위치 { lat, lng } | null
+ * @param accuracyM   지금 위치의 GPS 오차(m) | null
+ * @param radiusM     다시 달릴 수 있는 반경 (m)
+ * @returns { canResume, reason(못 하는 이유 문구, 할 수 있으면 null), distanceM(위치를 모르면 null) }
+ */
+export const getResumeAvailability = ({ pausePoint, position, accuracyM = null, radiusM = RUN_ALLOWED_RADIUS_M }) => {
+  if (!pausePoint) return { canResume: true, reason: null, distanceM: null }
+  if (!position) return { canResume: false, reason: '위치를 확인하는 중이에요', distanceM: null }
+
+  const distanceM = getDistanceM(position, pausePoint)
+  if (distanceM > radiusM) {
+    // 오차가 반경보다 크면 실제로는 안에 있어도 밖으로 잡힐 수 있어서 같이 알려줘요
+    const accuracyText = accuracyM !== null && accuracyM > radiusM ? ` (GPS 오차 ±${Math.round(accuracyM)}m)` : ''
+    return {
+      canResume: false,
+      reason: `멈춘 곳 ${radiusM}m 안에서 다시 달릴 수 있어요 (지금 ${Math.round(distanceM)}m)${accuracyText}`,
+      distanceM,
+    }
+  }
+  return { canResume: true, reason: null, distanceM }
+}
+
+/**
  * 종료 버튼 종류
  * - DISCARD: 1km 미만 → 기록이 저장되지 않아요
  * - COMPLETE: 도착지 반경 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
