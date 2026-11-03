@@ -9,6 +9,8 @@ const STATUS_MESSAGES = {
     error: '지도를 불러오지 못했어요.',
 }
 
+const TILE_TIMEOUT_MS = 2000 // 지도를 만들고 이 시간 안에 타일이 다 안 오면 썸네일을 보여줘요 (SDK 받는 시간은 빼요)
+
 /**
  * 코스 상세용 지도: 코스 경로(선)와 출발점을 보여줌
  * - 코스 그리기용 KakaoRouteMap과 같은 방식
@@ -17,6 +19,7 @@ const STATUS_MESSAGES = {
  * - 지도 위에서 마우스 휠·손가락·+/- 버튼으로 확대·축소하고, 끌어서 옮길 수 있음
  * - 출발점만 파란 점 + "출발" 말풍선으로 표시 (코스 선·모집하기 버튼과 같은 색)
  * - 지도를 못 불러오면(키 없음, SDK 로드 실패) 코스 썸네일을 대신 보여줌. 썸네일도 없거나 깨지면 안내 문구
+ * - 타일이 2초 안에 다 안 오면 썸네일을 보여주고, 나중에 다 오면 지도로 돌아감 (SDK에 타일 실패 알림이 없어서 시간으로 판단)
  * - @param path [{latitude, longitude}] 코스 상세 API의 path (GPS 순서 그대로)
  * - @param thumbnailUrl 코스 썸네일 주소 (코스 상세 API의 courseThumbnail, 없을 수 있음)
  */
@@ -27,6 +30,7 @@ export default function CourseRouteMap({ path, thumbnailUrl }) {
     const drawnRef = useRef([]) // 지금 지도에 그려진 선·출발점 (다시 그릴 때 지우려고 보관)
     const [status, setStatus] = useState('loading') // loading | ready | noKey | error
     const [isThumbnailBroken, setIsThumbnailBroken] = useState(false) // 썸네일 이미지를 못 불러옴
+    const [isTileLate, setIsTileLate] = useState(false) // 타일이 2초 안에 다 안 옴
     const [level, setLevel] = useState(null) // 지도 확대 수준 — 바뀌면 선을 미는 거리를 다시 계산
 
     // 서버 좌표 { latitude, longitude } -> 화면 좌표 { lat, lng }
@@ -35,6 +39,7 @@ export default function CourseRouteMap({ path, thumbnailUrl }) {
     // 1) 지도 만들기: 처음 한 번 (경로가 바뀌면 다시)
     useEffect(() => {
         let isLeaving = false // 지도를 불러오기 전에 화면을 떠나면 그리지 않음
+        let tileTimer = null
 
         loadKakaoMap()
             .then((kakao) => {
@@ -47,6 +52,13 @@ export default function CourseRouteMap({ path, thumbnailUrl }) {
                     level: 5,
                 })
                 mapRef.current = map
+
+                // 타일 감지: 지도를 만든 시점부터 2초. 늦게라도 다 오면 지도로 돌아가요
+                tileTimer = setTimeout(() => setIsTileLate(true), TILE_TIMEOUT_MS)
+                kakao.maps.event.addListener(map, 'tilesloaded', () => {
+                    clearTimeout(tileTimer)
+                    setIsTileLate(false)
+                })
                 // 오른쪽에 + / - 확대·축소 버튼
                 map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT)
 
@@ -65,6 +77,7 @@ export default function CourseRouteMap({ path, thumbnailUrl }) {
 
         return () => {
             isLeaving = true
+            clearTimeout(tileTimer)
         }
     }, [points])
 
@@ -102,7 +115,7 @@ export default function CourseRouteMap({ path, thumbnailUrl }) {
     }, [points, level, status])
 
     const isMapFailed = status === 'noKey' || status === 'error'
-    const showThumbnail = isMapFailed && thumbnailUrl && !isThumbnailBroken
+    const showThumbnail = (isMapFailed || isTileLate) && thumbnailUrl && !isThumbnailBroken
 
     return (
         <div className={styles.wrap}>
