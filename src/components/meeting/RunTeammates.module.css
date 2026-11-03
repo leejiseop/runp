@@ -60,3 +60,44 @@
 .evalButton {
   white-space: nowrap;
 }
+
+/* 닉네임 아래 줄: [차단] + 실패 문구 (좋아요·싫어요 줄과 따로라서 그쪽 폭은 바뀌지 않아요) */
+.blockRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 작은 글자 버튼: 공통 Button sm(높이 36px)보다 낮게, 왼쪽은 닉네임과 줄을 맞춰요 (두 클래스로 공통 규칙보다 우선) */
+.blockRow .blockButton {
+  flex-shrink: 0;
+  height: auto;
+  padding: var(--space-1) 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+  text-decoration: underline;
+}
+
+.blockRow .blocked {
+  color: var(--color-danger);
+}
+
+.blockRow .errorText {
+  min-width: 0;
+}
+
+/* [차단] / [차단 해제] 를 같은 칸에 겹쳐 두고, 보이지 않는 글자도 자리는 차지해요 */
+.stack {
+  display: inline-grid;
+}
+
+.stack > * {
+  grid-area: 1 / 1;
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.hiddenLabel {
+  visibility: hidden;
+}
