@@ -67,6 +67,34 @@
   animation: blink 1s infinite;
 }
 
+/* 제목 줄 오른쪽 [화면 잠금] (제목이 길면 제목이 줄어들어요) */
+.lockButton {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* 화면 잠금 덮개: 앱 폭(--app-max-width)만큼, 하단 탭 위까지 덮어요 (하단 탭은 BottomNav 가 직접 어둡게 막아요)
+   하단 버튼(BottomCTA, z-index 10)보다 위, 하단 탭·확인창보다 아래 */
+.lockOverlay {
+  position: fixed;
+  top: 0;
+  bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
+  left: 50%;
+  z-index: calc(var(--z-bottom-nav) - 1);
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: var(--app-max-width);
+  padding: var(--space-3) var(--page-padding-x);
+  background: color-mix(in srgb, var(--color-text) 30%, transparent); /* 시간·거리·지도가 비쳐 보이게 옅게 */
+  transform: translateX(-50%);
+  touch-action: none; /* 덮개 위에서 끌어도 아래 화면·지도가 움직이지 않게 */
+}
+
+.lockSlider {
+  width: 100%;
+}
+
 /* StableLabel: 상태별 글자를 같은 칸에 겹쳐 두고, 보이지 않는 글자도 자리는 차지해요 */
 .stack {
   display: inline-grid;

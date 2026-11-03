@@ -28,7 +28,7 @@ import CourseTagPicker from '@/components/course/CourseTagPicker'
 import SubHeader from '@/components/layout/SubHeader'
 import LiveRouteMap from '@/components/meeting/LiveRouteMap'
 import {DRAW_COURSE_ERROR_MESSAGES, MIN_DRAW_COURSE_KM} from "@/constants/courseDraw"
-import {GPS_COURSE_ERROR_MESSAGES, MAX_COURSE_DESCRIPTION, MAX_COURSE_NAME, MIN_COURSE_DISTANCE_M} from "@/constants/gpsCourse"
+import {GPS_COURSE_ERROR_MESSAGES, MAX_COURSE_DESCRIPTION, MAX_COURSE_NAME, MIN_COURSE_DISTANCE_M, SERVER_MIN_DISTANCE_RATIO} from "@/constants/gpsCourse"
 import { EMPTY_TAG_SELECTION } from '@/constants/courseTags' // 고른 태그의 빈 모양 { tags: {}, etcTag: '' }
 import { toTagRequest } from '@/utils/tag'
 // toTagRequest: 고른 태그 → 서버 요청 칸 { terrainTagId, surfaceTagId, restroomTagId, etcTag } (tpgh02 님)
@@ -121,32 +121,39 @@ export default function CourseConfirmPage() {
             const pathDistanceKm = getTotalDistanceKm(path.map(({ latitude, longitude}) => ({lat: latitude, lng: longitude})),
               // getTotalDistanceKm은 {lat, lng}를 받음
             )
-            const distanceM = Math.round(pathDistanceKm * 1000) // km -> m
+            const refineDistanceM = Math.round(pathDistanceKm * 1000)   // 정제한 경로의 거리 (km -> m)
+            const recordedDistanceM = Math.round(distanceKm * 1000) // 기록한 거리 (정제 전, 화면에 보이는 거리)
 
-            // 3. 정제하면 거리가 조금 줄어서 1km 미만이 될 수 있음 -> 이미지를 S3에 올리기 전에 멈춤
-            //  (그대로 보내면 이미지만 올라가고 서버가 400으로 거절함)
-            if (distanceM < MIN_COURSE_DISTANCE_M) {
+            // 3. 보낼 거리 정하기
+            // 정제하면 거리가 조금 줄어서 1km 밑이 될 수 있음 (예: 기록 1.06km -> 정제: 0.98km)
+            // 기록한 거리가 1km 이상이면 실제로 1km 넘게 뛴 것이라, 정제로 1km 밑이 됐으면 1km로 보냄
+            // 서버는 경로 길이가 distanceM의 90% 이상이면 통과 -> 정제 경로가 900m 이상이면 1km로 보내도 통과
+            const distanceM = Math.max(refineDistanceM, MIN_COURSE_DISTANCE_M)
+
+            // 4. 기록이 1km 미만이거나, 정제 후 900m 미만이면(GPS가 많이 튄 기록) 이미지를 올리기 전에 멈춤
+            // (그대로 보내면 이미지만 S3에 올라가고 서버가 400으로 거절함)
+            if (recordedDistanceM < MIN_COURSE_DISTANCE_M || refineDistanceM < MIN_COURSE_DISTANCE_M * SERVER_MIN_DISTANCE_RATIO) {
                 setErrorMessage(GPS_COURSE_ERROR_MESSAGES['Bad Request - COURSE_DISTANCE_TOO_SHORT'])
                 return  // return 해도 아래 finally가 실행돼서 저장 잠금은 풀림
             }
 
-            // 4. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey (예: course/thumb/{uuid}.png)
+            // 5. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey (예: course/thumb/{uuid}.png)
             const thumbnailFile = await createRouteThumbnailFile(points)
             const thumbnailKey = await uploadImage(thumbnailFile, IMAGE_PURPOSE.COURSE_THUMBNAIL)
 
-            // 5. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null
+            // 6. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null
             const photoKey = photoFile ? await uploadImage(photoFile, IMAGE_PURPOSE.COURSE) : null
 
-            // 6. 시작/종료 시각: 첫 지점/마지막 지점을 잰 시각 (utils/gpsCourse.js getRunTimes)
+            // 7. 시작/종료 시각: 첫 지점/마지막 지점을 잰 시각 (utils/gpsCourse.js getRunTimes)
             const {startedAt, endedAt} = getRunTimes(points, elapsedSec)
 
-            // 7. 트랙 등록 API 호출 -> 서버 응답이 course로 들어옴
+            // 8. 트랙 등록 API 호출 -> 서버 응답이 course로 들어옴
             const course = await createGpsCourse({
                 courseName: title.trim(),
                 description: description.trim() || null,    // 비어있으면 보내지 않음
                 photoKey,
                 courseType: isLoop ? 'LOOP' : 'ONE_WAY',    // 기록 중 순환 판정 결과
-                distanceM,  // 정제한 경로의 거리
+                distanceM,  // 정제한 경로의 거리 (정제로 1km 밑이 됐으면 1km)
                 path,
                 thumbnailKey,
                 startedAt,
@@ -155,7 +162,7 @@ export default function CourseConfirmPage() {
                 ...toTagRequest(tags),  // 고른 태그 펼쳐 넣기 (안 고른 칸은 빠짐)
             })
 
-            // 8. 서버 응답을 화면에 -> 결과 창에 자치구/완주 수 표시
+            // 9. 서버 응답을 화면에 -> 결과 창에 자치구/완주 수 표시
             clearCourseDraftBackup()
             setCreatedCourse(course)
         } catch (error) {
