@@ -4,15 +4,17 @@ import { Badge, BottomCTA, Button, Card, EmptyState, Modal, Notice, StatGrid } f
 import SubHeader from '@/components/layout/SubHeader'
 import Icon from '@/components/icons/Icon'
 import CrewRunMap from '@/components/meeting/CrewRunMap'
+import ActiveRunNotice from '@/components/meeting/ActiveRunNotice'
 import RunCountdown from '@/components/meeting/RunCountdown'
 import RunGreeting from '@/components/meeting/RunGreeting'
 import RunRecordCard from '@/components/meeting/RunRecordCard'
 import RunTeammates from '@/components/meeting/RunTeammates'
 import { getErrorMessage } from '@/api/client'
-import { finishRunning, startRunning } from '@/api/runningRecords'
+import { RUNNING_IN_PROGRESS, finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
 import { PATHS, crewRunPath, meetingRoomPath, myRecordsPath } from '@/constants/navigation'
 import useCourseDetail from '@/hooks/useCourseDetail'
+import useActiveRun from '@/hooks/useActiveRun'
 import useCrewRunReady from '@/hooks/useCrewRunReady'
 import useCrewRunTracker from '@/hooks/useCrewRunTracker'
 import useNowAt from '@/hooks/useNowAt'
@@ -114,10 +116,12 @@ function ReadyError({ error, reload }) {
 function RunReadyScreen({ crewId, runningCrewId }) {
   const { ready, receivedAt, loading, error, reload } = useCrewRunReady(crewId)
   const { course } = useCourseDetail(ready?.courseId)
+  // 이 기기에 진행 중 기록이 없을 때만, 서버에 남은 진행 중 기록(탭을 닫음 등)이 있는지 확인해요
+  const activeRun = useActiveRun(runningCrewId === null)
 
   if (error) return <ReadyError error={error} reload={reload} />
   if (loading || !ready) return <ReadyLoading />
-  return <RunReady ready={ready} receivedAt={receivedAt} course={course} runningCrewId={runningCrewId} />
+  return <RunReady ready={ready} receivedAt={receivedAt} course={course} runningCrewId={runningCrewId} activeRun={activeRun} />
 }
 
 /**
@@ -142,7 +146,7 @@ function RunInProgressScreen({ crewId, run }) {
  * 준비: 시작 가능 시각(약속 5분 전) 이후 + 출발지 반경 안이면 [러닝 시작] 버튼이 켜져요 (최종 판단은 서버)
  * [러닝 시작] → 인사 화면(서버 요청 없음) → [출발하기] 에서 서버에 시작을 요청해요. 인사 단계는 화면 상태라 새로고침하면 준비로 돌아와요
  */
-function RunReady({ ready, receivedAt, course, runningCrewId }) {
+function RunReady({ ready, receivedAt, course, runningCrewId, activeRun }) {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const startRun = useCrewRunStore((state) => state.startRun)
@@ -163,6 +167,7 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
   let blockedReason = null
   if (!user) blockedReason = '로그인하면 러닝을 시작할 수 있어요.'
   else if (runningCrewId !== null) blockedReason = '다른 모임에서 러닝 중이에요.'
+  else if (activeRun.active) blockedReason = '진행 중이던 러닝을 먼저 정리해 주세요.'
   else if (!availability.canStart) blockedReason = availability.reason
   const blockedTitle = availability.closed && blockedReason === availability.reason ? '시작할 수 없어요' : '아직 시작할 수 없어요'
 
@@ -183,6 +188,12 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
       })
       startRun(response, startPosition, ready)
     } catch (e) {
+      // 서버에 끝나지 않은 기록이 남아 있으면(다른 탭·기기 등) 에러 대신 정리 안내를 보여줘요 (다른 409 와 코드로 구분)
+      if (e?.status === 409 && e?.serverMessage === RUNNING_IN_PROGRESS) {
+        setGreeting(false)
+        activeRun.refresh()
+        return
+      }
       setError(getErrorMessage(e, null, '러닝을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.'))
     } finally {
       submittingRef.current = false
@@ -219,6 +230,9 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
           <p className={styles.meta}>약속 {formatDayTime(ready.startAt)}</p>
         </Card>
 
+        {/* 서버에 남은 진행 중 기록 (이 기기에는 없음) → 정리하고 다시 시작 */}
+        {activeRun.active && <ActiveRunNotice active={activeRun.active} crewId={ready.crewId} onResolved={activeRun.clear} />}
+
         {/* 출발 준비 지도: 출발 마커 + 출발 반경 원 + 내 위치만 (코스 선·도착 마커는 진행 화면에서) */}
         <CrewRunMap
           coursePath={NO_POINTS}
@@ -241,7 +255,8 @@ function RunReady({ ready, receivedAt, course, runningCrewId }) {
         />
 
         {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
-        {blockedReason && (
+        {/* 진행 중 기록 안내가 떠 있으면 같은 이유를 한 번 더 보여주지 않아요 */}
+        {blockedReason && !activeRun.active && (
           <Notice tone="info" title={blockedTitle}>
             {blockedReason}
           </Notice>
