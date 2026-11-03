@@ -254,7 +254,7 @@ class CourseServiceTest {
 
     // 테스트 자치구의 코스를 정렬해서 ID만 꺼냄
     private List<Long> sortedIds(CourseSort sort) {
-        CourseListResponse response = courseService.getCourses(null, CODE, sort, 0, 20);
+        CourseListResponse response = courseService.getCourses(null, CODE, sort, 0, 20, null);
         return response.courses().stream().map(CourseSummaryResponse::courseId).toList();
     }
 
