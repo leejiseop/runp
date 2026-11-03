@@ -14,6 +14,17 @@ export default defineConfig(({ mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          // MapLibre Worker(maplibre-gl-worker.mjs)를 .js 로 내보내요.
+          // 서버 nginx 가 .mjs 를 JavaScript 로 몰라서 application/octet-stream 으로 주면 브라우저가 모듈 Worker 를 거부해요.
+          // 확장자만 바뀌고 내용은 그대로라 모듈 Worker 로 그대로 동작해요.
+          assetFileNames: ({ names }) =>
+            names.some((name) => name.endsWith('.mjs')) ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]',
+        },
+      },
+    },
     server: {
       // 개발 서버(npm run dev)에서 /api 요청을 로컬 백엔드(runp-api)로 넘겨요. 배포 빌드에는 영향 없음.
       // 백엔드 주소가 다르면 .env.local 에 VITE_API_PROXY_TARGET 을 넣어요.
