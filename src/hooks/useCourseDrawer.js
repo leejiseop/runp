@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getWalkingRoute } from '@/api/courses'
 import { LOOP_RADIUS_M, MAX_DRAW_COURSE_KM, MAX_DRAW_POINTS, MAX_SEGMENT_KM, MIN_DRAW_COURSE_KM, START_DOT_TOUCH_PX } from '@/constants/courseDraw'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
+import { clearCourseDraftBackup, saveCourseDraftBackup } from '@/utils/courseDraftBackup'
 import { getDistanceKm, getMetersPerPx } from '@/utils/geo'
 
 /** 경로 요청 에러 → constants/courseDraw.js 의 ROUTE_ERROR_MESSAGES key */
@@ -19,6 +20,7 @@ const toRouteError = (error) => {
  * - 지점은 20개까지: 20개를 찍으면 출발 지점으로 잇는 터치(순환 완성)만 받아요 (경로 API 호출 횟수 제한)
  * - 총거리는 30km까지: 이미 30km면 경로를 요청하지 않고, 받은 구간을 더해 30km를 넘으면 그 구간은 버려요 (둘 다 안내창)
  * - 경로를 받는 동안은 터치·되돌리기·완료를 막아요
+ * - 임시저장: 지점을 찍거나 되돌릴 때마다 저장해요 (utils/courseDraftBackup.js). 지점을 다 지우면 임시저장도 지워요
  * 경로는 useCourseDraftStore에 쌓여서 코스 확인 화면에서 그대로 써요.
  */
 export default function useCourseDrawer() {
@@ -36,6 +38,11 @@ export default function useCourseDrawer() {
   const requestRef = useRef(null)
 
   useEffect(() => () => requestRef.current?.abort(), [])
+
+  useEffect(() => {
+    if (anchors.length === 0) clearCourseDraftBackup()
+    else saveCourseDraftBackup({ method: 'draw', points, anchors, segments, isLoop })
+  }, [points, anchors, segments, isLoop])
 
   const addPoint = async (point, level) => {
     if (requestRef.current) return

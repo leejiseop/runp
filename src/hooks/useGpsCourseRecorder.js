@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
+import { clearCourseDraftBackup, saveCourseDraftBackup } from '@/utils/courseDraftBackup'
 import { getDistanceKm, getTotalDistanceKm } from '@/utils/geo'
 import { LOOP_RADIUS_M } from '@/utils/gpsCourse'
 import useCurrentPosition from './useCurrentPosition'
@@ -18,6 +19,12 @@ const LOOP_CONFIRM_COUNT = 2 // 반경 안(또는 밖) 위치가 이만큼 연�
 const ZOOM_IN_M = 100 // 원 중심(출발점·일시정지 지점)에 이만큼 가까워지면 지도를 확대해요 (15m 원이 보이도록)
 const ZOOM_OUT_M = 150 // 원 중심에서 이만큼 멀어지면 되돌려요 (확대 거리보다 넉넉히 — 경계에서 확대·축소가 반복되지 않게)
 
+/** 지금까지 기록을 임시저장 (지점이 하나라도 있을 때만) */
+const backupRecording = (elapsedSec) => {
+  const { points, isLoop } = useCourseDraftStore.getState()
+  if (points.length > 0) saveCourseDraftBackup({ method: 'gps', points, isLoop, elapsedSec })
+}
+
 /**
  * GPS로 코스 기록하기
  * - 기록 중: 3초마다 현재 위치를 지점으로 추가(3m 미만 이동이면 건너뜀) + 1초마다 경과 시간 증가
@@ -29,6 +36,9 @@ const ZOOM_OUT_M = 150 // 원 중심에서 이만큼 멀어지면 되돌려요 (
  *   출발점 15m 이내가 2번 연속이면 순환(isLoop), 15m 밖이 2번 연속이면 해제
  *   (오차가 커도 오차를 빼고 15m 밖이면 확실히 밖이라서 해제 판정에 써요 — 순환으로 남으면 먼 곳에서 끝내도 출발점과 이어져요)
  * - 순환 완성: 순환 상태로 기록을 끝내면 closeLoop로 출발점을 마지막 지점으로 이어요
+ * - 임시저장: 지점이 찍힐 때마다(3초), 일시정지할 때, 화면이 숨겨지거나 화면을 벗어날 때 저장해요 (utils/courseDraftBackup.js)
+ * - 복구: 들어왔을 때 지점이 이미 있으면 임시저장에서 이어하는 거예요 → 시간을 이어받고 일시정지 상태로 시작해요.
+ *   화면이 꺼진 동안의 구간은 기록이 없어서, 재시작 규칙(일시정지 지점 근처)을 그대로 적용해요 — 먼 곳과 직선으로 이어지지 않게
  * 지점은 { lat, lng, time(위치를 잰 시각, ms) } — 시각은 서버로 보낼 때 지점마다 같이 보내요 (utils/gpsCourse.js refineRunPath)
  * 기록한 지점과 순환 여부는 useCourseDraftStore에 쌓여서 코스 확인 화면에서 그대로 써요.
  */
@@ -40,14 +50,14 @@ export default function useGpsCourseRecorder() {
   const replaceFirstPoint = useCourseDraftStore((state) => state.replaceFirstPoint)
   const setIsLoop = useCourseDraftStore((state) => state.setIsLoop)
 
-  const [isPaused, setIsPaused] = useState(false)
-  const [elapsedSec, setElapsedSec] = useState(0)
+  const [isPaused, setIsPaused] = useState(() => useCourseDraftStore.getState().points.length > 0) // 이어하기면 일시정지로 시작
+  const [elapsedSec, setElapsedSec] = useState(() => useCourseDraftStore.getState().elapsedSec) // 이어하기면 이어받아요
   const [isMapZoomed, setIsMapZoomed] = useState(false) // 원 중심 근처라 지도를 확대할지
   const [isStopped, setIsStopped] = useState(false) // 자동 정지: 멈춰 있어서 시간도 멈춘 상태
 
   // 3초 타이머 안에서 '가장 최근 위치'를 읽으려고 ref에 보관 (state로 두면 타이머가 매번 새로 시작돼요)
   const latestPositionRef = useRef(null)
-  const isPausedRef = useRef(false) // 위치가 올 때마다 도는 판정에서 읽어요 (의존성에 넣으면 일시정지만 바꿔도 판정이 한 번 더 돌아요)
+  const isPausedRef = useRef(isPaused) // 위치가 올 때마다 도는 판정에서 읽어요 (의존성에 넣으면 일시정지만 바꿔도 판정이 한 번 더 돌아요)
   const startRef = useRef(null) // 출발점 보정용: { at: 첫 지점 찍은 시각, accuracy: 지금 출발점의 오차 }
   const loopCountRef = useRef({ inside: 0, outside: 0 }) // 순환 판정: 반경 안/밖 연속 횟수
   const stillCountRef = useRef(0) // 자동 정지: 3m 미만 연속 횟수
@@ -57,6 +67,33 @@ export default function useGpsCourseRecorder() {
   useEffect(() => {
     isPausedRef.current = isPaused
   }, [isPaused])
+
+  // 임시저장: 지점·순환·일시정지가 바뀔 때마다 (시간만 바뀔 때는 저장하지 않아요 — 1초마다 쓸 필요가 없어서)
+  const elapsedSecRef = useRef(elapsedSec)
+  const isDiscardedRef = useRef(false) // [기록 그만두기] 뒤로는 저장하지 않아요
+  useEffect(() => {
+    elapsedSecRef.current = elapsedSec
+  }, [elapsedSec])
+  useEffect(() => {
+    if (!isDiscardedRef.current) backupRecording(elapsedSecRef.current)
+  }, [points, isLoop, isPaused])
+
+  // 화면이 숨겨지거나(화면 꺼짐·다른 앱) 이 화면을 벗어날 때: 마지막 시간까지 저장
+  useEffect(() => {
+    const flush = () => {
+      if (!isDiscardedRef.current) backupRecording(elapsedSecRef.current)
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
 
   // 위치가 올 때마다: 첫 지점 · 출발점 보정 · 순환 판정 (지점에는 오차를 빼고 좌표·시각만 넣어요)
   useEffect(() => {
@@ -163,5 +200,9 @@ export default function useGpsCourseRecorder() {
     closeLoop: () => addPoint({ lat: points[0].lat, lng: points[0].lng, time: Date.now() }), // 마지막 지점과 출발점을 이어요
     pause,
     resume: () => setIsPaused(false),
+    discardBackup: () => { // 기록을 버려요 ([기록 그만두기])
+      isDiscardedRef.current = true
+      clearCourseDraftBackup()
+    },
   }
 }

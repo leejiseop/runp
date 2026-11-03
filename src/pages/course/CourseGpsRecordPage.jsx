@@ -26,7 +26,7 @@ const CIRCLE_FOCUS_LEVEL = 2 // 원 중심(출발점·일시정지 지점) 근�
  * GPS 코스 생성 2단계: 코스 기록 (3초마다 지점 기록 · 일시정지/재시작)
  * - [기록 완료]: 1km 이상 기록하면 눌려요 → 러닝 기록 화면으로
  * - [기록 그만두기]: 기록을 버리고 나가요 (확인창)
- * - 그 밖에 화면을 벗어나면(하단 탭·뒤로 가기 등) 코스 생성이 취소된다고 확인받아요 (useBlocker)
+ * - 그 밖에 화면을 벗어나면(하단 탭·뒤로 가기 등) 임시저장된다고 알려주고 확인받아요 (useBlocker). 코스 생성 탭에서 이어서 할 수 있어요
  * - 화면 잠금: 기록하는 동안 화면이 켜져 있어서 오작동을 막으려고 처음부터 잠겨 있어요.
  *   잠겨 있으면 버튼 자리에 [밀어서 잠금 해제]만 보이고, 하단 탭·상단 [<] 버튼은 숨겨지고, 지도는 손으로 움직일 수 없어요.
  *   화면을 터치하는 동안에는 잠기지 않고, 손을 떼고 5초 동안 터치가 없으면 다시 잠겨요
@@ -89,6 +89,7 @@ export default function CourseGpsRecordPage() {
     navigate(PATHS.COURSE_GPS_RESULT, { replace: true })
   }
   const quit = () => {
+    recorder.discardBackup()
     allowLeaveRef.current = true
     navigate(PATHS.COURSE_CREATE, { replace: true })
   }
@@ -197,19 +198,19 @@ export default function CourseGpsRecordPage() {
       <Modal
         open={blocker.state === 'blocked'}
         onClose={() => blocker.reset()}
-        title="코스 기록을 그만둘까요?"
+        title="기록 화면에서 나갈까요?"
         footer={
           <div className={styles.modalButtons}>
             <Button variant="outline" fullWidth onClick={() => blocker.reset()}>
               계속 기록
             </Button>
-            <Button variant="danger" fullWidth onClick={() => blocker.proceed()}>
+            <Button fullWidth onClick={() => blocker.proceed()}>
               이동
             </Button>
           </div>
         }
       >
-        <p className={styles.modalText}>현재 화면을 벗어나면 코스 생성이 취소됩니다. 이동하시겠습니까?</p>
+        <p className={styles.modalText}>지금까지 기록은 임시저장돼요. 코스 생성 탭에서 이어서 할 수 있어요.</p>
       </Modal>
     </>
   )

@@ -37,6 +37,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
   const myDotRef = useRef(null) // 현재 위치 점
   const onMapClickRef = useRef(onMapClick) // 지도 클릭 연결은 한 번만 하고, 부를 함수는 항상 최신으로
+  const initialEndRef = useRef(points[points.length - 1]) // 처음부터 경로가 있으면(임시저장 복구) 경로 끝을 보여줘요
   const [status, setStatus] = useState('loading') // loading | ready | noKey | error
   const [level, setLevel] = useState(DEFAULT_LEVEL) // 지도 확대 수준 — 바뀌면 선을 미는 거리를 다시 계산해요
   // 말풍선 자리: markers 는 화면이 다시 그려질 때마다 새 배열일 수 있어서, 좌표 값으로 비교해요 (안 그러면 말풍선이 다시 떠요)
@@ -84,9 +85,13 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
 
         kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
 
-        navigator.geolocation?.getCurrentPosition(({ coords }) => {
-          map.setCenter(new kakao.maps.LatLng(coords.latitude, coords.longitude))
-        })
+        if (initialEndRef.current) {
+          map.setCenter(new kakao.maps.LatLng(initialEndRef.current.lat, initialEndRef.current.lng))
+        } else {
+          navigator.geolocation?.getCurrentPosition(({ coords }) => {
+            map.setCenter(new kakao.maps.LatLng(coords.latitude, coords.longitude))
+          })
+        }
 
         setStatus('ready')
       })
