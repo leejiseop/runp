@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import useWakeLock from '@/hooks/useWakeLock'
 import styles from './RunCountdown.module.css'
 
 const TICK_MS = 100 // 숫자가 바뀌는 순간을 놓치지 않을 만큼 자주 확인해요
@@ -12,6 +13,7 @@ const TICK_MS = 100 // 숫자가 바뀌는 순간을 놓치지 않을 만큼 자
  * @param onDone    카운트다운이 끝났을 때 한 번 불러요
  */
 export default function RunCountdown({ endsAtMs, onDone }) {
+  useWakeLock() // 카운트다운 중에도 화면이 꺼지지 않게 (지원하지 않는 브라우저는 조용히 넘어가요)
   const [now, setNow] = useState(() => Date.now())
   const secondsLeft = Math.max(0, Math.ceil((endsAtMs - now) / 1000))
 
