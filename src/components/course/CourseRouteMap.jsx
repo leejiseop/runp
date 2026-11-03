@@ -5,7 +5,7 @@ import styles from './CourseRouteMap.module.css'
 
 const STATUS_MESSAGES = {
     loading: '지도를 불러오는 중이에요...',
-    nokey: '카카오맵 키가 없어요.',
+    noKey: '카카오맵 키가 없어요.',
     error: '지도를 불러오지 못했어요.',
 }
 
@@ -16,14 +16,17 @@ const STATUS_MESSAGES = {
  * - 경로 전체가 하눈에 보이게 지도범위 맞춤
  * - 지도 위에서 마우스 휠·손가락·+/- 버튼으로 확대·축소하고, 끌어서 옮길 수 있음
  * - 출발점만 파란 점 + "출발" 말풍선으로 표시 (코스 선·모집하기 버튼과 같은 색)
+ * - 지도를 못 불러오면(키 없음, SDK 로드 실패) 코스 썸네일을 대신 보여줌. 썸네일도 없거나 깨지면 안내 문구
  * - @param path [{latitude, longitude}] 코스 상세 API의 path (GPS 순서 그대로)
+ * - @param thumbnailUrl 코스 썸네일 주소 (코스 상세 API의 courseThumbnail, 없을 수 있음)
  */
 
-export default function CourseRouteMap({ path }) {
+export default function CourseRouteMap({ path, thumbnailUrl }) {
     const containerRef = useRef(null) // 지도를 넣을 div
     const mapRef = useRef(null) // 만들어진 kakao.maps.Map
     const drawnRef = useRef([]) // 지금 지도에 그려진 선·출발점 (다시 그릴 때 지우려고 보관)
     const [status, setStatus] = useState('loading') // loading | ready | noKey | error
+    const [isThumbnailBroken, setIsThumbnailBroken] = useState(false) // 썸네일 이미지를 못 불러옴
     const [level, setLevel] = useState(null) // 지도 확대 수준 — 바뀌면 선을 미는 거리를 다시 계산
 
     // 서버 좌표 { latitude, longitude } -> 화면 좌표 { lat, lng }
@@ -98,10 +101,16 @@ export default function CourseRouteMap({ path }) {
         drawnRef.current = [line, startDot, startLabel]
     }, [points, level, status])
 
+    const isMapFailed = status === 'noKey' || status === 'error'
+    const showThumbnail = isMapFailed && thumbnailUrl && !isThumbnailBroken
+
     return (
         <div className={styles.wrap}>
             <div ref={containerRef} className={styles.map} />
-            {status !== 'ready' && <p className={styles.status}>{STATUS_MESSAGES[status]}</p>}
+            {showThumbnail && (
+                <img src={thumbnailUrl} alt="코스 경로" className={styles.thumbnail} onError={() => setIsThumbnailBroken(true)} />
+            )}
+            {status !== 'ready' && !showThumbnail && <p className={styles.status}>{STATUS_MESSAGES[status]}</p>}
         </div>
     )
 }
