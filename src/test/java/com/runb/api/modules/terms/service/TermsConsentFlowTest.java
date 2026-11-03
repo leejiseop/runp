@@ -4,6 +4,7 @@ import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.modules.auth.service.SignupEmailService;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
 import com.runb.api.modules.member.dto.MemberSignupResponse;
 import com.runb.api.modules.member.entity.Member;
@@ -58,6 +59,10 @@ class TermsConsentFlowTest {
     // 관리자 id 는 설정(admin.member-ids)에서 읽는데 테스트 회원 id 는 미리 알 수 없어서 mock 으로 바꾼다.
     @MockitoBean
     private AdminValidator adminValidator;
+
+    // 회원가입 이메일 인증은 Redis 를 쓰는데 테스트에는 Redis 가 없어서 mock 으로 바꾼다 (인증을 마친 것으로 본다).
+    @MockitoBean
+    private SignupEmailService signupEmailService;
 
     private Member member;
     private Member admin;
@@ -189,7 +194,7 @@ class TermsConsentFlowTest {
     void 회원가입_때_동의한_약관이_동의_내역에_동의_중으로_보인다() {
         // 예전 화면처럼 개인정보 처리방침을 함께 보내도 가입된다
         MemberSignupResponse signed = memberService.signup(new MemberSignupRequest(
-                "terms_signup", "runP@1234", "terms_signup@test.com", "010-1234-5678",
+                "terms_signup", "runP@1234", "terms_signup@test.com", "verified-token", "010-1234-5678",
                 List.of(TermsType.SERVICE, TermsType.PRIVACY_POLICY)
         ));
 
@@ -209,7 +214,7 @@ class TermsConsentFlowTest {
     @Test
     void 회원가입_때_필수_약관에_동의하지_않으면_400() {
         assertThatThrownBy(() -> memberService.signup(new MemberSignupRequest(
-                "terms_signup", "runP@1234", "terms_signup@test.com", "010-1234-5678",
+                "terms_signup", "runP@1234", "terms_signup@test.com", "verified-token", "010-1234-5678",
                 List.of(TermsType.LOCATION)
         )))
                 .isInstanceOf(BadRequestException.class)

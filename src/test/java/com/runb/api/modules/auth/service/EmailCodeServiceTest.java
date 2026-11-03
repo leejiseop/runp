@@ -164,6 +164,45 @@ class EmailCodeServiceTest {
                 .hasMessage("인증번호가 올바르지 않습니다.");
     }
 
+    // ---- 회원가입 이메일 인증 ----
+
+    @Test
+    void 회원가입_인증번호는_찾을_회원이_없어도_메일로_보낸다() {
+        when(emailCodeRepository.startCooldown(EmailCodePurpose.SIGNUP, EMAIL, EmailCodeService.RESEND_COOLDOWN)).thenReturn(true);
+        when(emailCodeRepository.increaseDailyCount(EMAIL, LocalDate.of(2026, 10, 30))).thenReturn(1L);
+
+        EmailCodeSentResponse response = emailCodeService.sendForSignup(EMAIL);
+
+        assertThat(response).isEqualTo(new EmailCodeSentResponse(300, 60));
+        ArgumentCaptor<EmailCode> saved = ArgumentCaptor.forClass(EmailCode.class);
+        verify(emailCodeRepository).save(eq(EmailCodePurpose.SIGNUP), eq(EMAIL), saved.capture(), eq(Duration.ofMinutes(5)));
+        assertThat(saved.getValue().memberId()).isNull();
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(emailSender).send(eq(EMAIL), eq("[런팟] 회원가입 인증번호"), body.capture());
+        assertThat(body.getValue()).contains(saved.getValue().code());
+    }
+
+    @Test
+    void 회원가입_인증번호가_맞으면_회원이_없어도_통과하고_인증번호를_지운다() {
+        when(emailCodeRepository.find(EmailCodePurpose.SIGNUP, EMAIL)).thenReturn(Optional.of(new EmailCode(null, "123456")));
+        when(emailCodeRepository.delete(EmailCodePurpose.SIGNUP, EMAIL)).thenReturn(true);
+
+        emailCodeService.verifyForSignup(EMAIL, "123456");
+
+        verify(emailCodeRepository).delete(EmailCodePurpose.SIGNUP, EMAIL);
+    }
+
+    @Test
+    void 회원가입_인증번호도_틀리면_400_이고_틀린_횟수를_올린다() {
+        when(emailCodeRepository.find(EmailCodePurpose.SIGNUP, EMAIL)).thenReturn(Optional.of(new EmailCode(null, "123456")));
+        when(emailCodeRepository.increaseFailedCount(EmailCodePurpose.SIGNUP, EMAIL, EmailCodeService.CODE_TTL)).thenReturn(1L);
+
+        assertThatThrownBy(() -> emailCodeService.verifyForSignup(EMAIL, "654321"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("인증번호가 올바르지 않습니다.");
+        verify(emailCodeRepository, never()).delete(EmailCodePurpose.SIGNUP, EMAIL);
+    }
+
     @Test
     void 같은_인증번호를_다른_요청이_먼저_썼으면_400() {
         when(emailCodeRepository.find(PURPOSE, EMAIL)).thenReturn(Optional.of(new EmailCode(1L, "123456")));

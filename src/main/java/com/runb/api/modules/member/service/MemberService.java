@@ -3,7 +3,9 @@ package com.runb.api.modules.member.service;
 import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.NotFoundException;
+import com.runb.api.modules.auth.oauth.OAuthProvider;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.SignupEmailService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
@@ -11,7 +13,9 @@ import com.runb.api.modules.member.dto.MemberSignupResponse;
 import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.dto.PasswordChangeRequest;
 import com.runb.api.modules.member.entity.Member;
+import com.runb.api.modules.member.entity.MemberSocialAccount;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.member.repository.MemberSocialAccountRepository;
 import com.runb.api.modules.terms.entity.TermsType;
 import com.runb.api.modules.terms.service.MemberTermsService;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -31,18 +36,22 @@ import java.util.UUID;
 public class MemberService {
 
     private final MemberRepository memberRepository;
+    private final MemberSocialAccountRepository memberSocialAccountRepository;
     private final MannerscoreRepository mannerscoreRepository;
     private final MemberTermsService memberTermsService;
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
+    private final SignupEmailService signupEmailService;
 
     /**
-     * 회원가입: 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 매너 점수 초기값 저장 → 약관 동의 저장
+     * 회원가입: 이메일 인증 확인 → 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 매너 점수 초기값 저장 → 약관 동의 저장
      * 약관 동의 저장이 실패하면 회원 저장도 함께 취소된다.
+     * 이메일 인증을 받는 이유는 SignupEmailService 참고 (소셜 로그인 자동 연동).
      */
     @Transactional
     public MemberSignupResponse signup(MemberSignupRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
+        signupEmailService.checkVerified(email, request.emailVerificationToken());
 
         if (memberRepository.existsByLoginIdAndDeletedAtIsNull(request.loginId())) {
             throw new ConflictException("이미 사용 중인 아이디입니다.");
@@ -61,14 +70,23 @@ public class MemberService {
 
         // 매너 점수 초기값 (좋아요 20, 싫어요 20, 점수 100)
         mannerscoreRepository.save(Mannerscore.createDefault(savedMember));
-
-        //삼항 연산자 동작:
-        Set<TermsType> agreedTypes = request.agreedTerms().isEmpty()// 약관을 하나도 동의하지 않은 경우 (isEmpty()가 true):
-                ? EnumSet.noneOf(TermsType.class)
-                : EnumSet.copyOf(request.agreedTerms()); //동의한 약관이 있는 경우 (isEmpty()가 false). EnumSet.copyOf(...) : 사용자가 동의한 약관들을 복사해서 EnumSet으로 만듭니다.
-        memberTermsService.agreeOnSignup(savedMember, agreedTypes);// 약관 동의
+        memberTermsService.agreeOnSignup(savedMember, toTermsTypes(request.agreedTerms()));// 약관 동의
+        signupEmailService.markUsed(request.emailVerificationToken());
 
         return MemberSignupResponse.from(savedMember);
+    }
+
+    /**
+     * 소셜 로그인으로 가입 (OAuthAccountService 가 부른다): 비밀번호·휴대폰 없이 회원 저장 → 매너 점수 초기값 → 약관 동의
+     * 같은 이메일 회원이 있으면 부르는 쪽에서 가입 대신 연동하므로, 여기서는 동시 가입만 DB unique 인덱스로 막는다.
+     * @param email 소문자로 바꾼 이메일
+     */
+    @Transactional
+    public Member socialSignup(OAuthProvider provider, String email, List<TermsType> agreedTerms) {
+        Member savedMember = saveMember(Member.socialSignup(provider.loginIdPrefix(), email));
+        mannerscoreRepository.save(Mannerscore.createDefault(savedMember));
+        memberTermsService.agreeOnSignup(savedMember, toTermsTypes(agreedTerms));
+        return savedMember;
     }
 
     /**
@@ -82,6 +100,9 @@ public class MemberService {
         Member member = memberRepository.findByIdAndDeletedAtIsNull(memberId)
                 .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
 
+        if (!member.hasPassword()) {
+            throw new BadRequestException("소셜 로그인으로 가입한 회원은 현재 비밀번호가 없습니다. 비밀번호 찾기로 비밀번호를 정해 주세요.");
+        }
         if (!passwordEncoder.matches(request.currentPassword(), member.getPassword())) {
             throw new BadRequestException("현재 비밀번호가 올바르지 않습니다.");
         }
@@ -93,9 +114,10 @@ public class MemberService {
     }
 
     /**
-     * 회원 탈퇴: 비밀번호 확인 → 개인정보 마스킹 + soft delete → 로그인 토큰(refresh token) 삭제
+     * 회원 탈퇴: 비밀번호 확인 → 개인정보 마스킹 + soft delete → 소셜 계정 연동 해제 → 로그인 토큰(refresh token) 삭제
      * 기획서 9장 "민감정보는 마스킹 처리하고, 데이터는 삭제하지 않는다" — 작성한 코스·후기·매너점수 등은 그대로 둔다.
      * 비밀번호가 틀리면 401 이 아니라 400 (401 은 프론트가 access token 만료로 보고 재발급을 시도한다)
+     * 소셜 로그인으로 가입해 비밀번호가 없는 회원은 확인할 비밀번호가 없어서 로그인 상태만으로 탈퇴한다.
      * 이미 발급된 access token 은 남은 수명(최대 30분) 동안 살아 있지만, 탈퇴한 회원은 재발급·로그인이 되지 않는다.
      */
     @Transactional
@@ -103,11 +125,19 @@ public class MemberService {
         Member member = memberRepository.findByIdAndDeletedAtIsNull(memberId)
                 .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
 
-        if (!passwordEncoder.matches(request.password(), member.getPassword())) {
-            throw new BadRequestException("비밀번호가 올바르지 않습니다.");
+        if (member.hasPassword()) {
+            if (request.password() == null || request.password().isBlank()) {
+                throw new BadRequestException("비밀번호를 입력해 주세요.");
+            }
+            if (!passwordEncoder.matches(request.password(), member.getPassword())) {
+                throw new BadRequestException("비밀번호가 올바르지 않습니다.");
+            }
         }
 
         member.withdraw(passwordEncoder.encode(UUID.randomUUID().toString()));
+        // 같은 소셜 계정으로 다시 가입할 수 있게 연동도 지운다.
+        memberSocialAccountRepository.findAllByMemberIdAndDeletedAtIsNull(memberId)
+                .forEach(MemberSocialAccount::withdraw);
         authService.logout(memberId);
     }
 
@@ -118,5 +148,10 @@ public class MemberService {
         } catch (DataIntegrityViolationException e) {
             throw new ConflictException("이미 사용 중인 아이디 또는 이메일입니다.");
         }
+    }
+
+    // 중복으로 보낸 약관은 한 번만 넘긴다. EnumSet.copyOf 는 빈 목록을 받지 못해서 따로 처리한다.
+    private static Set<TermsType> toTermsTypes(List<TermsType> agreedTerms) {
+        return agreedTerms.isEmpty() ? EnumSet.noneOf(TermsType.class) : EnumSet.copyOf(agreedTerms);
     }
 }

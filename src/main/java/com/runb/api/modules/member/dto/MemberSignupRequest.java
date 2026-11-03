@@ -28,6 +28,10 @@ public record MemberSignupRequest(
         @Size(max = 255, message = "이메일은 255자 이하여야 합니다.")
         String email,
 
+        // 이 이메일로 인증번호를 확인하고 받은 토큰 (POST /api/auth/signup-email/verify). 30분 동안 쓸 수 있다.
+        // 이메일 인증을 꺼 두었으면(signup.email-verification-enabled=false) 보내지 않아도 된다. 확인은 SignupEmailService.checkVerified
+        String emailVerificationToken,
+
         // 010-1234-5678 / 01012345678 모두 허용, 저장할 때는 숫자만 남긴다.
         @NotBlank(message = "휴대폰 번호를 입력해 주세요.")
         @Pattern(regexp = "^01[016789]-?\\d{4}-?\\d{4}$", message = "휴대폰 번호 형식이 올바르지 않습니다.")
@@ -38,7 +42,7 @@ public record MemberSignupRequest(
         List<@NotNull TermsType> agreedTerms
 ) {
 
-    // 비밀번호가 로그에 남지 않도록 toString 에서 가린다.
+    // 비밀번호·이메일 인증 토큰이 로그에 남지 않도록 toString 에서 가린다.
     @Override
     public String toString() {
         return "MemberSignupRequest[loginId=" + loginId + ", email=" + email + ", agreedTerms=" + agreedTerms + "]";

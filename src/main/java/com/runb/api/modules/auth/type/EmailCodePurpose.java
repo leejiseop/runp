@@ -12,7 +12,8 @@ import lombok.RequiredArgsConstructor;
 public enum EmailCodePurpose {
 
     FIND_LOGIN_ID("find-login-id", "아이디 찾기"),
-    RESET_PASSWORD("reset-password", "비밀번호 찾기");
+    RESET_PASSWORD("reset-password", "비밀번호 찾기"),
+    SIGNUP("signup", "회원가입"); // 메일 제목: "[런팟] 회원가입 인증번호"
 
     private final String key;   // Redis 키에 들어가는 이름
     private final String title; // 메일 제목·본문에 들어가는 이름
