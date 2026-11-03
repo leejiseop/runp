@@ -32,6 +32,21 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
     @Query("SELECT c FROM Crew c WHERE c.id = :crewId AND c.deletedAt IS NULL")
     Optional<Crew> findActiveByIdForUpdate(@Param("crewId") Long crewId);
 
+    /**
+     * [회원 탈퇴용] 이 회원이 참가 중인 삭제되지 않은 모임을 모두 쓰기 잠금을 걸고 조회
+     * 여러 모임을 한 번에 잠그므로, 동시에 탈퇴하는 회원끼리 교착이 생기지 않도록 모임 ID 순서로 잠근다
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c FROM Crew c
+            WHERE c.deletedAt IS NULL
+              AND c.id IN (
+                  SELECT p.crew.id FROM CrewParticipant p
+                  WHERE p.member.id = :memberId AND p.canceledAt IS NULL)
+            ORDER BY c.id ASC
+            """)
+    List<Crew> findJoinedCrewsForUpdate(@Param("memberId") Long memberId);
+
     /*
      * 모임 목록 조회(GET /api/crews/crewsList)의 공통 조각. 출발 일시순·거리순 쿼리와 개수 쿼리가 같이 쓴다
      *

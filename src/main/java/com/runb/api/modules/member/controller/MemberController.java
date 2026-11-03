@@ -61,7 +61,7 @@ public class MemberController {
     /**
      * 회원 탈퇴 (access token 필요)
      * 요청: DELETE /api/members/me (본문: { "password": "..." })
-     * 응답: HTTP 204, 본문 없음 — 개인정보는 마스킹되고 로그인이 끊긴다. 작성한 코스·후기 등은 남는다.
+     * 응답: HTTP 204, 본문 없음 — 참가 중인 모임에서 모두 나가고, 개인정보는 마스킹되고 로그인이 끊긴다. 작성한 코스·후기 등은 남는다.
      * 실패: HTTP 400 (비밀번호가 틀림)
      */
     @DeleteMapping("/me")
