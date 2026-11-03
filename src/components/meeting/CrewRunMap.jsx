@@ -37,6 +37,7 @@ const readToken = (name) => getComputedStyle(document.documentElement).getProper
  * @param pauseRadiusM     멈춘 곳 반경 원 반지름 (m)
  * @param travelled        지나온 경로 [{ lat, lng }] (준비 단계는 빈 배열)
  * @param currentPosition  내 현재 위치 { lat, lng } | null
+ * @param locked           true면 지도를 끌거나 확대·축소할 수 없고 [코스 전체 보기]도 숨겨요 (화면 잠금 — GPS 기록 화면 지도와 같아요)
  */
 export default function CrewRunMap(props) {
   // 지도 안에서 예상하지 못한 에러가 나도 러닝 화면 전체가 멈추지 않게, 지도만 지나온 경로 지도로 대신해요
@@ -82,6 +83,7 @@ function KakaoCrewRunMap({
   pauseRadiusM = null,
   travelled,
   currentPosition,
+  locked = false,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -231,6 +233,14 @@ function KakaoCrewRunMap({
       : null
   }, [status, travelled])
 
+  // 화면 잠금: 손으로 지도를 움직일 수 없게 (선·마커 갱신은 그대로)
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map) return
+    map.setDraggable(!locked)
+    map.setZoomable(!locked)
+  }, [status, locked])
+
   // 4) 내 위치 ("나" 마커) — 지도를 따라 움직이지는 않아요
   useEffect(() => {
     const map = mapRef.current
@@ -256,7 +266,7 @@ function KakaoCrewRunMap({
     <div className={styles.wrap}>
       <div ref={containerRef} className={styles.map} />
       {status === 'loading' && <p className={styles.status}>{STATUS_MESSAGES.loading}</p>}
-      {status === 'ready' && (
+      {status === 'ready' && !locked && (
         <div className={styles.fitButton}>
           <IconButton icon="route" label="코스 전체 보기" onClick={fitCourse} />
         </div>
