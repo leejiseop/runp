@@ -6,7 +6,7 @@ export const START_DOT_TOUCH_PX = 15 // 출발 지점 점을 터치해도 순환
 export const MAX_DRAW_POINTS = 20 // 찍을 수 있는 지점 개수 상한 (경로 API 호출 횟수 제한). 순환 코스로 출발 지점에 잇는 터치는 개수에 안 세요
 export const MAX_SEGMENT_KM = 3 // 구간 하나(지점 → 지점)의 경로가 이보다 길면 터치 취소
 export const MIN_DRAW_COURSE_KM = 1 // 코스로 만들 수 있는 최소 거리
-export const MAX_DRAW_COURSE_KM = 30 // 코스 총거리 상한 — 넘으면 경로를 더 요청하지 않아요 (서버로 보낼 경로 좌표가 너무 많아지지 않도록)
+export const MAX_DRAW_COURSE_KM = 40 // 코스 총거리 상한 — 넘으면 경로를 더 요청하지 않아요 (서버로 보낼 경로 좌표가 너무 많아지지 않도록)
 
 // 경로 요청 실패 안내 (key: useCourseDrawer 의 routeError)
 export const ROUTE_ERROR_MESSAGES = {
