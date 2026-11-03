@@ -2,6 +2,7 @@ import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route,
 import AppLayout from '@/components/layout/AppLayout'
 import RequireLocationConsent from '@/components/layout/RequireLocationConsent'
 import RequireLogin from '@/components/layout/RequireLogin'
+import RequireNoCourseDraftBackup from '@/components/layout/RequireNoCourseDraftBackup'
 import ScrollToTop from '@/components/layout/ScrollToTop'
 // 하단 탭 화면들(홈, 코스 목록 등)을 그리는 컴포넌트 (dev 병합 중 빠져서 다시 추가)
 import TabPanels from '@/components/layout/TabPanels'
@@ -9,6 +10,7 @@ import TabPanels from '@/components/layout/TabPanels'
 // AuthPage, CourseCreatePage 는 TabPanels.jsx 에서 불러오므로 여기서는 지움
 import { PATHS, TAB_ROOT_PATHS } from '@/constants/navigation'
 import FindAccountPage from '@/pages/auth/FindAccountPage'
+import KakaoCallbackPage from '@/pages/auth/KakaoCallbackPage'
 import CourseDetailPage from '@/pages/course/CourseDetailPage'
 import CourseDrawPage from '@/pages/course/CourseDrawPage'
 import CourseGpsReadyPage from '@/pages/course/CourseGpsReadyPage'
@@ -65,16 +67,20 @@ const router = createBrowserRouter(
       {/* 하위 화면: 페이지에서 <SubHeader /> 사용 */}
       <Route element={<AppLayout showHeader={false} />}>
         <Route path={PATHS.FIND_ACCOUNT} element={<FindAccountPage />} />
+        <Route path={PATHS.KAKAO_CALLBACK} element={<KakaoCallbackPage />} />
         <Route path={PATHS.COURSE_DETAIL} element={<CourseDetailPage />} />
         {/* 코스 생성 하위 화면도 로그인 필요 (주소로 바로 들어오는 경우 대비) */}
         <Route element={<RequireLogin />}>
-          <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
-          <Route element={<RequireLocationConsent />}>
-             <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
-             <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+          {/* 임시저장이 있는데 새로고침 등으로 경로가 사라졌으면 코스 생성 탭에서 이어할지 물어봐요 */}
+          <Route element={<RequireNoCourseDraftBackup />}>
+            <Route path={PATHS.COURSE_DRAW} element={<CourseDrawPage />} />
+            <Route element={<RequireLocationConsent />}>
+              <Route path={PATHS.COURSE_GPS_READY} element={<CourseGpsReadyPage />} />
+              <Route path={PATHS.COURSE_GPS_RECORD} element={<CourseGpsRecordPage />} />
+            </Route>
+            <Route path={PATHS.COURSE_GPS_RESULT} element={<CourseGpsResultPage />} />
+            <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
           </Route>
-          <Route path={PATHS.COURSE_GPS_RESULT} element={<CourseGpsResultPage />} />
-          <Route path={PATHS.COURSE_CONFIRM} element={<CourseConfirmPage />} />
         </Route>
         <Route path={PATHS.MEETING_CREATE} element={<MeetingCreatePage />} />
         <Route path={PATHS.MEETING_ROOM} element={<MeetingRoomPage />} />

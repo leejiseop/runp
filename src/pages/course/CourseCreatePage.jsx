@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { PageTitle } from '@/components/common'
+import { Button, Modal, PageTitle } from '@/components/common'
 import Icon from '@/components/icons/Icon'
 import LocationConsentModal from '@/components/terms/LocationConsentModal'
 import { PATHS } from '@/constants/navigation'
+import { RESUME_RADIUS_M } from '@/hooks/useGpsCourseRecorder'
 import useLocationConsent from '@/hooks/useLocationConsent'
-import useCourseDraftStore from '@/stores/useCourseDraftStore'
+import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
+import { clearCourseDraftBackup, loadCourseDraftBackup } from '@/utils/courseDraftBackup'
+import { getTotalDistanceKm } from '@/utils/geo'
 import styles from './CourseCreatePage.module.css'
 
 // needsLocation: 내 위치를 쓰는 방법 → 위치기반서비스 이용약관에 동의해야 시작할 수 있어요
@@ -25,17 +28,46 @@ const METHOD_OPTIONS = [
   },
 ]
 
-/** 코스 생성 탭: 만드는 방법 선택 */
+/** 임시저장 요약: "1.24km · 11월 3일 오후 2:30" */
+const getBackupSummary = (backup) => {
+  const distanceKm = backup.method === 'gps' ? getTotalDistanceKm(backup.points) : getDrawDistanceKm(backup.segments)
+  const savedAt = new Date(backup.savedAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return `${distanceKm.toFixed(2)}km · ${savedAt}`
+}
+
+/**
+ * 코스 생성 탭: 만드는 방법 선택
+ * 만들던 코스의 임시저장이 있으면 먼저 이어할지 물어봐요 (utils/courseDraftBackup.js).
+ * 안내창을 닫아도 임시저장은 남아요 — 방법을 고르면 다시 물어봐서, 모르고 덮어쓰지 않게 해요
+ */
 export default function CourseCreatePage() {
   const navigate = useNavigate()
   const resetDraft = useCourseDraftStore((state) => state.reset)
   const locationConsent = useLocationConsent()
   const [consentTarget, setConsentTarget] = useState(null) // 동의 후 이동할 주소
+  const restoreDraft = useCourseDraftStore((state) => state.restore)
+  const [backup, setBackup] = useState(loadCourseDraftBackup) // 이어할 수 있는 임시저장
+  const [isBackupPromptOpen, setIsBackupPromptOpen] = useState(true)
+
+  const resumeBackup = () => {
+    restoreDraft(backup)
+    navigate(backup.method === 'gps' ? PATHS.COURSE_GPS_RECORD : PATHS.COURSE_DRAW)
+  }
+  const discardBackup = () => {
+    clearCourseDraftBackup()
+    resetDraft()
+    setBackup(null)
+  }
 
   // 새로 만들기 시작: 이전에 그리던 경로 비우기
   // 위치 동의가 필요하면 이 화면에서 동의 모달을 띄우고, 동의하면 이어서 이동해요
   // (동의 여부를 아직 불러오는 중이거나 실패했으면 그대로 이동하고, 다음 화면의 RequireLocationConsent 가 다시 확인해요)
   const handleSelect = (event, option) => {
+    if (backup) {
+      event.preventDefault()
+      setIsBackupPromptOpen(true)
+      return
+    }
     if (option.needsLocation && locationConsent.status === 'needed') {
       event.preventDefault()
       setConsentTarget(option.to)
@@ -63,6 +95,34 @@ export default function CourseCreatePage() {
           </li>
         ))}
       </ul>
+
+      {backup && (
+        <Modal
+          open={isBackupPromptOpen}
+          onClose={() => setIsBackupPromptOpen(false)}
+          title={backup.method === 'gps' ? '기록 중이던 코스가 있어요' : '그리던 코스가 있어요'}
+          footer={
+            <div className={styles.backupButtons}>
+              <Button variant="outline" fullWidth onClick={discardBackup}>
+                새로 시작
+              </Button>
+              <Button fullWidth onClick={resumeBackup}>
+                이어하기
+              </Button>
+            </div>
+          }
+        >
+          <p className={styles.backupText}>
+            {getBackupSummary(backup)}
+            {backup.method === 'gps' && (
+              <>
+                <br />
+                일시정지 상태로 이어져요. 마지막 지점 {RESUME_RADIUS_M}m 안에서 재시작할 수 있어요.
+              </>
+            )}
+          </p>
+        </Modal>
+      )}
 
       <LocationConsentModal
         open={consentTarget !== null}

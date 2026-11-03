@@ -35,6 +35,7 @@ import { toTagRequest } from '@/utils/tag'
 import {IMAGE_ACCEPT, IMAGE_PURPOSE} from "@/constants/image" // 업로드 용도(course, course-thumbnail)와 허용 형식
 import {PATHS} from '@/constants/navigation'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
+import {clearCourseDraftBackup} from "@/utils/courseDraftBackup"  // 등록이 끝나면 임시저장 지우기
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
 import {getTotalDistanceKm} from '@/utils/geo'
 import {createRouteThumbnailFile, getRunTimes, refineRunPath, toDrawCoursePath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 시작·종료 시각, 좌표 정제, 그린 경로 변환
@@ -162,6 +163,7 @@ export default function CourseConfirmPage() {
             })
 
             // 9. 서버 응답을 화면에 -> 결과 창에 자치구/완주 수 표시
+            clearCourseDraftBackup()
             setCreatedCourse(course)
         } catch (error) {
             // 서버 에러 message(예: COURSE_LOCATION_NOT_FOUND -> 화면 문구, 표에 없으면 기본 문구)
@@ -211,6 +213,7 @@ export default function CourseConfirmPage() {
             })
 
             // 5. 서버 응답을 화면에
+            clearCourseDraftBackup()
             setCreatedCourse(course)
         } catch (error) {
             setErrorMessage(getErrorMessage(error, DRAW_COURSE_ERROR_MESSAGES, '코스를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'))

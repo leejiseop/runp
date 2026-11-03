@@ -1,0 +1,12 @@
+/* 회원가입 이메일 칸 + 인증번호 */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 서버에서 거절했을 때 문구 (이미 가입된 이메일, 인증번호가 틀림 등) */
+.error {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}

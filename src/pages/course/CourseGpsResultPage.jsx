@@ -33,6 +33,7 @@ import useCourseDraftStore from '@/stores/useCourseDraftStore'
 import { formatElapsed, formatPace } from '@/utils/format'
 import { getTotalDistanceKm } from '@/utils/geo'
 import { getTodayDotString } from '@/utils/review'
+import { clearCourseDraftBackup } from "@/utils/courseDraftBackup" // 저장이 끝나면 임시저장 지우기
 import { getRunTimes, refineRunPath } from "@/utils/gpsCourse" // 시작·종료 시각, 좌표 정제
 import styles from './CourseGpsResultPage.module.css'
 
@@ -129,6 +130,7 @@ export default function CourseGpsResultPage() {
         elapsedSec,
       })
 
+      clearCourseDraftBackup()
       setRecord(result) // 서버 응답을 화면에 보여주는 용도 -> 결과 창이 열림
     } catch (error) {
       // 서버 에러 message(예: NOT_SAME_COURSE) -> 화면 문구, 표에 없으면 기본 문구

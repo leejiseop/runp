@@ -57,3 +57,16 @@
   flex-shrink: 0;
   color: var(--color-text-disabled);
 }
+
+/* 임시저장 복구 안내창 */
+.backupText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
+
+.backupButtons {
+  display: flex;
+  gap: var(--space-2);
+}

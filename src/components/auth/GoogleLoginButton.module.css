@@ -1,0 +1,13 @@
+/* 구글이 그려 주는 버튼을 가운데에 둬요 */
+.button {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+/* 요청 중에는 다시 누르지 못하게 */
+.disabled {
+  pointer-events: none;
+  opacity: 0.5;
+}
