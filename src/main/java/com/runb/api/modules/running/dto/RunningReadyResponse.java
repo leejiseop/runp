@@ -12,7 +12,8 @@ import java.time.OffsetDateTime;
  * @param finishDeadlineAt    마감 시각 (약속 + 4시간). 이 시각까지 시작·종료할 수 있다
  * @param startPoint          모임 출발지 — 이 반경 안에서 시작해야 한다
  * @param endPoint            모임 도착지 — 이 반경 안에서 끝내야 완주로 인정한다
- * @param allowedRadiusMeters 출발·도착 반경 (m)
+ * @param allowedRadiusMeters 출발 반경 (m) — 이 안에서 시작해야 한다
+ * @param finishRadiusMeters  도착 반경 (m) — 이 안에서 끝내야 완주로 인정한다 (출발보다 넓다)
  * @param serverTime          서버 현재 시각
  * @param myNickname          이 모임에서 내 랜덤 닉네임 (대기화면 참가자 닉네임과 같은 값). 출발 인사 화면용
  */
@@ -25,6 +26,7 @@ public record RunningReadyResponse(
         CoordinateResponse startPoint,
         CoordinateResponse endPoint,
         double allowedRadiusMeters,
+        double finishRadiusMeters,
         OffsetDateTime serverTime,
         String myNickname
 ) {
