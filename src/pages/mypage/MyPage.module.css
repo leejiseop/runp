@@ -12,9 +12,15 @@
   gap: var(--space-4);
 }
 
+/* 이름 자리에 긴 이메일이 올 수 있어서 카드 안에서 줄을 바꿔요 */
+.accountInfo {
+  min-width: 0;
+}
+
 .name {
   font-size: var(--font-size-lg);
   font-weight: 800;
+  overflow-wrap: anywhere;
 }
 
 .sub {

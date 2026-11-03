@@ -1,0 +1,44 @@
+/* 로그인 · 회원가입 폼 아래 소셜 로그인 */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+/* ─── 또는 ─── */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+/* 서버에서 거절했을 때 문구 (토큰 만료, 필수 약관 미동의 등) */
+.error {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+  text-align: center;
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+
+.modalText {
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}

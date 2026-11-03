@@ -12,8 +12,9 @@ import RunRecordCard from '@/components/meeting/RunRecordCard'
 import RunTeammates from '@/components/meeting/RunTeammates'
 import { getErrorMessage } from '@/api/client'
 import { RUNNING_IN_PROGRESS, finishRunning, startRunning } from '@/api/runningRecords'
-import { RUN_ALLOWED_RADIUS_M } from '@/constants/running'
+import { RUN_ALLOWED_RADIUS_M, RUN_FINISH_RADIUS_M } from '@/constants/running'
 import { PATHS, crewRunPath, meetingRoomPath, myRecordsPath } from '@/constants/navigation'
+import useCourseArea from '@/hooks/useCourseArea'
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useActiveRun from '@/hooks/useActiveRun'
 import useCrewRunReady from '@/hooks/useCrewRunReady'
@@ -287,14 +288,13 @@ function RunReady({ ready, receivedAt, course, runningCrewId, activeRun }) {
 }
 
 const FINISH_TEXT = {
-  DISCARD: { button: '저장하지 않고 끝내기', title: '저장하지 않고 끝낼까요?' },
   COMPLETE: { button: '러닝 완료', title: '러닝을 완료할까요?' },
   OUTSIDE: { button: '여기서 끝내기', title: '여기서 끝낼까요?' },
 }
 
 /**
  * 진행: 거리·시간·페이스 표시, 일시정지·다시 달리기, 종료 (마감 시각이 되면 자동 종료)
- * @param info  { startPoint, endPoint, allowedRadiusMeters } — 시작할 때 저장한 준비 정보
+ * @param info  { startPoint, endPoint, allowedRadiusMeters, finishRadiusMeters } — 시작할 때 저장한 준비 정보
  */
 function RunInProgress({ info, course, run }) {
   const pause = useCrewRunStore((state) => state.pause)
@@ -302,6 +302,7 @@ function RunInProgress({ info, course, run }) {
   const finishRun = useCrewRunStore((state) => state.finishRun)
   const abortRun = useCrewRunStore((state) => state.abortRun)
   const { position, accuracyM, pausePoint, positions, distanceKm, elapsedSec, isPaused, gpsError } = useCrewRunTracker()
+  const courseArea = useCourseArea(run.crewId) // 완주 판정 범위 (실패하면 null → 코스 선만)
   const wakeLockSupported = useWakeLock()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -330,8 +331,9 @@ function RunInProgress({ info, course, run }) {
     wasLockedRef.current = isLocked
   }, [isLocked])
 
-  const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M
-  const finishMode = getFinishMode({ distanceKm, position, endPoint: info.endPoint, radiusM })
+  const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M // 멈춘 곳에서 다시 달릴 수 있는 반경 (출발 반경과 같음)
+  const finishRadiusM = info.finishRadiusMeters ?? RUN_FINISH_RADIUS_M // 도착 반경 (서버 값이 없을 때만 상수)
+  const finishMode = getFinishMode({ position, endPoint: info.endPoint, radiusM: finishRadiusM })
   const distanceToEndM = position ? Math.round(getDistanceM(position, info.endPoint)) : null
   // 일시정지 중에는 멈춘 곳 반경 안에서만 [다시 달리기]가 켜져요 (종료는 위치와 상관없이 가능)
   const resumeAvailability = isPaused
@@ -433,12 +435,13 @@ function RunInProgress({ info, course, run }) {
           </Button>
         )}
 
-        {/* 코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
+        {/* 완주 판정 범위(띠)·코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
         <CrewRunMap
           coursePath={course?.path ?? NO_POINTS}
+          courseArea={courseArea}
           startPoint={info.startPoint}
           endPoint={info.endPoint}
-          endRadiusM={radiusM}
+          endRadiusM={finishRadiusM}
           pausePoint={isPaused ? pausePoint : null}
           pauseRadiusM={radiusM}
           travelled={positions}
@@ -517,9 +520,8 @@ function RunInProgress({ info, course, run }) {
           <p className={styles.summary}>
             지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
             <br />
-            {finishMode === 'DISCARD' && '1km 미만이라 기록이 저장되지 않아요.'}
             {finishMode === 'COMPLETE' && '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'}
-            {finishMode === 'OUTSIDE' && `도착지 ${radiusM}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
+            {finishMode === 'OUTSIDE' && `도착지 ${finishRadiusM}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
           </p>
         </Modal>
       </div>
@@ -578,19 +580,6 @@ function RunResult({ crewId, result }) {
     { label: '평균 페이스', value: result.averagePaceSeconds ? formatPace(result.averagePaceSeconds) : `-'--"` },
   ]
 
-  if (!result.saved) {
-    return (
-      <>
-        <SubHeader title="러닝 결과" />
-        <div className={styles.page}>
-          <EmptyState icon="info" title="기록이 저장되지 않았어요" description="1km 이상 달려야 러닝 기록이 남아요." />
-          <StatGrid items={stats} />
-        </div>
-        {roomButton}
-      </>
-    )
-  }
-
   // 완주 여부는 서버 판정(completionStatus)을 그대로 따라요. 완주면 러닝기록 화면, 아니면 이유와 기록만
   if (result.completionStatus === 'COMPLETED') return <RunCompletedResult result={result} />
 
@@ -603,7 +592,7 @@ function RunResult({ crewId, result }) {
           <h2 className={styles.title}>러닝 기록이 저장됐어요</h2>
           {/* 이유 문구만 도착지 거리로 나눠요 */}
           <p className={styles.meta}>
-            {result.distanceToEndMeters > (result.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M)
+            {result.distanceToEndMeters > (result.finishRadiusMeters ?? RUN_FINISH_RADIUS_M)
               ? `도착지에서 ${result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.`
               : '달린 경로가 코스와 달라 완주로 인정되지 않았어요.'}
           </p>

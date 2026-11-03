@@ -14,7 +14,7 @@ const now = () => Date.now()
  *
  * run: {
  *   crewId, runningRecordId, startedAt, finishDeadlineAt  ← 서버 시작 응답
- *   courseId, startPoint, endPoint, allowedRadiusMeters  ← 시작할 때의 준비 정보
+ *   courseId, startPoint, endPoint, allowedRadiusMeters, finishRadiusMeters  ← 시작할 때의 준비 정보
  *                    진행 화면은 이 값으로 그려서, 새로고침 뒤 준비 정보 API 가 실패해도(마감 뒤 모임 삭제 등) 계속 달릴 수 있어요
  *   startPosition    시작 요청에 보낸 내 위치 (경로가 2개 미만일 때 path 를 채우는 데 써요)
  *   localStartMs     시작 응답을 받은 기기 시각. 마감 시각을 기기 시계로 바꿀 때 써요
@@ -28,7 +28,7 @@ const now = () => Date.now()
  *   positions        지도에 그릴 경로 [{ lat, lng }]
  *   lastPoint        거리 계산의 이전 지점. 다시 달리기를 누르면 비워서 멈춘 동안 이동한 거리는 더하지 않아요
  * }
- * result: { crewId, allowedRadiusMeters, courseId, positions, ...서버 종료 응답 } 또는 { crewId, errorMessage } (종료를 마무리하지 못한 경우)
+ * result: { crewId, finishRadiusMeters, courseId, positions, ...서버 종료 응답 } 또는 { crewId, errorMessage } (종료를 마무리하지 못한 경우)
  *   courseId·positions 는 완주 결과 화면의 지도(코스 선 + 달린 선)와 공유 이미지에 써요
  */
 const useCrewRunStore = create(
@@ -38,7 +38,7 @@ const useCrewRunStore = create(
       result: null,
 
       // startPosition: 시작 요청에 보낸 내 위치 { lat, lng } — 경로 좌표가 2개보다 적을 때 종료 요청의 path 를 채우는 데 써요
-      // ready: 준비 정보 { courseId, startPoint, endPoint, allowedRadiusMeters } — 진행 화면 지도·도착 판정용으로 같이 저장해요
+      // ready: 준비 정보 { courseId, startPoint, endPoint, allowedRadiusMeters, finishRadiusMeters } — 진행 화면 지도·도착 판정용으로 같이 저장해요
       startRun: (response, startPosition, ready) => {
         const localStartMs = now()
         set({
@@ -52,6 +52,7 @@ const useCrewRunStore = create(
             startPoint: ready.startPoint,
             endPoint: ready.endPoint,
             allowedRadiusMeters: ready.allowedRadiusMeters,
+            finishRadiusMeters: ready.finishRadiusMeters,
             startPosition,
             localStartMs,
             timerStartMs: localStartMs + RUN_COUNTDOWN_SEC * 1000,
@@ -104,7 +105,7 @@ const useCrewRunStore = create(
           run: null,
           result: {
             crewId: run?.crewId ?? response.crewId,
-            allowedRadiusMeters: run?.allowedRadiusMeters,
+            finishRadiusMeters: run?.finishRadiusMeters,
             courseId: run?.courseId ?? null,
             positions: run?.positions ?? [],
             ...response,

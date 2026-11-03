@@ -67,6 +67,9 @@ const useCourseDraftStore = create((set) => ({
       return { anchors, segments, isLoop: false, points: segments.length > 0 ? mergeSegments(segments) : anchors }
     }),
 
+  // 임시저장에서 복구 (utils/courseDraftBackup.js → 코스 생성의 [이어하기])
+  restore: ({ points, isLoop, elapsedSec = 0, anchors = [], segments = [] }) => set({ points, isLoop, elapsedSec, anchors, segments }),
+
   reset: () => set({ points: [], elapsedSec: 0, anchors: [], segments: [], isLoop: false }), // 새로 만들기 시작할 때 초기화
 }))
 

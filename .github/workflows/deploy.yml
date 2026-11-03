@@ -35,6 +35,12 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
           VITE_KAKAO_MAP_KEY: ${{ secrets.VITE_KAKAO_MAP_KEY }}
+          # 구글 로그인 버튼. 비밀값이 아니라 vars 로 둔다. 비어 있으면 버튼만 보이지 않는다.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          # 카카오 로그인 버튼. 비밀값이 아니라 vars 로 둔다. 비어 있으면 버튼만 보이지 않는다.
+          VITE_KAKAO_REST_API_KEY: ${{ vars.VITE_KAKAO_REST_API_KEY }}
+          # 회원가입 이메일 인증 단계 ('true' 일 때만). 백엔드 SIGNUP_EMAIL_VERIFICATION_ENABLED 와 같이 켠다.
+          VITE_SIGNUP_EMAIL_VERIFICATION: ${{ vars.VITE_SIGNUP_EMAIL_VERIFICATION }}
           VITE_MAP_TILES_URL: ${{ vars.VITE_MAP_TILES_URL }}
         run: |
           [ -n "$VITE_API_BASE_URL" ] || { echo "::error::Environment variable VITE_API_BASE_URL 가 없습니다"; exit 1; }

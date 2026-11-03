@@ -1,6 +1,6 @@
 import {
   RUN_ALLOWED_RADIUS_M,
-  RUN_MIN_SAVE_DISTANCE_M,
+  RUN_FINISH_RADIUS_M,
   RUN_PATH_MAX_POINTS,
   RUN_PATH_MIN_POINTS,
   RUN_PATH_STEP_M,
@@ -80,14 +80,12 @@ export const getResumeAvailability = ({ pausePoint, position, accuracyM = null, 
 }
 
 /**
- * 종료 버튼 종류
- * - DISCARD: 1km 미만 → 기록이 저장되지 않아요
+ * 종료 버튼 종류 (거리와 상관없이 종료하면 항상 저장돼요)
  * - COMPLETE: 도착지 반경 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
  * - OUTSIDE: 도착지 반경 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
  * @param radiusM  도착 반경 (m)
  */
-export const getFinishMode = ({ distanceKm, position, endPoint, radiusM = RUN_ALLOWED_RADIUS_M }) => {
-  if (distanceKm * 1000 < RUN_MIN_SAVE_DISTANCE_M) return 'DISCARD'
+export const getFinishMode = ({ position, endPoint, radiusM = RUN_FINISH_RADIUS_M }) => {
   if (position && getDistanceM(position, endPoint) <= radiusM) return 'COMPLETE'
   return 'OUTSIDE'
 }
@@ -99,7 +97,7 @@ const toCoordinate = (point) => ({ latitude: point.lat, longitude: point.lng })
  * 1. 기록한 순서(시간 순서) 그대로, 처음 점은 항상 넣고 이후엔 마지막으로 넣은 점에서 20m 이상 떨어진 점만 넣어요
  * 2. 마지막 점은 항상 넣어요 (도착 위치가 빠지지 않게)
  * 3. 그래도 2000개를 넘으면 처음·마지막을 포함해 고르게 2000개를 뽑아요
- * 4. 2개보다 적으면(거의 안 움직임·1km 미만 종료) 시작 위치 + 지금 위치로 채워요 — 서버는 2개 이상만 받아요
+ * 4. 2개보다 적으면(거의 안 움직이고 종료) 시작 위치 + 지금 위치로 채워요 — 서버는 2개 이상만 받아요
  * @returns [{ latitude, longitude }]
  */
 export const toPathBody = (positions, { startPosition, currentPosition }) => {

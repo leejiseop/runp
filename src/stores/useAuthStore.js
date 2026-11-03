@@ -13,7 +13,8 @@ try {
 
 /**
  * 로그인 상태
- * user: 로그인한 회원 { id, loginId, email }, 로그인 전이면 null
+ * user: 로그인한 회원 { id, loginId, email, hasPassword }, 로그인 전이면 null
+ *   hasPassword: 소셜 로그인으로 가입해 비밀번호가 없으면 false (예전에 저장된 user 에는 없어요 → 있다고 봐요)
  *   localStorage 에 저장해요 → 탭을 닫거나 OS 가 브라우저를 종료해도 로그인한 회원이 남아 있어요
  * accessToken: API 요청 헤더(Authorization: Bearer)에 붙는 토큰 (30분) — src/api/authInterceptor.js 가 자동으로 붙여요
  *   메모리에만 있고 저장소에는 쓰지 않아요. 새로고침 등으로 사라지면 authInterceptor 가 다시 받아와요
@@ -36,7 +37,15 @@ const useAuthStore = create(
         set({ user: member, accessToken: token.accessToken })
       },
 
-      // POST /api/members ({ loginId, password, email, phone, agreedTerms: ['SERVICE', ...] })
+      // POST /api/auth/oauth/{provider} ({ token, agreedTerms? }) — 구글 등 소셜 로그인. 응답 모양은 아이디 로그인과 같아요.
+      // 가입하지 않은 계정이면 404 ApiError 를 던져요 → 화면이 약관 동의를 받고 agreedTerms 를 넣어 다시 불러요 (components/auth/SocialLogin.jsx)
+      loginWithOAuth: async (provider, { token, agreedTerms }) => {
+        const { token: tokens, member } = await apiClient.post(`/api/auth/oauth/${provider}`, { token, agreedTerms })
+        set({ user: member, accessToken: tokens.accessToken })
+      },
+
+      // POST /api/members ({ loginId, password, email, emailVerificationToken, phone, agreedTerms: ['SERVICE', ...] })
+      // emailVerificationToken 은 이메일 인증을 마치고 받은 값이에요 (components/auth/SignupEmailVerification.jsx)
       // 가입에 성공하면 같은 아이디·비밀번호로 바로 로그인해요.
       signup: async (payload) => {
         await apiClient.post('/api/members', payload)

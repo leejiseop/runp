@@ -7,6 +7,7 @@ export const toCourseCard = (course) => ({
   district: course.locationName,
   distanceKm: course.distanceM / 1000,
   likes: course.likeCount,
+  liked: course.liked, // 내가 좋아요를 눌렀는지 (서버가 계산, 비로그인이면 false)
   completions: course.completionCount,
   reviews: course.reviewCount,
   thumbnailUrl: course.courseThumbnail,
