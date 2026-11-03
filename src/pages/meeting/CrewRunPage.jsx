@@ -54,6 +54,10 @@ export default function CrewRunPage() {
 }
 
 const NO_POINTS = [] // 코스 경로·지나온 경로가 없을 때 (매번 새 배열을 만들지 않아 지도를 다시 그리지 않게)
+// 화면 잠금 — GPS 코스 기록 화면(CourseGpsRecordPage)과 같은 값
+const RELOCK_MS = 5000 // 잠금을 풀고 이 시간 동안 화면을 터치하지 않으면 다시 잠겨요
+const TOUCH_START_EVENTS = ['touchstart', 'mousedown'] // 화면에 손이 닿음 (PC는 마우스)
+const TOUCH_END_EVENTS = ['touchend', 'touchcancel', 'mouseup', 'keydown'] // 화면에서 손을 뗌 (키보드로 조작해도 5초를 다시 시작)
 const MINUTE_MS = 60 * 1000
 
 /**
@@ -287,9 +291,10 @@ function RunReady({ ready, receivedAt, course, runningCrewId, activeRun }) {
   )
 }
 
+// 종료 버튼·확인창 문구. GIVE_UP(포기하기)도 종료(finish) 요청을 보내 미완주로 저장해요 (기록을 지우는 abandonRun 아님)
 const FINISH_TEXT = {
   COMPLETE: { button: '러닝 완료', title: '러닝을 완료할까요?' },
-  OUTSIDE: { button: '여기서 끝내기', title: '여기서 끝낼까요?' },
+  GIVE_UP: { button: '포기하기', title: '러닝을 포기할까요?' },
 }
 
 /**
@@ -312,24 +317,42 @@ function RunInProgress({ info, course, run }) {
   const autoFinishTriedRef = useRef(false) // 자동 종료는 이 화면에서 한 번만 시도해요 (실패해도 자동으로 다시 보내지 않아요)
   const finishRef = useRef(null) // 타이머가 항상 최신 finish 를 부르도록
 
-  // 화면 잠금 (주머니 속 오작동 방지) — 하단 탭(BottomNav)도 같이 보도록 store 에 둬요
-  // store 는 저장하지 않아서 새로고침하면 풀린 채로 시작해요
+  // 화면 잠금 — GPS 코스 기록 화면과 같은 방식. 하단 탭(BottomNav)도 같이 보도록 store 에 둬요
+  // - 들어오면 잠그고(새로고침해도), 벗어나면(결과 화면·다른 화면) 풀어요
+  //   이 화면은 3·2·1 카운트다운이 끝난 뒤에 그려져서 카운트다운 중에는 잠기지 않아요
+  // - 잠겨 있으면 버튼 자리에 [밀어서 잠금 해제]만 보이고, 지도는 손으로 움직일 수 없어요. 시간·거리·지도는 계속 갱신돼요
+  // - 풀린 동안 화면을 터치하는 동안에는 잠기지 않고, 손을 떼고 5초 동안 터치가 없으면 다시 잠겨요
   const isLocked = useScreenLockStore((state) => state.isLocked)
   const lock = useScreenLockStore((state) => state.lock)
   const unlock = useScreenLockStore((state) => state.unlock)
-  const lockButtonRef = useRef(null)
-  const lockOverlayRef = useRef(null)
 
-  // 화면을 벗어나면(결과 화면·다른 화면) 풀어요 (다른 화면의 하단 탭이 잠긴 채로 남지 않게)
-  useEffect(() => unlock, [unlock])
-
-  // 잠그면 해제 손잡이로, 풀면 [화면 잠금] 버튼으로 초점을 옮겨요 (키보드·스크린리더가 가려진 버튼에 머물지 않게)
-  const wasLockedRef = useRef(false)
   useEffect(() => {
-    if (isLocked) lockOverlayRef.current?.querySelector('button')?.focus()
-    else if (wasLockedRef.current) lockButtonRef.current?.focus()
-    wasLockedRef.current = isLocked
-  }, [isLocked])
+    lock()
+    return unlock
+  }, [lock, unlock])
+
+  // 풀린 동안: 화면에 손이 닿으면 타이머를 멈추고, 손을 다 떼면 5초를 새로 시작해요 (GPS 화면과 같은 코드)
+  // 종료 요청 중이거나 마감 자동 종료가 실패했을 때는 다시 잠그지 않아요 ([다시 시도]를 바로 누를 수 있게)
+  const holdUnlocked = finishing || autoFinishFailed
+  useEffect(() => {
+    if (isLocked || holdUnlocked) return
+    let timer = setTimeout(lock, RELOCK_MS)
+    const stopTimer = () => clearTimeout(timer)
+    const restartTimer = (event) => {
+      if (event.touches?.length > 0) return // 아직 화면에 닿아 있는 손가락이 있어요
+      clearTimeout(timer)
+      timer = setTimeout(lock, RELOCK_MS)
+    }
+
+    // true: 지도처럼 터치를 자기만 쓰는 요소에서도 먼저 감지해요
+    TOUCH_START_EVENTS.forEach((name) => window.addEventListener(name, stopTimer, true))
+    TOUCH_END_EVENTS.forEach((name) => window.addEventListener(name, restartTimer, true))
+    return () => {
+      clearTimeout(timer)
+      TOUCH_START_EVENTS.forEach((name) => window.removeEventListener(name, stopTimer, true))
+      TOUCH_END_EVENTS.forEach((name) => window.removeEventListener(name, restartTimer, true))
+    }
+  }, [isLocked, holdUnlocked, lock])
 
   const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M // 멈춘 곳에서 다시 달릴 수 있는 반경 (출발 반경과 같음)
   const finishRadiusM = info.finishRadiusMeters ?? RUN_FINISH_RADIUS_M // 도착 반경 (서버 값이 없을 때만 상수)
@@ -352,7 +375,7 @@ function RunInProgress({ info, course, run }) {
     setError('')
     setAutoFinishFailed(false)
     const latest = useCrewRunStore.getState().run ?? run
-    // 지금 위치를 모르면 마지막으로 기록한 위치 → 시작 위치 → 출발지 (뒤로 갈수록 거리 0에 가까워 저장되지 않아요)
+    // 지금 위치를 모르면 마지막으로 기록한 위치 → 시작 위치 → 출발지 (어느 위치로 보내도 기록은 저장돼요. 도착지 밖이면 미완주)
     const finishPosition = position ?? latest.lastPoint ?? latest.positions.at(-1) ?? latest.startPosition ?? info.startPoint
     try {
       const response = await finishRunning(
@@ -400,17 +423,12 @@ function RunInProgress({ info, course, run }) {
 
   return (
     <>
-      {/* 잠긴 동안 화면 전체를 inert 로 막아요 (터치·클릭·Tab 초점 모두). 숫자·지도는 그대로 보이고 갱신돼요 */}
-      <div className={styles.page} inert={isLocked}>
+      <div className={styles.page}>
         <header className={styles.header}>
           <span className={isPaused ? styles.paused : styles.live}>
             <StableLabel labels={['러닝 중', '일시정지']} active={isPaused ? 1 : 0} />
           </span>
           <h1 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h1>
-          {/* 하단 버튼 줄과 떨어진 제목 줄에 두어 일시정지·종료 버튼 폭이 바뀌지 않아요 */}
-          <Button ref={lockButtonRef} variant="ghost" size="sm" leftIcon="lock" className={styles.lockButton} onClick={lock}>
-            화면 잠금
-          </Button>
         </header>
 
         {/* 매초 바뀌는 숫자는 폭을 고정해서 글자가 흔들리지 않게 해요 */}
@@ -446,6 +464,7 @@ function RunInProgress({ info, course, run }) {
           pauseRadiusM={radiusM}
           travelled={positions}
           currentPosition={position}
+          locked={isLocked}
         />
 
         {/* 안내 한 줄: 달리는 중에는 도착지·마감, 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}
@@ -460,38 +479,43 @@ function RunInProgress({ info, course, run }) {
           )}
         </p>
 
+        {/* 잠겨 있으면 버튼 자리에 [밀어서 잠금 해제]만 (GPS 코스 기록 화면과 같아요) */}
         <BottomCTA>
-          <div className={styles.buttons}>
-            {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
-            <Button
-              size="lg"
-              variant="outline"
-              className={styles.control}
-              onClick={isPaused ? resume : () => pause(position)} // 누른 순간의 위치를 멈춘 지점으로 저장
-              disabled={finishing || (isPaused && !resumeAvailability.canResume)}
-            >
-              <StableLabel
-                labels={[
-                  '일시정지',
-                  <span key="resume" className={styles.withIcon}>
-                    <Icon name="play" size={20} strokeWidth={2.2} />
-                    다시 달리기
-                  </span>,
-                ]}
-                active={isPaused ? 1 : 0}
-              />
-            </Button>
-            <Button
-              size="lg"
-              fullWidth
-              className={styles.control}
-              variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
-              onClick={() => setConfirmOpen(true)}
-              disabled={finishing}
-            >
-              {finishing ? '종료하는 중…' : finishText.button}
-            </Button>
-          </div>
+          {isLocked ? (
+            <SlideToUnlock onUnlock={unlock} />
+          ) : (
+            <div className={styles.buttons}>
+              {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
+              <Button
+                size="lg"
+                variant="outline"
+                className={styles.control}
+                onClick={isPaused ? resume : () => pause(position)} // 누른 순간의 위치를 멈춘 지점으로 저장
+                disabled={finishing || (isPaused && !resumeAvailability.canResume)}
+              >
+                <StableLabel
+                  labels={[
+                    '일시정지',
+                    <span key="resume" className={styles.withIcon}>
+                      <Icon name="play" size={20} strokeWidth={2.2} />
+                      다시 달리기
+                    </span>,
+                  ]}
+                  active={isPaused ? 1 : 0}
+                />
+              </Button>
+              <Button
+                size="lg"
+                fullWidth
+                className={styles.control}
+                variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
+                onClick={() => setConfirmOpen(true)}
+                disabled={finishing}
+              >
+                {finishing ? '종료하는 중…' : finishText.button}
+              </Button>
+            </div>
+          )}
         </BottomCTA>
 
         <Modal
@@ -517,23 +541,17 @@ function RunInProgress({ info, course, run }) {
             </div>
           }
         >
-          <p className={styles.summary}>
-            지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
-            <br />
-            {finishMode === 'COMPLETE' && '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'}
-            {finishMode === 'OUTSIDE' && `도착지 ${finishRadiusM}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
-          </p>
+          {finishMode === 'COMPLETE' ? (
+            <p className={styles.summary}>
+              지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
+              <br />
+              도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)
+            </p>
+          ) : (
+            <p className={styles.summary}>지금까지 달린 기록은 미완주로 저장돼요.</p>
+          )}
         </Modal>
       </div>
-
-      {/* 잠금 덮개: 아래 화면이 비쳐 보이고, 밀어서 풀 때까지 다른 곳은 눌리지 않아요 */}
-      {isLocked && (
-        <div ref={lockOverlayRef} className={styles.lockOverlay} role="dialog" aria-modal="true" aria-label="화면 잠김. 밀어서 잠금을 해제하세요">
-          <div className={styles.lockSlider}>
-            <SlideToUnlock onUnlock={unlock} />
-          </div>
-        </div>
-      )}
     </>
   )
 }
@@ -588,12 +606,12 @@ function RunResult({ crewId, result }) {
       <SubHeader title="러닝 결과" />
       <div className={styles.page}>
         <Card className={styles.info}>
-          <Badge tone="gray">완주 불인정</Badge>
+          <Badge tone="gray">미완주</Badge>
           <h2 className={styles.title}>러닝 기록이 저장됐어요</h2>
           {/* 이유 문구만 도착지 거리로 나눠요 */}
           <p className={styles.meta}>
             {result.distanceToEndMeters > (result.finishRadiusMeters ?? RUN_FINISH_RADIUS_M)
-              ? `도착지에서 ${result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.`
+              ? `도착지에 도착하지 못해 미완주로 저장됐어요. (도착지에서 ${result.distanceToEndMeters}m)`
               : '달린 경로가 코스와 달라 완주로 인정되지 않았어요.'}
           </p>
         </Card>

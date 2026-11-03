@@ -80,14 +80,15 @@ export const getResumeAvailability = ({ pausePoint, position, accuracyM = null, 
 }
 
 /**
- * 종료 버튼 종류 (거리와 상관없이 종료하면 항상 저장돼요)
- * - COMPLETE: 도착지 반경 안 → 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
- * - OUTSIDE: 도착지 반경 밖 → 저장은 되지만 완주로 인정되지 않아요 (위치를 모를 때도 여기)
+ * 종료 버튼 종류 (어느 쪽이든 종료(finish) 요청이라 기록은 항상 저장돼요)
+ * - COMPLETE: 도착지 반경 안 → [러닝 완료]. 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
+ * - GIVE_UP: 도착지 반경 밖 → [포기하기]. 미완주(INCOMPLETE)로 저장돼요 (위치를 모를 때도 여기)
+ *   기록을 지우는 진행 중 기록 정리(abandonRun)와는 다른 것이에요
  * @param radiusM  도착 반경 (m)
  */
 export const getFinishMode = ({ position, endPoint, radiusM = RUN_FINISH_RADIUS_M }) => {
   if (position && getDistanceM(position, endPoint) <= radiusM) return 'COMPLETE'
-  return 'OUTSIDE'
+  return 'GIVE_UP'
 }
 
 const toCoordinate = (point) => ({ latitude: point.lat, longitude: point.lng })
