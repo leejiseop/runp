@@ -36,8 +36,9 @@ import {IMAGE_ACCEPT, IMAGE_PURPOSE} from "@/constants/image" // 업로드 용�
 import {PATHS} from '@/constants/navigation'
 import useCourseDraftStore, { getDrawDistanceKm } from '@/stores/useCourseDraftStore'
 // getDrawDistanceKm: 그리기 코스 거리 = 구간별 보행자 경로 거리(서버 ORS 응답)의 합 (leejiseop 님)
+import {createCourseThumbnailFile} from '@/utils/courseThumbnail'  // 실제 위치 지도 + 경로를 그린 썸네일 파일 (지도를 못 그리면 경로만)
 import {getTotalDistanceKm} from '@/utils/geo'
-import {createRouteThumbnailFile, getRunTimes, refineRunPath, toDrawCoursePath} from "@/utils/gpsCourse"  // 썸네일 파일 만들기, 시작·종료 시각, 좌표 정제, 그린 경로 변환
+import {getRunTimes, refineRunPath, toDrawCoursePath} from "@/utils/gpsCourse"  // 시작·종료 시각, 좌표 정제, 그린 경로 변환
 import {getDistrictName} from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
 
@@ -136,8 +137,8 @@ export default function CourseConfirmPage() {
                 return  // return 해도 아래 finally가 실행돼서 저장 잠금은 풀림
             }
 
-            // 5. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey (예: course/thumb/{uuid}.png)
-            const thumbnailFile = await createRouteThumbnailFile(points)
+            // 5. 지도 + 경로 그림 -> jpg 파일 -> S3 업로드 -> thumbnailKey (예: course/thumb/{uuid}.jpg)
+            const thumbnailFile = await createCourseThumbnailFile(points, { isLoop })
             const thumbnailKey = await uploadImage(thumbnailFile, IMAGE_PURPOSE.COURSE_THUMBNAIL)
 
             // 6. 사진은 골랐을 때만 업로드 -> photoKey (예: course/{uuid}.jpg), 없으면 null
@@ -191,8 +192,8 @@ export default function CourseConfirmPage() {
                 return
             }
 
-            // 2. 경로 그림 -> png 파일 -> S3 업로드 -> thumbnailKey
-            const thumbnailFile = await createRouteThumbnailFile(points)
+            // 2. 지도 + 경로 그림 -> jpg 파일 -> S3 업로드 -> thumbnailKey
+            const thumbnailFile = await createCourseThumbnailFile(points, { isLoop })
             const thumbnailKey = await uploadImage(thumbnailFile, IMAGE_PURPOSE.COURSE_THUMBNAIL)
 
             // 3. 사진은 골랐을 때만 업로드 -> photoKey, 없으면 null
