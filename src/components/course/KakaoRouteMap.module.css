@@ -47,6 +47,12 @@
   background: var(--color-danger);
 }
 
+/* 순환 코스 출발 지점의 ↻: 번호보다 크게 */
+.loopDot {
+  font-size: 16px;
+  line-height: 1;
+}
+
 /* 순환 코스 말풍선: 출발 지점 위에 떴다가 3초 뒤 사라져요 */
 .loopBubble {
   position: relative;

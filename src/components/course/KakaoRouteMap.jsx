@@ -125,7 +125,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         new kakao.maps.CustomOverlay({
           map,
           position: new kakao.maps.LatLng(marker.lat, marker.lng),
-          content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index === 0 && isLoop ? '↻' : index + 1}</div>`,
+          content: `<div class="${index === 0 ? styles.startDot : styles.dot} ${index === 0 && isLoop ? styles.loopDot : ''}">${index === 0 && isLoop ? '↻' : index + 1}</div>`,
         }),
     )
     drawnRef.current = [line, ...dots]
