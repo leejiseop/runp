@@ -48,4 +48,23 @@ public interface RunningCrewScheduleRepository extends Repository<Crew, Long> {
                                           @Param("courseId") Long courseId,
                                           @Param("startAtFrom") OffsetDateTime startAtFrom,
                                           @Param("startAtTo") OffsetDateTime startAtTo);
+
+    /**
+     * [완주 판정 범위] 모임 코스 선을 양옆으로 bufferM 미터씩 넓힌 띠 (WKT, 소수 6자리 ≈ 0.1m)
+     * - ST_Buffer(geography): 미터 단위로 넓힌다. quad_segs=2 로 꺾이는 곳·끝의 둥근 부분 꼭짓점을 줄인다 (기본 8)
+     * - ST_SimplifyPreserveTopology: toleranceDegrees(도) 보다 작은 굴곡을 펴서 꼭짓점을 줄인다. 구멍(순환 코스 안쪽)은 유지
+     * 코스가 삭제됐으면 빈 값
+     */
+    @Query(value = """
+            SELECT ST_AsText(ST_SimplifyPreserveTopology(
+                       CAST(ST_Buffer(CAST(co.path AS geography), :bufferM, 'quad_segs=2') AS geometry),
+                       :toleranceDegrees), 6)
+            FROM crew c
+            JOIN course co ON co.course_id = c.course_id
+            WHERE c.crew_id = :crewId
+              AND co.deleted_at IS NULL
+            """, nativeQuery = true)
+    Optional<String> findCourseAreaWkt(@Param("crewId") Long crewId,
+                                       @Param("bufferM") double bufferM,
+                                       @Param("toleranceDegrees") double toleranceDegrees);
 }

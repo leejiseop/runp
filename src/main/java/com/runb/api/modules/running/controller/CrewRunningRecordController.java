@@ -1,5 +1,6 @@
 package com.runb.api.modules.running.controller;
 
+import com.runb.api.modules.running.dto.RunningCourseAreaResponse;
 import com.runb.api.modules.running.dto.RunningFinishRequest;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningReadyResponse;
@@ -8,6 +9,7 @@ import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.dto.TeammateEvaluationRequest;
 import com.runb.api.modules.running.dto.TeammateEvaluationResponse;
 import com.runb.api.modules.running.dto.TeammateResponse;
+import com.runb.api.modules.running.service.RunningCourseAreaService;
 import com.runb.api.modules.running.service.RunningRecordService;
 import com.runb.api.modules.running.service.RunningTeammateService;
 import java.util.List;
@@ -26,6 +28,7 @@ public class CrewRunningRecordController {
 
     private final RunningRecordService runningRecordService;
     private final RunningTeammateService runningTeammateService;
+    private final RunningCourseAreaService runningCourseAreaService;
 
     // 같이 뛴 팀원 목록: 익명 키·닉네임·러닝 종료 여부·내 평가 (나 제외, 참가자만). 회원 ID 는 내보내지 않는다
     @GetMapping("/teammates")
@@ -56,6 +59,15 @@ public class CrewRunningRecordController {
             @AuthenticationPrincipal Long memberId
     ) {
         return DataResponse.of(runningRecordService.getReady(crewId, memberId));
+    }
+
+    // 완주 판정 범위: 코스 선 주변 띠 다각형 (참가자만). 진행 화면 지도에 그린다
+    @GetMapping("/course-area")
+    public DataResponse<RunningCourseAreaResponse> courseArea(
+            @PathVariable Long crewId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        return DataResponse.of(runningCourseAreaService.getCourseArea(crewId, memberId));
     }
 
     @PostMapping("/start")
