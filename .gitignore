@@ -27,3 +27,6 @@ dist-ssr
 .claude/settings.local.json
 
 .env
+
+# 코스 썸네일 지도 파일 (로컬 개발용, 약 47MB)
+public/map/

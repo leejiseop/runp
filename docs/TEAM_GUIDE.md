@@ -30,6 +30,20 @@ npm run build   # 배포용 빌드
 - 키가 없으면 지도 자리에 안내 문구가 떠요. `.env.local`은 Git에 올라가지 않으니 **키는 팀 채널로 따로 공유**해요.
 - SDK는 `utils/loadKakaoMap.js`에서 필요할 때 한 번만 불러와요.
 
+### 코스 썸네일 지도 (OpenStreetMap)
+코스를 등록할 때 브라우저가 실제 위치의 **라벨 없는 지도** 위에 경로를 그려 이미지로 올려요 (`utils/courseThumbnail.js`).
+카카오/네이버/구글 지도는 약관상 지도 이미지를 저장할 수 없어서 OpenStreetMap 데이터를 써요.
+- 지도 데이터: [Protomaps](https://docs.protomaps.com) 일일 빌드에서 서울만 잘라낸 PMTiles 파일 하나 (약 47MB, 줌 0~15)
+  ```bash
+  # pmtiles CLI: https://github.com/protomaps/go-pmtiles/releases (최신 빌드 날짜: https://maps.protomaps.com/builds)
+  pmtiles extract https://build.protomaps.com/20261102.pmtiles seoul.pmtiles --bbox=126.73,37.41,127.27,37.72
+  ```
+- **로컬**: 파일을 `public/map/seoul.pmtiles`에 두고 `.env.local`에 `VITE_MAP_TILES_URL=/map/seoul.pmtiles` (`public/map/`은 Git에 올라가지 않아요)
+- **배포**: S3에 `map/seoul-{빌드날짜}.pmtiles`로 올리고 GitHub 환경 변수 `VITE_MAP_TILES_URL`에 CloudFront 주소를 넣어요. 파일을 바꿀 때는 이름(날짜)을 바꿔서 캐시 문제를 피해요.
+  - S3 CORS: 프론트 도메인에 `GET`, `HEAD` + 요청 헤더 `Range` 허용, `ETag`·`Content-Range` 노출. CloudFront도 CORS 헤더를 넘겨야 해요 — 빠지면 지도는 보여도 **캔버스를 이미지로 저장하지 못해요**.
+- 주소가 없거나 지도를 못 그리면(실패, 8초 초과) 회색 바탕에 경로만 그려서 등록해요. 코스 등록은 실패하지 않아요.
+- 출처 표시: 썸네일이 작아서 이미지 안이 아니라 목록 아래에 `MapAttribution`으로 한 번 보여줘요 (OSMF Attribution Guidelines).
+
 ---
 
 ## 2. 폴더 구조
@@ -245,7 +259,8 @@ src/
 | `ScrollRow` | 화면 끝까지 이어지는 가로 스크롤 | (지금은 쓰는 화면 없음) |
 | `BottomCTA` | 하단 탭 위에 붙는 주요 버튼 영역 | 모집하기, 러닝 시작 |
 | `EmptyState` | 목록이 비었을 때 안내 | 검색 결과 없음 |
-| `MapThumbnail` | **가짜** 지도 썸네일 (지도 API 연동 전) | 코스 카드 |
+| `MapThumbnail` | 썸네일 이미지가 없을 때 대신 보여줄 회색 바탕 + 경로(좌표가 있을 때) | 코스 카드, 모임 화면 |
+| `MapAttribution` | 지도 출처 "© OpenStreetMap" (썸네일 목록 아래 한 번) | 코스 목록, 홈, 내 기록 |
 
 ---
 
@@ -345,7 +360,8 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 
 - [ ] 백엔드 API 연동 (`TODO`로 검색)
 - [ ] 로그인 / 회원가입 → `CURRENT_USER` 교체
-- [ ] 지도 API 연동 (코스 생성 경로 그리기, 썸네일, 러닝 지도)
+- [ ] 지도 API 연동 (코스 생성 경로 그리기, 러닝 지도)
+- [ ] 기존 코스 썸네일을 지도 썸네일로 다시 만들기 (서버에 썸네일 교체 API 필요)
 - [ ] 러닝 기록 공유 이미지 생성 (러닝 기록 화면의 [이미지 생성하기])
 - [ ] 기존 코스와 경로 유사도 판단 (서버)
 - [ ] 코스 작성자 정보 → "내가 만든 코스" (지금은 임시 데이터에 작성자가 없어 항상 0개)
