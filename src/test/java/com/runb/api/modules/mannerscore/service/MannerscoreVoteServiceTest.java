@@ -195,11 +195,37 @@ class MannerscoreVoteServiceTest {
     }
 
     @Test
-    void 대상이_아직_러닝을_종료하지_않았으면_403() {
+    void 대상이_아직_달리는_중이어도_평가할_수_있다() {
         Member runner = saveMember("manner-runner");
         saveParticipant(runner, false);
+        runningRecordRepository.save(RunningRecord.builder()
+                .member(runner)
+                .course(course)
+                .startedAt(crew.getStartAt().plusMinutes(5))
+                .elapsedSeconds(0)
+                .build()); // 종료하지 않은 기록
 
-        assertThatThrownBy(() -> evaluate(voter, runner, MannerEvaluation.LIKE))
+        MannerEvaluationResponse response = evaluate(voter, runner, MannerEvaluation.LIKE);
+
+        assertThat(response.targetParticipantId()).isEqualTo(runner.getId());
+    }
+
+    @Test
+    void 대상이_러닝을_하지_않았어도_평가할_수_있다() {
+        Member noShow = saveMember("manner-no-show");
+        saveParticipant(noShow, false);
+
+        MannerEvaluationResponse response = evaluate(voter, noShow, MannerEvaluation.DISLIKE);
+
+        assertThat(response.targetParticipantId()).isEqualTo(noShow.getId());
+    }
+
+    @Test
+    void 평가하는_사람이_러닝을_종료하지_않았으면_여전히_403() {
+        Member runner = saveMember("manner-voter-running");
+        saveParticipant(runner, false);
+
+        assertThatThrownBy(() -> evaluate(runner, target, MannerEvaluation.LIKE))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("RUNNING_NOT_FINISHED");
     }

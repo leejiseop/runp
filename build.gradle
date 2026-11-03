@@ -25,6 +25,7 @@ dependencies {
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'  // JWT 발급·검증. Boot BOM 에 없어서 버전을 직접 고정한다.
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+	implementation 'org.springframework.security:spring-security-oauth2-jose'  // 소셜 로그인 ID 토큰 검증 (제공사 공개키(JWKS)로 서명 확인). 버전은 Boot BOM 이 관리한다.
 	implementation 'org.springframework.boot:spring-boot-starter-mail'  // 아이디·비밀번호 찾기 인증번호 메일 (SMTP)
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'

@@ -8,17 +8,22 @@ public record LoginResponse(
         MemberInfo member
 ) {
 
+    /**
+     * @param hasPassword 소셜 로그인으로 가입해 비밀번호가 없으면 false.
+     *                    프론트는 탈퇴 화면에서 비밀번호 입력을 숨기는 데 쓴다 (비밀번호 자체는 내려주지 않는다)
+     */
     public record MemberInfo(
             Long id,
             String loginId,
-            String email
+            String email,
+            boolean hasPassword
     ) {
     }
 
     public static LoginResponse of(TokenResponse token, Member member) {
         return new LoginResponse(
                 token,
-                new MemberInfo(member.getId(), member.getLoginId(), member.getEmail())
+                new MemberInfo(member.getId(), member.getLoginId(), member.getEmail(), member.hasPassword())
         );
     }
 }

@@ -99,6 +99,26 @@ class AuthServiceTest {
     }
 
     @Test
+    void 소셜_가입으로_비밀번호가_없는_회원은_아이디로_로그인할_수_없다() {
+        Member socialMember = Member.builder().id(2L).loginId("google_3f9a0c1b7e2d").email("runner@gmail.com").build();
+        when(memberRepository.findByLoginIdAndDeletedAtIsNull("google_3f9a0c1b7e2d")).thenReturn(Optional.of(socialMember));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("google_3f9a0c1b7e2d", "runP@1234")))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessage("아이디 또는 비밀번호가 올바르지 않습니다.");
+    }
+
+    @Test
+    void 본인_확인을_마친_회원에게_아이디_로그인과_같은_모양으로_토큰을_발급한다() {
+        AuthResult<LoginResponse> result = authService.completeLogin(member());
+
+        assertThat(jwtProvider.parseAccessToken(result.body().token().accessToken())).isEqualTo(1L);
+        assertThat(result.body().member().email()).isEqualTo("runner@runp.kr");
+        assertThat(result.body().member().hasPassword()).isTrue();
+        verify(refreshTokenRepository).save(1L, result.refreshToken(), REFRESH_TTL);
+    }
+
+    @Test
     void 저장된_refresh_token_이면_새_토큰을_발급하고_refresh_token_을_교체한다() {
         String oldRefreshToken = jwtProvider.createRefreshToken(1L);
         when(refreshTokenRepository.findByMemberId(1L)).thenReturn(Optional.of(oldRefreshToken));

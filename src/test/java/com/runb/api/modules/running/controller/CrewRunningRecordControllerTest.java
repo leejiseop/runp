@@ -7,12 +7,14 @@ import com.runb.api.global.dto.CoordinateResponse;
 import com.runb.api.global.security.JwtProvider;
 import com.runb.api.modules.mannerscore.dto.MannerEvaluation;
 import com.runb.api.modules.mannerscore.dto.MannerEvaluationCooldownResponse;
+import com.runb.api.modules.running.dto.RunningCourseAreaResponse;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartResponse;
 import com.runb.api.modules.running.dto.TeammateEvaluationResponse;
 import com.runb.api.modules.running.dto.TeammateResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
+import com.runb.api.modules.running.service.RunningCourseAreaService;
 import com.runb.api.modules.running.service.RunningRecordService;
 import com.runb.api.modules.running.service.RunningTeammateService;
 import java.time.LocalDateTime;
@@ -57,7 +59,34 @@ class CrewRunningRecordControllerTest {
     @MockitoBean
     private RunningTeammateService runningTeammateService;
 
+    @MockitoBean
+    private RunningCourseAreaService runningCourseAreaService;
+
     private static final String TARGET_KEY = "Ab3_dE5fGh7iJk9lMn1oPq";
+
+    @Test
+    void access_token_의_회원_id_로_완주_판정_범위를_조회한다() throws Exception {
+        List<CoordinateResponse> outer = List.of(new CoordinateResponse(37.51, 127.10), new CoordinateResponse(37.52, 127.10),
+                new CoordinateResponse(37.52, 127.11), new CoordinateResponse(37.51, 127.10));
+        when(runningCourseAreaService.getCourseArea(102L, 101L))
+                .thenReturn(new RunningCourseAreaResponse(15, List.of(new RunningCourseAreaResponse.Area(outer, List.of()))));
+
+        mockMvc.perform(get("/api/crews/102/running-records/course-area")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bufferMeters").value(15.0))
+                .andExpect(jsonPath("$.data.areas[0].outer.length()").value(4))
+                .andExpect(jsonPath("$.data.areas[0].outer[1].latitude").value(37.52))
+                .andExpect(jsonPath("$.data.areas[0].holes.length()").value(0));
+    }
+
+    @Test
+    void 토큰_없이_완주_판정_범위를_조회하면_401_JSON() throws Exception {
+        mockMvc.perform(get("/api/crews/102/running-records/course-area"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        verify(runningCourseAreaService, never()).getCourseArea(anyLong(), anyLong());
+    }
 
     @Test
     void 토큰_없이_팀원_목록을_조회하면_401_JSON() throws Exception {
@@ -212,7 +241,7 @@ class CrewRunningRecordControllerTest {
         when(runningRecordService.getReady(102L, 101L))
                 .thenReturn(new RunningReadyResponse(102L, 7L, startAt, startAt.minusMinutes(5), startAt.plusHours(4),
                         new CoordinateResponse(37.510, 127.100), new CoordinateResponse(37.520, 127.100),
-                        15, startAt.minusMinutes(10), "달리는 치타"));
+                        15, 15, startAt.minusMinutes(10), "달리는 치타"));
 
         mockMvc.perform(get("/api/crews/102/running-records/ready")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
@@ -227,6 +256,7 @@ class CrewRunningRecordControllerTest {
                 .andExpect(jsonPath("$.data.endPoint.latitude").value(37.520))
                 .andExpect(jsonPath("$.data.endPoint.longitude").value(127.100))
                 .andExpect(jsonPath("$.data.allowedRadiusMeters").value(15.0))
+                .andExpect(jsonPath("$.data.finishRadiusMeters").value(15.0))
                 .andExpect(jsonPath("$.data.serverTime").value("2026-11-01T06:50:00+09:00"))
                 .andExpect(jsonPath("$.data.myNickname").value("달리는 치타"));
     }

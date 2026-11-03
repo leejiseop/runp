@@ -35,9 +35,19 @@ public class AuthService {
      */
     public AuthResult<LoginResponse> login(LoginRequest request) {
         Member member = memberRepository.findByLoginIdAndDeletedAtIsNull(request.loginId())
+                // 소셜 로그인으로 가입해 비밀번호가 없는 회원은 아이디로 로그인할 수 없다.
+                .filter(Member::hasPassword)
                 .filter(found -> passwordEncoder.matches(request.password(), found.getPassword()))
                 .orElseThrow(() -> new UnauthorizedException(LOGIN_FAILED_MESSAGE));
 
+        return completeLogin(member);
+    }
+
+    /**
+     * 본인 확인을 마친 회원에게 토큰을 발급한다 (아이디 로그인, 소셜 로그인 OAuthLoginService 가 같이 쓴다).
+     * 응답 모양도 같다 → 프론트는 로그인 방식과 상관없이 같은 처리를 한다.
+     */
+    public AuthResult<LoginResponse> completeLogin(Member member) {
         AuthResult<TokenResponse> tokens = issueTokens(member.getId());
         return new AuthResult<>(LoginResponse.of(tokens.body(), member), tokens.refreshToken());
     }

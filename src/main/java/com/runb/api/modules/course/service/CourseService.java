@@ -49,6 +49,7 @@ public class CourseService {
      * 1. 파라미터 검사 (검색어 길이, page, size)
      * 2. 검색어·자치구 코드가 없으면 ''로 바꿔서 조건을 건너뛰게 함
      * 3. DB에서 조건에 맞는 코스를 정렬 기준대로 한 페이지만, 카드(CourseSummaryResponse) 모양으로 가져옴
+     *      (카드마다 내가 좋아요를 눌렀는지(liked)도 같이 계산, 비로그인이면 false)
      * 4. 카드 목록과 페이지 정보를 함께 돌려줌
      *
      * @param keyword      코스명 검색어 (선택)
@@ -56,8 +57,9 @@ public class CourseService {
      * @param sort         정렬 기준 (기본 LATEST)
      * @param page         페이지 번호 (0부터)
      * @param size         한 페이지당 개수
+     * @param memberId     로그인한 회원 ID (카드마다 liked 계산용, 비로그인이면 null)
      */
-    public CourseListResponse getCourses(String keyword, String locationCode, CourseSort sort, int page, int size) {
+    public CourseListResponse getCourses(String keyword, String locationCode, CourseSort sort, int page, int size, Long memberId) {
         String trimmedKeyword = keyword == null ? "" : keyword.strip();
         if (trimmedKeyword.length() > MAX_KEYWORD_LENGTH) {
             throw new BadRequestException("KEYWORD_TOO_LONG");
@@ -73,7 +75,7 @@ public class CourseService {
         Pageable pageable = PageRequest.of(page, size, sort.toSort());
 
         // Repository가 카드에 필요한 칸만 골라서 바로 CourseSummaryResponse로 만들어 줌
-        Page<CourseSummaryResponse> courses = courseRepository.searchCourses(trimmedKeyword, code, pageable);
+        Page<CourseSummaryResponse> courses = courseRepository.searchCourses(trimmedKeyword, code, memberId, pageable);
 
         return CourseListResponse.from(courses);
     }

@@ -27,7 +27,14 @@ public class MemberController {
 
     private final MemberService memberService;
 
-    // 회원가입
+    /**
+     * 회원가입 (인증 불필요)
+     * 요청: POST /api/members (본문: { loginId, password, email, emailVerificationToken, phone, agreedTerms })
+     *   - emailVerificationToken: 먼저 이메일 인증(POST /api/auth/signup-email/code → /verify)을 마치고 받은 토큰
+     *     이메일 인증을 꺼 두었으면(signup.email-verification-enabled=false) 보내지 않아도 된다
+     * 응답: HTTP 201 + MemberSignupResponse
+     * 실패: HTTP 400 (형식, 이메일 인증을 하지 않았거나 만료됨, 필수 약관 미동의), HTTP 409 (아이디·이메일 중복)
+     */
     @PostMapping
     public ResponseEntity<DataResponse<MemberSignupResponse>> signup(
             @Valid @RequestBody MemberSignupRequest request

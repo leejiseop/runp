@@ -35,6 +35,7 @@ public class CourseController {
      * 요청: GET /api/courses?keyword=한강&locationCode=11650&sort=LIKE&page=0&size=20 (모두 선택)
      * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": CourseListResponse }
      * - sort에 정의되지 않은 값, page/size에 숫자가 아닌 값이 오면 400
+     * - memberId: 로그인 토큰에서 꺼낸 회원 번호 (비로그인이면 null -> 카드의 liked 는 모두 false)
      */
     @GetMapping
     public DataResponse<CourseListResponse> getCourses(
@@ -42,9 +43,10 @@ public class CourseController {
             @RequestParam(required = false) String locationCode,
             @RequestParam(defaultValue = "LATEST") CourseSort sort,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal Long memberId
     ) {
-        return DataResponse.of(courseService.getCourses(keyword, locationCode, sort, page, size));
+        return DataResponse.of(courseService.getCourses(keyword, locationCode, sort, page, size, memberId));
     }
 
     /**

@@ -51,6 +51,7 @@ class MemberControllerTest {
               "loginId": "runner01",
               "password": "runP@1234",
               "email": "runner@runp.kr",
+              "emailVerificationToken": "verified-token",
               "phone": "010-1234-5678",
               "agreedTerms": ["SERVICE", "PRIVACY_COLLECTION", "LOCATION", "PRIVACY_POLICY"]
             }
@@ -82,6 +83,20 @@ class MemberControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("특수문자")));
         verify(memberService, never()).signup(any());
+    }
+
+    @Test
+    void 이메일_인증_토큰이_없어도_요청은_서비스로_넘긴다_인증을_켰는지는_서비스가_판단한다() throws Exception {
+        String body = VALID_BODY.replace("\"emailVerificationToken\": \"verified-token\",", "");
+        when(memberService.signup(any())).thenReturn(
+                new MemberSignupResponse(1L, "runner01", "runner@runp.kr", OffsetDateTime.now())
+        );
+
+        mockMvc.perform(post("/api/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+        verify(memberService).signup(any());
     }
 
     @Test
@@ -184,15 +199,18 @@ class MemberControllerTest {
     }
 
     @Test
-    void 비밀번호_없이_탈퇴하면_400() throws Exception {
+    void 비밀번호_없이_탈퇴하면_회원에_따라_서비스가_판단한다_비밀번호가_있는_회원은_400() throws Exception {
+        // 소셜 가입 회원은 비밀번호가 없어서 빈 값도 받아 서비스로 넘긴다 (MemberService.withdraw)
         when(jwtProvider.parseAccessToken("access-token")).thenReturn(7L);
+        doThrow(new BadRequestException("비밀번호를 입력해 주세요."))
+                .when(memberService).withdraw(eq(7L), any());
 
         mockMvc.perform(delete("/api/members/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer access-token")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{ \"password\": \"\" }"))
-                .andExpect(status().isBadRequest());
-        verify(memberService, never()).withdraw(any(), any());
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("비밀번호를 입력해 주세요."));
     }
 
     @Test

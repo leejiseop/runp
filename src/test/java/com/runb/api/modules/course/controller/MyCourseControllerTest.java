@@ -53,7 +53,7 @@ class MyCourseControllerTest {
     void 토큰의_회원이_만든_코스를_200으로_돌려준다() throws Exception {
         CourseSummaryResponse course = new CourseSummaryResponse(
                 3L, "망원 한강 코스", "마포구", 4500, 10, 20, 5,
-                "https://cdn.test/thumb.png", OffsetDateTime.parse("2026-10-12T07:00:00+09:00"));
+                "https://cdn.test/thumb.png", OffsetDateTime.parse("2026-10-12T07:00:00+09:00"), false);
         when(courseService.getMyCourses(MEMBER_ID, 0, 20)).thenReturn(new CourseListResponse(List.of(course), 0, 20, 1, false));
 
         mockMvc.perform(get("/api/members/me/courses").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS_TOKEN))
