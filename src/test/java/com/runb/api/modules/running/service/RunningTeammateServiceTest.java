@@ -7,15 +7,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.ForbiddenException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.repository.CrewParticipantRepository;
+import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.mannerscore.dto.MannerEvaluation;
 import com.runb.api.modules.mannerscore.dto.MannerEvaluationRequest;
 import com.runb.api.modules.mannerscore.dto.MannerEvaluationResponse;
@@ -23,11 +26,15 @@ import com.runb.api.modules.mannerscore.entity.MannerscoreVote;
 import com.runb.api.modules.mannerscore.repository.MannerscoreVoteRepository;
 import com.runb.api.modules.mannerscore.service.MannerscoreVoteService;
 import com.runb.api.modules.member.entity.Member;
+import com.runb.api.modules.member.entity.MemberBlock;
+import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.running.dto.TeammateBlockResponse;
 import com.runb.api.modules.running.dto.TeammateEvaluationResponse;
 import com.runb.api.modules.running.dto.TeammateResponse;
 import com.runb.api.modules.running.repository.CrewSchedule;
 import com.runb.api.modules.running.repository.RunningCrewScheduleRepository;
 import com.runb.api.modules.running.repository.RunningRecordRepository;
+import com.runb.api.modules.running.repository.TeammateBlockRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -40,8 +47,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -65,6 +74,12 @@ class RunningTeammateServiceTest {
     private MannerscoreVoteRepository mannerscoreVoteRepository;
     @Mock
     private MannerscoreVoteService mannerscoreVoteService;
+    @Mock
+    private TeammateBlockRepository teammateBlockRepository;
+    @Mock
+    private MemberRepository memberRepository;
+    @Mock
+    private CrewRepository crewRepository;
 
     private final TeammateKeyCodec codec = new TeammateKeyCodec("test-secret-for-teammate-key-0123456789");
     private RunningTeammateService service;
@@ -73,7 +88,8 @@ class RunningTeammateServiceTest {
     @BeforeEach
     void setUp() {
         service = new RunningTeammateService(runningCrewScheduleRepository, crewParticipantRepository, runningRecordRepository,
-                mannerscoreVoteRepository, mannerscoreVoteService, codec, Clock.fixed(NOW.toInstant(), NOW.getOffset()));
+                mannerscoreVoteRepository, mannerscoreVoteService, teammateBlockRepository, memberRepository, crewRepository,
+                codec, Clock.fixed(NOW.toInstant(), NOW.getOffset()));
         crew = Crew.builder().id(CREW_ID).build();
     }
 
@@ -126,8 +142,18 @@ class RunningTeammateServiceTest {
 
             assertThat(teammates)
                     .extracting(TeammateResponse::targetKey, TeammateResponse::nickname, TeammateResponse::finished,
-                            TeammateResponse::myEvaluation, TeammateResponse::nextEvaluableAt)
-                    .containsExactly(tuple(codec.encode(CREW_ID, MATE), "느긋한 거북", true, null, null));
+                            TeammateResponse::myEvaluation, TeammateResponse::nextEvaluableAt, TeammateResponse::isBlocked)
+                    .containsExactly(tuple(codec.encode(CREW_ID, MATE), "느긋한 거북", true, null, null, false));
+        }
+
+        @Test
+        @DisplayName("내가 차단 중인 팀원은 isBlocked = true (팀원 전체를 한 번에 조회)")
+        void blockedTeammate() {
+            givenCrew(null);
+            givenParticipants();
+            given(teammateBlockRepository.findBlockedIds(ME, List.of(MATE))).willReturn(List.of(MATE));
+
+            assertThat(service.getTeammates(CREW_ID, ME).getFirst().isBlocked()).isTrue();
         }
 
         @Test
@@ -264,6 +290,124 @@ class RunningTeammateServiceTest {
             ArgumentCaptor<MannerEvaluationRequest> request = ArgumentCaptor.forClass(MannerEvaluationRequest.class);
             verify(mannerscoreVoteService).evaluate(eq(ME), eq(CREW_ID), request.capture());
             assertThat(request.getValue().targetParticipantId()).isEqualTo(ME);
+        }
+    }
+
+    @Nested
+    @DisplayName("동료 차단·해제")
+    class Block {
+
+        private final Member me = Member.builder().id(ME).build();
+        private final Member mate = Member.builder().id(MATE).build();
+        private final String mateKey = codec.encode(CREW_ID, MATE);
+
+        private void givenTeammates() {
+            givenCrew(null);
+            givenParticipants();
+        }
+
+        @Test
+        @DisplayName("차단하면 요청자를 잠근 뒤 확인하고, 이 모임과 함께 저장한다. 응답에는 키만 돌려준다")
+        void block() {
+            givenTeammates();
+            given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(me));
+            given(memberRepository.getReferenceById(MATE)).willReturn(mate);
+            given(crewRepository.getReferenceById(CREW_ID)).willReturn(crew);
+
+            TeammateBlockResponse response = service.block(CREW_ID, ME, mateKey);
+
+            assertThat(response).isEqualTo(new TeammateBlockResponse(mateKey, true));
+            ArgumentCaptor<MemberBlock> saved = ArgumentCaptor.forClass(MemberBlock.class);
+            InOrder order = inOrder(memberRepository, teammateBlockRepository);
+            order.verify(memberRepository).findByIdForUpdate(ME);
+            order.verify(teammateBlockRepository).findFirstByBlocker_IdAndBlocked_IdAndDeletedAtIsNull(ME, MATE);
+            order.verify(teammateBlockRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getBlocker()).isSameAs(me);
+            assertThat(saved.getValue().getBlocked()).isSameAs(mate);
+            assertThat(saved.getValue().getCrew()).isSameAs(crew);
+        }
+
+        @Test
+        @DisplayName("이미 차단 중이면 409 ALREADY_BLOCKED, 저장하지 않는다")
+        void alreadyBlocked() {
+            givenTeammates();
+            given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(me));
+            given(teammateBlockRepository.findFirstByBlocker_IdAndBlocked_IdAndDeletedAtIsNull(ME, MATE))
+                    .willReturn(Optional.of(MemberBlock.builder().blocker(me).blocked(mate).build()));
+
+            assertThatThrownBy(() -> service.block(CREW_ID, ME, mateKey))
+                    .isInstanceOf(ConflictException.class).hasMessage(RunningTeammateService.ALREADY_BLOCKED);
+            verify(teammateBlockRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("저장 중 유일 제약 위반(동시에 먼저 들어간 차단)도 409 ALREADY_BLOCKED")
+        void uniqueViolation() {
+            givenTeammates();
+            given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(me));
+            given(teammateBlockRepository.saveAndFlush(any())).willThrow(new DataIntegrityViolationException("uk_member_block_pair"));
+
+            assertThatThrownBy(() -> service.block(CREW_ID, ME, mateKey))
+                    .isInstanceOf(ConflictException.class).hasMessage(RunningTeammateService.ALREADY_BLOCKED);
+        }
+
+        @Test
+        @DisplayName("내 키로 차단하면 400 SELF_BLOCK, 잠그지도 저장하지도 않는다")
+        void self() {
+            givenTeammates();
+
+            assertThatThrownBy(() -> service.block(CREW_ID, ME, codec.encode(CREW_ID, ME)))
+                    .isInstanceOf(BadRequestException.class).hasMessage(RunningTeammateService.SELF_BLOCK);
+            verify(memberRepository, never()).findByIdForUpdate(any());
+            verify(teammateBlockRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("요청자가 참가자가 아니면 403 (차단·해제 모두)")
+        void notParticipant() {
+            givenTeammates();
+
+            assertThatThrownBy(() -> service.block(CREW_ID, CANCELED, mateKey)).isInstanceOf(ForbiddenException.class);
+            assertThatThrownBy(() -> service.unblock(CREW_ID, 999L, mateKey)).isInstanceOf(ForbiddenException.class);
+            verify(teammateBlockRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("맞는 키가 없으면 404 TARGET_PARTICIPANT_NOT_FOUND (참가 취소한 사람·다른 모임 키)")
+        void unknownKey() {
+            givenTeammates();
+
+            assertThatThrownBy(() -> service.block(CREW_ID, ME, codec.encode(CREW_ID, CANCELED)))
+                    .isInstanceOf(NotFoundException.class).hasMessage("TARGET_PARTICIPANT_NOT_FOUND");
+            assertThatThrownBy(() -> service.unblock(CREW_ID, ME, codec.encode(999L, MATE)))
+                    .isInstanceOf(NotFoundException.class).hasMessage("TARGET_PARTICIPANT_NOT_FOUND");
+        }
+
+        @Test
+        @DisplayName("해제하면 요청자를 잠근 뒤 차단 중인 행을 soft delete 한다")
+        void unblock() {
+            givenTeammates();
+            MemberBlock active = MemberBlock.builder().blocker(me).blocked(mate).crew(crew).build();
+            given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(me));
+            given(teammateBlockRepository.findFirstByBlocker_IdAndBlocked_IdAndDeletedAtIsNull(ME, MATE))
+                    .willReturn(Optional.of(active));
+
+            service.unblock(CREW_ID, ME, mateKey);
+
+            assertThat(active.getDeletedAt()).isNotNull();
+            InOrder order = inOrder(memberRepository, teammateBlockRepository);
+            order.verify(memberRepository).findByIdForUpdate(ME);
+            order.verify(teammateBlockRepository).findFirstByBlocker_IdAndBlocked_IdAndDeletedAtIsNull(ME, MATE);
+        }
+
+        @Test
+        @DisplayName("차단 중이 아니면 해제는 404 BLOCK_NOT_FOUND")
+        void unblockNotBlocked() {
+            givenTeammates();
+            given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(me));
+
+            assertThatThrownBy(() -> service.unblock(CREW_ID, ME, mateKey))
+                    .isInstanceOf(NotFoundException.class).hasMessage(RunningTeammateService.BLOCK_NOT_FOUND);
         }
     }
 }
