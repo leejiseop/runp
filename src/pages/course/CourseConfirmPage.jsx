@@ -17,7 +17,7 @@
  *    - POST /api/gps/courses (트랙 등록) - api/gpsCourses.js -> CourseCreateResponse
  *    - POST /api/courses/draw (그리기 코스 등록) - api/courses.js
  */
-import { useEffect, useState} from 'react'
+import { useEffect, useMemo, useState} from 'react'
 import {Navigate, useNavigate, useSearchParams} from 'react-router-dom'
 import {getErrorMessage} from "@/api/client"  // 서버 에러 -> 화면 문구로 바꾸는 도우미
 import {createDrawCourse} from "@/api/courses"  // 그리기 코스 등록 API -> 서버 POST /api/courses/draw
@@ -26,7 +26,7 @@ import {uploadImage} from "@/api/images" // 이미지 업로드 -> imageKey를 �
 import {Button, ImagePicker, Input, Modal, Notice, TextArea} from '@/components/common'
 import CourseTagPicker from '@/components/course/CourseTagPicker'
 import SubHeader from '@/components/layout/SubHeader'
-import LiveRouteMap from '@/components/meeting/LiveRouteMap'
+import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import {DRAW_COURSE_ERROR_MESSAGES, MIN_DRAW_COURSE_KM} from "@/constants/courseDraw"
 import {GPS_COURSE_ERROR_MESSAGES, MAX_COURSE_DESCRIPTION, MAX_COURSE_NAME, MIN_COURSE_DISTANCE_M, SERVER_MIN_DISTANCE_RATIO} from "@/constants/gpsCourse"
 import { EMPTY_TAG_SELECTION } from '@/constants/courseTags' // 고른 태그의 빈 모양 { tags: {}, etcTag: '' }
@@ -43,6 +43,8 @@ import {getRunTimes, refineRunPath, toDrawCoursePath} from "@/utils/gpsCourse"  
 import {getDistrictName} from '@/utils/loadKakaoMap'
 import styles from './CourseConfirmPage.module.css'
 
+const NO_MARKERS = [] // GPS 경로는 번호 지점 없이 선만 보여줘요 (러닝 기록 화면과 같아요)
+
 export default function CourseConfirmPage() {
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
@@ -51,6 +53,7 @@ export default function CourseConfirmPage() {
     // ==== 이전 화면에서 넘어온 값 (useCourseDraftStore) ====
     const points = useCourseDraftStore((state) => state.points) // 경로 [{lat, lng}, ...]
     const segments = useCourseDraftStore((state) => state.segments) // 그리기: 구간별 보행자 경로 (leejiseop 님)
+    const anchors = useCourseDraftStore((state) => state.anchors) // 그리기: 사용자가 찍은 지점
     const isLoop = useCourseDraftStore((state) => state.isLoop) // GPS: 기록 중 출발점 15m 이내로 돌아와 순환으로 판정됐는지 (useGpsCourseRecorder)
     const elapsedSec = useCourseDraftStore((state) => state.elapsedSec) // 운동 시간(초), GPS만 있음
 
@@ -70,6 +73,13 @@ export default function CourseConfirmPage() {
     const [createdCourse, setCreatedCourse] = useState(null)
     // 서버 응답 CourseCreateResponse {courseId, courseName, locationName, distanceM, completionCount, recordId, ...}
     // submitGpsCourse, submitDrawCourse에서 채움 -> 아래 "코스가 만들어졌어요" 결과 창에 표시
+
+    // 지도의 번호 지점: 그리기 화면과 같게 (순환이면 마지막 지점은 출발 지점과 겹쳐서 빼요)
+    // 이름을 입력할 때마다 지점을 다시 그리지 않도록 기억해 둬요
+    const markers = useMemo(() => {
+        if (method === 'gps') return NO_MARKERS
+        return isLoop ? anchors.slice(0, -1) : anchors
+    }, [method, isLoop, anchors])
 
     // 출발점 좌표로 구 이름 찾기 (카카오 주소 변환, 화면 표시용 - 저장되는 자치구는 서버가 다시 판정)
     useEffect(() => {
@@ -243,7 +253,7 @@ export default function CourseConfirmPage() {
             <form className={styles.form} onSubmit={handleSubmit}>
                 {/* 코스 썸네일: 경로 지도 + 다시 그리기 + 지역/거리*/}
                 <div className={styles.thumbnail}>
-                    <LiveRouteMap positions={points} height={220}/>
+                    <KakaoRouteMap points={points} markers={markers} offsetLine={method === 'draw'} isLoop={isLoop} fitRoute/>
                     <Button variant="white" size="sm" leftIcon="edit" to={retryPath} replace className={styles.retry}>
                         {method === 'draw' ? '다시 그리기' : '다시 기록하기'}
                     </Button>

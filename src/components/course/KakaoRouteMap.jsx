@@ -16,7 +16,7 @@ const STATUS_MESSAGES = {
 }
 
 /**
- * 카카오맵 위에 경로를 그리는 지도 (코스 직접 그리기, GPS 코스 기록에서 사용)
+ * 카카오맵 위에 경로를 그리는 지도 (코스 직접 그리기, GPS 코스 기록, 코스 확인에서 사용)
  * - points가 바뀌면 지점(번호)과 선을 다시 그려요
  * - 더블탭 확대는 꺼 뒀어요 (지점을 찍다가 지도가 확대되지 않도록)
  * @param markers          (선택) 번호 지점으로 표시할 좌표. 없으면 points의 모든 좌표에 번호를 붙여요
@@ -30,8 +30,9 @@ const STATUS_MESSAGES = {
  * @param positionMessage  (선택) 내 현재 위치 위에 계속 띄울 말풍선 문구 (노란 알림)
  * @param guideTarget      (선택) 내 현재 위치에서 이 좌표 { lat, lng }까지 점선을 그려요 (돌아갈 방향 안내)
  * @param focusLevel       (선택) 값이 있으면 이 확대 수준으로 부드럽게 바꾸고, null로 돌아오면 원래 수준으로 되돌려요
+ * @param fitRoute         (선택) true면 경로 전체가 보이도록 위치와 확대 수준을 맞춰요 (코스 확인)
  */
-export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false, circle = null, positionMessage, guideTarget = null, focusLevel = null }) {
+export default function KakaoRouteMap({ points, markers = points, onMapClick, currentPosition, offsetLine = false, isLoop = false, locked = false, circle = null, positionMessage, guideTarget = null, focusLevel = null, fitRoute = false }) {
   const containerRef = useRef(null) // 지도를 넣을 div
   const mapRef = useRef(null) // 만들어진 kakao.maps.Map
   const drawnRef = useRef([]) // 지금 지도에 그려진 선·지점 (다시 그릴 때 지우려고 보관)
@@ -125,7 +126,7 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
         new kakao.maps.CustomOverlay({
           map,
           position: new kakao.maps.LatLng(marker.lat, marker.lng),
-          content: `<div class="${index === 0 ? styles.startDot : styles.dot}">${index === 0 && isLoop ? '↻' : index + 1}</div>`,
+          content: `<div class="${index === 0 ? styles.startDot : styles.dot} ${index === 0 && isLoop ? styles.loopDot : ''}">${index === 0 && isLoop ? '↻' : index + 1}</div>`,
         }),
     )
     drawnRef.current = [line, ...dots]
@@ -219,6 +220,16 @@ export default function KakaoRouteMap({ points, markers = points, onMapClick, cu
     map.setLevel(focusLevel, FOCUS_ANIMATION)
     return () => map.setLevel(previousLevel, FOCUS_ANIMATION)
   }, [focusLevel, status])
+
+  // fitRoute: 경로 전체가 보이도록 맞춰요
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || !fitRoute || points.length === 0) return
+    const { kakao } = window
+    const bounds = new kakao.maps.LatLngBounds()
+    points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)))
+    map.setBounds(bounds)
+  }, [fitRoute, points, status])
 
   // 잠금: 손으로 지도를 움직이지 못하게 (끌기·확대/축소)
   useEffect(() => {

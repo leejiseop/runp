@@ -4,7 +4,7 @@ import styles from './LiveRouteMap.module.css'
 const SIZE = 300
 
 /**
- * 이동 경로 표시 (러닝 중 실시간 경로, 그린 코스 미리보기)
+ * 이동 경로 표시 (러닝 중 실시간 경로)
  * @param height  지정하지 않으면 화면 높이의 절반 정도
  * TODO: 카카오맵/네이버맵 연동 시 실제 지도 위에 경로를 그리도록 교체
  */
