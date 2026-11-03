@@ -2,6 +2,7 @@
 export const MAX_COURSE_NAME = 30   // 코스명 1~30자 (CourseCreateRequest.courseName)
 export const MAX_COURSE_DESCRIPTION = 100   // 설명 100자 (기능 문서 1.6)
 export const MIN_COURSE_DISTANCE_M = 1000   // 코스로 만들 수 있는 최소 거리(m), 서버 CourseCreateRequest @Min(1000)과 같은 기준
+export const SERVER_MIN_DISTANCE_RATIO = 0.9    // 서버가 잰 경로 길이가 거리(distanceM)의 몇 % 이상이어야 통과하는지 (GpsCourseService.MIN_DISTANCE_RATIO)
 
 /**
  * 서버 에러 message -> 화면 문구
