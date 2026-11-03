@@ -2,11 +2,14 @@ package com.runb.api.modules.auth.controller;
 
 import com.runb.api.global.security.RefreshTokenCookie;
 import com.runb.api.modules.auth.dto.AuthResult;
+import com.runb.api.modules.auth.dto.KakaoCodeRequest;
 import com.runb.api.modules.auth.dto.LoginRequest;
 import com.runb.api.modules.auth.dto.LoginResponse;
 import com.runb.api.modules.auth.dto.OAuthLoginRequest;
+import com.runb.api.modules.auth.dto.OAuthTicketResponse;
 import com.runb.api.modules.auth.dto.TokenResponse;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.KakaoOAuthService;
 import com.runb.api.modules.auth.service.OAuthLoginService;
 import com.runb.api.response.DataResponse;
 import jakarta.validation.Valid;
@@ -34,6 +37,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final OAuthLoginService oAuthLoginService;
+    private final KakaoOAuthService kakaoOAuthService;
     private final RefreshTokenCookie refreshTokenCookie;
 
     /**
@@ -48,8 +52,9 @@ public class AuthController {
     }
 
     /**
-     * 소셜 로그인·가입 (인증 불필요). provider: google (이후 apple, kakao 를 같은 주소로 추가)
+     * 소셜 로그인·가입 (인증 불필요). provider: google, kakao (이후 apple 을 같은 주소로 추가)
      * 요청: POST /api/auth/oauth/google (본문: { "token": "구글 ID 토큰", "agreedTerms": ["SERVICE", ...] })
+     *   - 카카오의 token 은 아래 POST /api/auth/oauth/kakao/code 로 받은 표(ticket)다.
      *   - 처음에는 token 만 보낸다. agreedTerms 는 404 를 받은 뒤 가입할 때만 보낸다.
      * 응답: 아이디 로그인과 같다. HTTP 200 + { "code": 200, "message": "OK", "data": LoginResponse } + Set-Cookie: refresh_token
      * 실패:
@@ -65,6 +70,20 @@ public class AuthController {
             @Valid @RequestBody OAuthLoginRequest request
     ) {
         return withRefreshTokenCookie(oAuthLoginService.login(provider, request));
+    }
+
+    /**
+     * 카카오 인가 코드 → 로그인 표 (인증 불필요). 받은 token 으로 위의 소셜 로그인(POST /api/auth/oauth/kakao)을 호출한다.
+     * 요청: POST /api/auth/oauth/kakao/code (본문: { "code": "인가 코드", "redirectUri": "인가 코드를 받은 주소" })
+     * 응답: HTTP 200 + { "code": 200, "message": "OK", "data": { "token": "...", "expiresIn": 600 } }
+     * 실패:
+     *   - 400: 카카오 로그인 설정이 없음, 형식 오류
+     *   - 401: 인가 코드가 만료됐거나 이미 썼거나 주소가 맞지 않음 → 다시 로그인한다
+     *   - 502: 카카오 서버에 연결하지 못했거나 서버 설정(시크릿 등)이 틀림
+     */
+    @PostMapping("/oauth/kakao/code")
+    public DataResponse<OAuthTicketResponse> issueKakaoTicket(@Valid @RequestBody KakaoCodeRequest request) {
+        return DataResponse.of(kakaoOAuthService.issueTicket(request));
     }
 
     /**

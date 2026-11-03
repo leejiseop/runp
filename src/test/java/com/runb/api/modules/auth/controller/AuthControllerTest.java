@@ -6,10 +6,13 @@ import com.runb.api.exception.UnauthorizedException;
 import com.runb.api.global.security.JwtProvider;
 import com.runb.api.global.security.RefreshTokenCookie;
 import com.runb.api.modules.auth.dto.AuthResult;
+import com.runb.api.modules.auth.dto.KakaoCodeRequest;
 import com.runb.api.modules.auth.dto.LoginResponse;
 import com.runb.api.modules.auth.dto.OAuthLoginRequest;
+import com.runb.api.modules.auth.dto.OAuthTicketResponse;
 import com.runb.api.modules.auth.dto.TokenResponse;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.KakaoOAuthService;
 import com.runb.api.modules.auth.service.OAuthLoginService;
 import com.runb.api.modules.terms.entity.TermsType;
 import jakarta.servlet.http.Cookie;
@@ -62,6 +65,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private OAuthLoginService oAuthLoginService;
+
+    @MockitoBean
+    private KakaoOAuthService kakaoOAuthService;
 
     private static final String LOGIN_BODY = """
             { "loginId": "runner01", "password": "runP@1234" }
@@ -164,6 +170,52 @@ class AuthControllerTest {
                         .content("{ \"token\": \"\" }"))
                 .andExpect(status().isBadRequest());
         verify(oAuthLoginService, never()).login(any(), any());
+    }
+
+    @Test
+    void 카카오_인가_코드는_로그인_없이_보내고_로그인_표를_받는다() throws Exception {
+        when(kakaoOAuthService.issueTicket(any())).thenReturn(OAuthTicketResponse.of("ticket", Duration.ofMinutes(10)));
+
+        mockMvc.perform(post("/api/auth/oauth/kakao/code")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"code\": \"kakao-code\", \"redirectUri\": \"http://localhost:5173/oauth/kakao/callback\" }"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").value("ticket"))
+                .andExpect(jsonPath("$.data.expiresIn").value(600))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+
+        ArgumentCaptor<KakaoCodeRequest> request = ArgumentCaptor.forClass(KakaoCodeRequest.class);
+        verify(kakaoOAuthService).issueTicket(request.capture());
+        assertThat(request.getValue().code()).isEqualTo("kakao-code");
+    }
+
+    @Test
+    void 카카오_인가_코드나_주소가_비어_있으면_400() throws Exception {
+        mockMvc.perform(post("/api/auth/oauth/kakao/code")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"code\": \"\", \"redirectUri\": \"http://localhost:5173/oauth/kakao/callback\" }"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/oauth/kakao/code")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"code\": \"kakao-code\" }"))
+                .andExpect(status().isBadRequest());
+        verify(kakaoOAuthService, never()).issueTicket(any());
+    }
+
+    @Test
+    void 카카오_표로_로그인하면_구글과_같은_엔드포인트에서_처리한다() throws Exception {
+        TokenResponse token = TokenResponse.of("access", Duration.ofMinutes(30));
+        when(oAuthLoginService.login(eq("kakao"), any())).thenReturn(new AuthResult<>(
+                new LoginResponse(token, new LoginResponse.MemberInfo(3L, "kakao_3f9a0c1b7e2d", "runner@kakao.com", false)),
+                "refresh"
+        ));
+
+        mockMvc.perform(post("/api/auth/oauth/kakao")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"token\": \"ticket\" }"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.member.loginId").value("kakao_3f9a0c1b7e2d"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=refresh")));
     }
 
     @Test

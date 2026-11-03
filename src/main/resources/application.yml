@@ -147,6 +147,13 @@ oauth:
     # 프론트(runp-web)의 구글 버튼과 같은 값을 쓴다. 비밀값은 아니지만 환경마다 달라서 환경변수로 넣는다.
     client-id: ${OAUTH_GOOGLE_CLIENT_ID:}
     jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+  kakao:
+    # 카카오디벨로퍼스 > 앱 > 플랫폼 키 > REST API 키. 프론트(runp-web)의 카카오 버튼과 같은 값을 쓴다. 비밀값은 아니다.
+    client-id: ${OAUTH_KAKAO_CLIENT_ID:}
+    # 같은 화면의 클라이언트 시크릿. 비밀값이라 환경변수로만 넣는다. 콘솔에서 시크릿을 끈 앱은 비워 둔다.
+    client-secret: ${OAUTH_KAKAO_CLIENT_SECRET:}
+    token-uri: https://kauth.kakao.com/oauth/token
+    user-info-uri: https://kapi.kakao.com/v2/user/me
 
 aws:
   # Lightsail 은 IAM Role 을 붙일 수 없어서 자격증명은 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY 환경변수로 받는다 (S3Config 참고).

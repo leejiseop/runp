@@ -1,5 +1,6 @@
 package com.runb.api.modules.auth.service;
 
+import com.runb.api.exception.BadRequestException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.auth.oauth.OAuthProvider;
 import com.runb.api.modules.auth.oauth.OAuthUserInfo;
@@ -90,6 +91,42 @@ class OAuthLoginFlowTest {
                 .findByProviderAndProviderIdAndDeletedAtIsNull(OAuthProvider.GOOGLE, "sub-existing")
                 .orElseThrow();
         assertThat(linked.getMember().getId()).isEqualTo(existing.getId());
+    }
+
+    @Test
+    void 카카오로_처음_로그인해도_같은_흐름으로_가입하고_아이디는_kakao_로_시작한다() {
+        OAuthUserInfo kakaoUser = new OAuthUserInfo(OAuthProvider.KAKAO, "123456789", "kakao.runner@kakao.com", true);
+
+        Member signedUp = oAuthAccountService.findOrSignup(kakaoUser, List.of());
+        entityManager.flush();
+        entityManager.clear();
+
+        Member saved = memberRepository.findByIdAndDeletedAtIsNull(signedUp.getId()).orElseThrow();
+        assertThat(saved.getLoginId()).matches("kakao_[0-9a-f]{12}");
+        assertThat(saved.getPassword()).isNull();
+        assertThat(oAuthAccountService.findOrSignup(kakaoUser, null).getId()).isEqualTo(signedUp.getId());
+    }
+
+    @Test
+    void 구글로_가입한_회원이_같은_이메일의_카카오로_로그인하면_같은_회원에_함께_연동된다() {
+        Member signedUp = oAuthAccountService.findOrSignup(googleUser("sub-both", "both@runp.kr"), List.of());
+        entityManager.flush();
+
+        Member found = oAuthAccountService.findOrSignup(
+                new OAuthUserInfo(OAuthProvider.KAKAO, "987", "both@runp.kr", true), null);
+        entityManager.flush();
+
+        assertThat(found.getId()).isEqualTo(signedUp.getId());
+        assertThat(memberSocialAccountRepository.findAllByMemberIdAndDeletedAtIsNull(signedUp.getId())).hasSize(2);
+    }
+
+    @Test
+    void 이메일_제공에_동의하지_않은_카카오_계정은_가입할_수_없다() {
+        OAuthUserInfo noEmail = new OAuthUserInfo(OAuthProvider.KAKAO, "555", null, false);
+
+        assertThatThrownBy(() -> oAuthAccountService.findOrSignup(noEmail, List.of()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("이메일 제공에 동의하고 이메일 인증을 마친 계정으로만 가입할 수 있습니다.");
     }
 
     @Test
