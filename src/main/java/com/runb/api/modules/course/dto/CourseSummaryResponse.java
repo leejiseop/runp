@@ -17,7 +17,8 @@ public record CourseSummaryResponse(
         Integer completionCount,    // 완주 수
         Integer reviewCount,        // 후기 수
         String courseThumbnail,     // 경로 썸네일 이미지 URL (코스 등록 때 만든 이미지)
-        OffsetDateTime createdAt    // 코스 등록 일시 (+09:00)
+        OffsetDateTime createdAt,   // 코스 등록 일시 (+09:00)
+        Boolean liked               // 내가 이 코스에 좋아요를 눌렀는지 (비로그인이면 false)
 ) {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");

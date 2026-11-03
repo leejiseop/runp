@@ -281,6 +281,8 @@ WITH run AS MATERIALIZED (
      * - SELECT new ...CourseSummaryResponse(...): 코스 카드에 필요한 칸만 골라서 가져옴
      *   코스 엔티티를 통째로 가져오면 경로(좌표 최대 2000개)와 자치구 경계까지 읽어서 목록이 느려질 수 있음
      * - 대표 자치구 이름(l.name)도 같은 쿼리에서 가져와서 코스마다 따로 조회하지 않음 (N+1 방지)
+     * - liked: 내가 좋아요를 눌렀는지도 같은 쿼리에서 계산 (취소한 좋아요는 제외)
+     * 비로그인이면 memberId가 null이라 어떤 좋아요와도 같지 않아서 false
      * - 정렬·페이지는 Pageable로 받음 (CourseSort.toSort())
      * - countQuery: 전체 개수(totalElements)를 셀 때 쓰는 쿼리 (같은 조건)
      *
@@ -289,7 +291,11 @@ WITH run AS MATERIALIZED (
     @Query(value = """
             SELECT new com.runb.api.modules.course.dto.CourseSummaryResponse(
                 c.id, c.name, l.name, c.distanceMeters,
-                c.likeCount, c.completionCount, c.reviewCount, c.thumbnailUrl, c.createdAt)
+                c.likeCount, c.completionCount, c.reviewCount, c.thumbnailUrl, c.createdAt,
+                            CASE WHEN EXISTS ( SELECT 1 FROM CourseLike cl 
+                                        WHERE cl.course = c AND cl.member.id = 
+                                                    :memberId AND cl.deletedAt IS NULL) 
+                                                    THEN true ELSE false END)
             FROM Course c
             JOIN c.location l
             WHERE c.deletedAt IS NULL
@@ -306,6 +312,7 @@ WITH run AS MATERIALIZED (
     Page<CourseSummaryResponse> searchCourses(
             @Param("keyword") String keyword,
             @Param("locationCode") String locationCode,
+            @Param("memberId") Long memberId,
             Pageable pageable
     );
 
@@ -319,7 +326,9 @@ WITH run AS MATERIALIZED (
     @Query(value = """
             SELECT new com.runb.api.modules.course.dto.CourseSummaryResponse(
                 c.id, c.name, l.name, c.distanceMeters,
-                c.likeCount, c.completionCount, c.reviewCount, c.thumbnailUrl, c.createdAt)
+                c.likeCount, c.completionCount, c.reviewCount, c.thumbnailUrl, c.createdAt,
+                            CASE WHEN EXISTS (SELECT 1 FROM CourseLike cl WHERE cl.course = c AND cl.member.id =:memberId AND cl.deletedAt IS NULL)
+                                        THEN true ELSE false END)
             FROM Course c
             JOIN c.location l
             WHERE c.deletedAt IS NULL
