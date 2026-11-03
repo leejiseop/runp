@@ -358,24 +358,30 @@ class CrewServiceTest {
     }
 
     @Test
-    @DisplayName("모임 목록: 첫 페이지면 참가 중인 출발 전 모임(myCrews)을 함께 주고, 다음 페이지·비로그인이면 빈 목록")
+    @DisplayName("모임 목록: 첫 페이지면 참가 중인 모임(myCrews)을 출발 + 4시간까지 함께 주고, 다음 페이지·비로그인이면 빈 목록")
     void getCrews_myCrewsOnlyOnFirstPage() {
         givenNow();
         given(crewRepository.searchCrews(any(), any(), anyString(), anyString(), any(), any(), any(), anyBoolean(), any()))
                 .willReturn(Page.empty());
+        // 30분 전에 출발한 모임 (지금 12:00) + 저녁 모임
+        CrewSummary started = new CrewSummary(300L, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
+                null, "영등포구", OffsetDateTime.parse("2026-10-24T11:30:00+09:00"), null, 4, 2L, null, false, 30, true);
         CrewSummary mine = new CrewSummary(301L, COURSE_ID, "여의도 고구마 런", "여의도 한강공원 순환 코스",
                 null, "영등포구", OffsetDateTime.parse("2026-10-24T18:00:00+09:00"), null, 4, 2L, null, false, 30, true);
-        given(crewRepository.findMyUpcomingCrews(MEMBER_ID, LIST_NOW)).willReturn(List.of(mine));
+        // 출발 4시간 전(08:00)보다 늦게 출발한 모임을 찾는다
+        given(crewRepository.findMyActiveCrews(MEMBER_ID, LIST_NOW.minusHours(4))).willReturn(List.of(started, mine));
 
         CrewListResponse first = getCrews(null, null, null, null);
         CrewListResponse second = crewService.getCrews(MEMBER_ID, null, null, null, null, null, CrewSort.START_ASC, true, 1, 10, null, null);
         CrewListResponse guest = crewService.getCrews(null, null, null, null, null, null, CrewSort.START_ASC, true, 0, 10, null, null);
 
-        assertThat(first.myCrews()).extracting(CrewSummaryResponse::crewId).containsExactly(301L);
+        assertThat(first.myCrews())
+                .extracting(CrewSummaryResponse::crewId, CrewSummaryResponse::recruitmentStatus)
+                .containsExactly(tuple(300L, RecruitmentStatus.CLOSED), tuple(301L, RecruitmentStatus.RECRUITING));
         assertThat(first.myCrews().getFirst().joined()).isTrue();
         assertThat(second.myCrews()).isEmpty();
         assertThat(guest.myCrews()).isEmpty();
-        verify(crewRepository).findMyUpcomingCrews(any(), any());
+        verify(crewRepository).findMyActiveCrews(any(), any());
     }
 
     @Test
