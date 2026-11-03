@@ -1,0 +1,19 @@
+/* 카카오 로그인 후 돌아오는 화면 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-top: var(--space-6);
+}
+
+.status {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+.error {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+  text-align: center;
+}
