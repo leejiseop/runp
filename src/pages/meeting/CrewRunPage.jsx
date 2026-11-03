@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, BottomCTA, Button, Card, EmptyState, Modal, Notice, StatGrid } from '@/components/common'
 import SubHeader from '@/components/layout/SubHeader'
 import Icon from '@/components/icons/Icon'
+import SlideToUnlock from '@/components/course/SlideToUnlock'
 import CrewRunMap from '@/components/meeting/CrewRunMap'
 import ActiveRunNotice from '@/components/meeting/ActiveRunNotice'
 import RunCountdown from '@/components/meeting/RunCountdown'
@@ -22,6 +23,7 @@ import useCurrentPosition from '@/hooks/useCurrentPosition'
 import useWakeLock from '@/hooks/useWakeLock'
 import useAuthStore from '@/stores/useAuthStore'
 import useCrewRunStore, { getRunDeadlineLocalMs, getRunElapsedSec } from '@/stores/useCrewRunStore'
+import useScreenLockStore from '@/stores/useScreenLockStore'
 import { formatDayTime, formatElapsed, formatPace } from '@/utils/format'
 import {
   getDistanceM,
@@ -309,6 +311,25 @@ function RunInProgress({ info, course, run }) {
   const autoFinishTriedRef = useRef(false) // 자동 종료는 이 화면에서 한 번만 시도해요 (실패해도 자동으로 다시 보내지 않아요)
   const finishRef = useRef(null) // 타이머가 항상 최신 finish 를 부르도록
 
+  // 화면 잠금 (주머니 속 오작동 방지) — 하단 탭(BottomNav)도 같이 보도록 store 에 둬요
+  // store 는 저장하지 않아서 새로고침하면 풀린 채로 시작해요
+  const isLocked = useScreenLockStore((state) => state.isLocked)
+  const lock = useScreenLockStore((state) => state.lock)
+  const unlock = useScreenLockStore((state) => state.unlock)
+  const lockButtonRef = useRef(null)
+  const lockOverlayRef = useRef(null)
+
+  // 화면을 벗어나면(결과 화면·다른 화면) 풀어요 (다른 화면의 하단 탭이 잠긴 채로 남지 않게)
+  useEffect(() => unlock, [unlock])
+
+  // 잠그면 해제 손잡이로, 풀면 [화면 잠금] 버튼으로 초점을 옮겨요 (키보드·스크린리더가 가려진 버튼에 머물지 않게)
+  const wasLockedRef = useRef(false)
+  useEffect(() => {
+    if (isLocked) lockOverlayRef.current?.querySelector('button')?.focus()
+    else if (wasLockedRef.current) lockButtonRef.current?.focus()
+    wasLockedRef.current = isLocked
+  }, [isLocked])
+
   const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M
   const finishMode = getFinishMode({ distanceKm, position, endPoint: info.endPoint, radiusM })
   const distanceToEndM = position ? Math.round(getDistanceM(position, info.endPoint)) : null
@@ -323,6 +344,8 @@ function RunInProgress({ info, course, run }) {
   const finish = async ({ auto = false } = {}) => {
     if (finishingRef.current) return
     finishingRef.current = true
+    // 마감 자동 종료는 잠금과 상관없이 보내고 잠금도 풀어요 (실패하면 [다시 시도]를 바로 누를 수 있게)
+    if (auto) unlock()
     setFinishing(true)
     setError('')
     setAutoFinishFailed(false)
@@ -374,126 +397,142 @@ function RunInProgress({ info, course, run }) {
   const finishText = FINISH_TEXT[finishMode]
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={isPaused ? styles.paused : styles.live}>
-          <StableLabel labels={['러닝 중', '일시정지']} active={isPaused ? 1 : 0} />
-        </span>
-        <h1 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h1>
-      </header>
-
-      {/* 매초 바뀌는 숫자는 폭을 고정해서 글자가 흔들리지 않게 해요 */}
-      <div className={styles.numbers}>
-        <StatGrid
-          items={[
-            { label: '이동 거리', value: `${distanceKm.toFixed(2)}km`, tone: 'primary' },
-            { label: '시간', value: formatElapsed(elapsedSec) },
-            { label: '평균 페이스', value: averagePace },
-          ]}
-        />
-      </div>
-
-      {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
-      {!wakeLockSupported && (
-        <Notice title="화면 꺼짐 방지를 지원하지 않는 브라우저예요">러닝 중에는 화면을 켜 두세요. 화면이 꺼지면 기록이 멈춰요.</Notice>
-      )}
-      {error && <Notice title="러닝을 종료하지 못했어요">{error}</Notice>}
-      {autoFinishFailed && (
-        <Button variant="outline" fullWidth onClick={() => finish({ auto: true })} disabled={finishing}>
-          {finishing ? '다시 보내는 중…' : '다시 시도'}
-        </Button>
-      )}
-
-      {/* 코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
-      <CrewRunMap
-        coursePath={course?.path ?? NO_POINTS}
-        startPoint={info.startPoint}
-        endPoint={info.endPoint}
-        endRadiusM={radiusM}
-        pausePoint={isPaused ? pausePoint : null}
-        pauseRadiusM={radiusM}
-        travelled={positions}
-        currentPosition={position}
-      />
-
-      {/* 안내 한 줄: 달리는 중에는 도착지·마감, 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}
-      <p className={`${styles.hint} ${styles.numbers}`} aria-live="polite">
-        {isPaused ? (
-          (resumeAvailability.reason ?? '멈춘 곳 근처예요. 다시 달릴 수 있어요.')
-        ) : (
-          <>
-            {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
-            {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
-          </>
-        )}
-      </p>
-
-      <BottomCTA>
-        <div className={styles.buttons}>
-          {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
-          <Button
-            size="lg"
-            variant="outline"
-            className={styles.control}
-            onClick={isPaused ? resume : () => pause(position)} // 누른 순간의 위치를 멈춘 지점으로 저장
-            disabled={finishing || (isPaused && !resumeAvailability.canResume)}
-          >
-            <StableLabel
-              labels={[
-                '일시정지',
-                <span key="resume" className={styles.withIcon}>
-                  <Icon name="play" size={20} strokeWidth={2.2} />
-                  다시 달리기
-                </span>,
-              ]}
-              active={isPaused ? 1 : 0}
-            />
+    <>
+      {/* 잠긴 동안 화면 전체를 inert 로 막아요 (터치·클릭·Tab 초점 모두). 숫자·지도는 그대로 보이고 갱신돼요 */}
+      <div className={styles.page} inert={isLocked}>
+        <header className={styles.header}>
+          <span className={isPaused ? styles.paused : styles.live}>
+            <StableLabel labels={['러닝 중', '일시정지']} active={isPaused ? 1 : 0} />
+          </span>
+          <h1 className={styles.title}>{course?.courseName ?? '모임 러닝'}</h1>
+          {/* 하단 버튼 줄과 떨어진 제목 줄에 두어 일시정지·종료 버튼 폭이 바뀌지 않아요 */}
+          <Button ref={lockButtonRef} variant="ghost" size="sm" leftIcon="lock" className={styles.lockButton} onClick={lock}>
+            화면 잠금
           </Button>
-          <Button
-            size="lg"
-            fullWidth
-            className={styles.control}
-            variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
-            onClick={() => setConfirmOpen(true)}
-            disabled={finishing}
-          >
-            {finishing ? '종료하는 중…' : finishText.button}
-          </Button>
+        </header>
+
+        {/* 매초 바뀌는 숫자는 폭을 고정해서 글자가 흔들리지 않게 해요 */}
+        <div className={styles.numbers}>
+          <StatGrid
+            items={[
+              { label: '이동 거리', value: `${distanceKm.toFixed(2)}km`, tone: 'primary' },
+              { label: '시간', value: formatElapsed(elapsedSec) },
+              { label: '평균 페이스', value: averagePace },
+            ]}
+          />
         </div>
-      </BottomCTA>
 
-      <Modal
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        title={finishText.title}
-        footer={
-          <div className={styles.modalButtons}>
-            <Button variant="outline" fullWidth onClick={() => setConfirmOpen(false)}>
-              계속 달리기
+        {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
+        {!wakeLockSupported && (
+          <Notice title="화면 꺼짐 방지를 지원하지 않는 브라우저예요">러닝 중에는 화면을 켜 두세요. 화면이 꺼지면 기록이 멈춰요.</Notice>
+        )}
+        {error && <Notice title="러닝을 종료하지 못했어요">{error}</Notice>}
+        {autoFinishFailed && (
+          <Button variant="outline" fullWidth onClick={() => finish({ auto: true })} disabled={finishing}>
+            {finishing ? '다시 보내는 중…' : '다시 시도'}
+          </Button>
+        )}
+
+        {/* 코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
+        <CrewRunMap
+          coursePath={course?.path ?? NO_POINTS}
+          startPoint={info.startPoint}
+          endPoint={info.endPoint}
+          endRadiusM={radiusM}
+          pausePoint={isPaused ? pausePoint : null}
+          pauseRadiusM={radiusM}
+          travelled={positions}
+          currentPosition={position}
+        />
+
+        {/* 안내 한 줄: 달리는 중에는 도착지·마감, 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}
+        <p className={`${styles.hint} ${styles.numbers}`} aria-live="polite">
+          {isPaused ? (
+            (resumeAvailability.reason ?? '멈춘 곳 근처예요. 다시 달릴 수 있어요.')
+          ) : (
+            <>
+              {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
+              {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+            </>
+          )}
+        </p>
+
+        <BottomCTA>
+          <div className={styles.buttons}>
+            {/* 두 상태 글자를 겹쳐 두어 일시정지 ↔ 다시 달리기가 바뀌어도 버튼 폭이 그대로예요 */}
+            <Button
+              size="lg"
+              variant="outline"
+              className={styles.control}
+              onClick={isPaused ? resume : () => pause(position)} // 누른 순간의 위치를 멈춘 지점으로 저장
+              disabled={finishing || (isPaused && !resumeAvailability.canResume)}
+            >
+              <StableLabel
+                labels={[
+                  '일시정지',
+                  <span key="resume" className={styles.withIcon}>
+                    <Icon name="play" size={20} strokeWidth={2.2} />
+                    다시 달리기
+                  </span>,
+                ]}
+                active={isPaused ? 1 : 0}
+              />
             </Button>
             <Button
-              variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
+              size="lg"
               fullWidth
+              className={styles.control}
+              variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
+              onClick={() => setConfirmOpen(true)}
               disabled={finishing}
-              onClick={() => {
-                setConfirmOpen(false)
-                finish()
-              }}
             >
-              {finishText.button}
+              {finishing ? '종료하는 중…' : finishText.button}
             </Button>
           </div>
-        }
-      >
-        <p className={styles.summary}>
-          지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
-          <br />
-          {finishMode === 'DISCARD' && '1km 미만이라 기록이 저장되지 않아요.'}
-          {finishMode === 'COMPLETE' && '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'}
-          {finishMode === 'OUTSIDE' && `도착지 ${radiusM}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
-        </p>
-      </Modal>
-    </div>
+        </BottomCTA>
+
+        <Modal
+          open={confirmOpen}
+          onClose={() => setConfirmOpen(false)}
+          title={finishText.title}
+          footer={
+            <div className={styles.modalButtons}>
+              <Button variant="outline" fullWidth onClick={() => setConfirmOpen(false)}>
+                계속 달리기
+              </Button>
+              <Button
+                variant={finishMode === 'COMPLETE' ? 'primary' : 'danger'}
+                fullWidth
+                disabled={finishing}
+                onClick={() => {
+                  setConfirmOpen(false)
+                  finish()
+                }}
+              >
+                {finishText.button}
+              </Button>
+            </div>
+          }
+        >
+          <p className={styles.summary}>
+            지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
+            <br />
+            {finishMode === 'DISCARD' && '1km 미만이라 기록이 저장되지 않아요.'}
+            {finishMode === 'COMPLETE' && '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'}
+            {finishMode === 'OUTSIDE' && `도착지 ${radiusM}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
+          </p>
+        </Modal>
+      </div>
+
+      {/* 잠금 덮개: 아래 화면이 비쳐 보이고, 밀어서 풀 때까지 다른 곳은 눌리지 않아요 */}
+      {isLocked && (
+        <div ref={lockOverlayRef} className={styles.lockOverlay} role="dialog" aria-modal="true" aria-label="화면 잠김. 밀어서 잠금을 해제하세요">
+          <div className={styles.lockSlider}>
+            <SlideToUnlock onUnlock={unlock} />
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
