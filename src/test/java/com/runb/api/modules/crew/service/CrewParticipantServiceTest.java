@@ -353,4 +353,114 @@ class CrewParticipantServiceTest {
             assertThat(crew.getDeletedAt()).isNull();
         }
     }
+
+    @Nested
+    @DisplayName("회원 탈퇴 시 전체 나가기")
+    class LeaveAllOnWithdraw {
+
+        private static final Long OTHER_CREW_ID = 202L;
+
+        private Crew crewAt(Long crewId, OffsetDateTime startAt) {
+            return Crew.builder().id(crewId).startAt(startAt).confirmMinute(30).maxParticipants(4).build();
+        }
+
+        private void givenJoinedCrews(List<Crew> crews, List<CrewParticipant> records) {
+            given(crewRepository.findJoinedCrewsForUpdate(ME)).willReturn(crews);
+            given(crewParticipantRepository.findAllByCrewIdsInJoinOrder(crews.stream().map(Crew::getId).toList()))
+                    .willReturn(records);
+        }
+
+        @Test
+        @DisplayName("참가 중인 모임이 없으면 다른 조회나 삭제를 하지 않는다")
+        void noJoinedCrews() {
+            given(crewRepository.findJoinedCrewsForUpdate(ME)).willReturn(List.of());
+
+            crewParticipantService.leaveAllOnWithdraw(ME);
+
+            verify(crewParticipantRepository, never()).findAllByCrewIdsInJoinOrder(any());
+            verify(crewCommentRepository, never()).softDeleteAllByCrewIdIn(any(), any());
+        }
+
+        @Test
+        @DisplayName("방장이면 나가기와 같이 가장 먼저 들어온 사람에게 넘기고, 이미 나간 사람은 대상이 아니다")
+        void hostDelegatesToEarliest() {
+            Crew crew = crewAt(CREW_ID, START_AT);
+            CrewParticipant me = participant(crew, ME, true, "달리는 치타", 40, null);
+            CrewParticipant leftBefore = participant(crew, 5L, false, "가벼운 사슴", 35, NOW.minusMinutes(1));
+            CrewParticipant second = participant(crew, 3L, false, "날쌘 토끼", 30, null);
+            CrewParticipant third = participant(crew, 4L, false, "질주하는 말", 20, null);
+            givenJoinedCrews(List.of(crew), List.of(me, leftBefore, second, third));
+            givenNow(NOW);
+
+            crewParticipantService.leaveAllOnWithdraw(ME);
+
+            assertThat(me.getCanceledAt()).isEqualTo(NOW);
+            assertThat(me.getIsHost()).isFalse();
+            assertThat(leftBefore.getIsHost()).isFalse();
+            assertThat(second.getIsHost()).isTrue();
+            assertThat(third.getIsHost()).isFalse();
+            assertThat(crew.getDeletedAt()).isNull();
+            verify(crewCommentRepository, never()).softDeleteAllByCrewIdIn(any(), any());
+        }
+
+        @Test
+        @DisplayName("참가 확정 시간이 지났어도 나가고, 혼자 있던 모임만 댓글과 함께 삭제한다")
+        void afterConfirmDeadline() {
+            OffsetDateTime deadlinePassed = NOW.plusMinutes(10); // 출발 10분 전 (참가 확정 30분 전)
+            Crew solo = crewAt(CREW_ID, deadlinePassed);
+            Crew shared = crewAt(OTHER_CREW_ID, deadlinePassed.plusHours(4));
+            CrewParticipant meInSolo = participant(solo, ME, true, "달리는 치타", 40, null);
+            CrewParticipant meInShared = participant(shared, ME, false, "날쌘 토끼", 30, null);
+            CrewParticipant host = participant(shared, 2L, true, "질주하는 말", 50, null);
+            givenJoinedCrews(List.of(solo, shared), List.of(host, meInSolo, meInShared));
+            givenNow(NOW);
+
+            crewParticipantService.leaveAllOnWithdraw(ME);
+
+            assertThat(meInSolo.isActive()).isFalse();
+            assertThat(solo.getDeletedAt()).isNotNull();
+            assertThat(meInShared.isActive()).isFalse();
+            assertThat(host.getIsHost()).isTrue();
+            assertThat(shared.getDeletedAt()).isNull();
+            verify(crewCommentRepository).softDeleteAllByCrewIdIn(List.of(CREW_ID), NOW);
+        }
+
+        @Test
+        @DisplayName("이미 출발한 모임에서도 나간다 (방장이면 위임, 혼자면 삭제)")
+        void afterStart() {
+            OffsetDateTime started = NOW.minusHours(1);
+            Crew solo = crewAt(CREW_ID, started);
+            Crew shared = crewAt(OTHER_CREW_ID, started.minusHours(4));
+            CrewParticipant meInSolo = participant(solo, ME, true, "달리는 치타", 400, null);
+            CrewParticipant meInShared = participant(shared, ME, true, "날쌘 토끼", 500, null);
+            CrewParticipant other = participant(shared, 2L, false, "질주하는 말", 450, null);
+            givenJoinedCrews(List.of(solo, shared), List.of(meInShared, other, meInSolo));
+            givenNow(NOW);
+
+            crewParticipantService.leaveAllOnWithdraw(ME);
+
+            assertThat(meInSolo.isActive()).isFalse();
+            assertThat(solo.getDeletedAt()).isNotNull();
+            assertThat(meInShared.isActive()).isFalse();
+            assertThat(other.getIsHost()).isTrue();
+            assertThat(shared.getDeletedAt()).isNull();
+            verify(crewCommentRepository).softDeleteAllByCrewIdIn(List.of(CREW_ID), NOW);
+        }
+
+        @Test
+        @DisplayName("잠금을 기다리는 사이 직접 나간 모임은 건너뛴다")
+        void alreadyLeftWhileWaitingForLock() {
+            Crew crew = crewAt(CREW_ID, START_AT);
+            CrewParticipant host = participant(crew, 2L, true, "달리는 치타", 40, null);
+            CrewParticipant me = participant(crew, ME, false, "날쌘 토끼", 30, NOW.minusMinutes(1));
+            givenJoinedCrews(List.of(crew), List.of(host, me));
+            givenNow(NOW);
+
+            crewParticipantService.leaveAllOnWithdraw(ME);
+
+            assertThat(me.getCanceledAt()).isEqualTo(NOW.minusMinutes(1));
+            assertThat(host.getIsHost()).isTrue();
+            assertThat(crew.getDeletedAt()).isNull();
+        }
+    }
 }

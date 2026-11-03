@@ -6,6 +6,7 @@ import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.auth.oauth.OAuthProvider;
 import com.runb.api.modules.auth.service.AuthService;
 import com.runb.api.modules.auth.service.SignupEmailService;
+import com.runb.api.modules.crew.service.CrewParticipantService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
@@ -42,6 +43,7 @@ public class MemberService {
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
     private final SignupEmailService signupEmailService;
+    private final CrewParticipantService crewParticipantService;
 
     /**
      * 회원가입: 이메일 인증 확인 → 아이디·이메일 중복 확인 → 회원 저장(비밀번호는 해시) → 매너 점수 초기값 저장 → 약관 동의 저장
@@ -114,7 +116,7 @@ public class MemberService {
     }
 
     /**
-     * 회원 탈퇴: 비밀번호 확인 → 개인정보 마스킹 + soft delete → 소셜 계정 연동 해제 → 로그인 토큰(refresh token) 삭제
+     * 회원 탈퇴: 비밀번호 확인 → 참가 중인 모든 모임에서 나가기 → 개인정보 마스킹 + soft delete → 소셜 계정 연동 해제 → 로그인 토큰(refresh token) 삭제
      * 기획서 9장 "민감정보는 마스킹 처리하고, 데이터는 삭제하지 않는다" — 작성한 코스·후기·매너점수 등은 그대로 둔다.
      * 비밀번호가 틀리면 401 이 아니라 400 (401 은 프론트가 access token 만료로 보고 재발급을 시도한다)
      * 소셜 로그인으로 가입해 비밀번호가 없는 회원은 확인할 비밀번호가 없어서 로그인 상태만으로 탈퇴한다.
@@ -134,6 +136,8 @@ public class MemberService {
             }
         }
 
+        // 회원을 바꾸기 전에 나간다: 모임 참가와 같이 모임 -> 회원 순서로 잠가야 교착이 생기지 않는다
+        crewParticipantService.leaveAllOnWithdraw(memberId);
         member.withdraw(passwordEncoder.encode(UUID.randomUUID().toString()));
         // 같은 소셜 계정으로 다시 가입할 수 있게 연동도 지운다.
         memberSocialAccountRepository.findAllByMemberIdAndDeletedAtIsNull(memberId)
