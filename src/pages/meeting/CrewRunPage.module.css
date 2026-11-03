@@ -154,7 +154,7 @@
   white-space: nowrap;
 }
 
-/* 좁은 화면(360px 등): 글자·여백을 줄여 "여기서 끝내기", "이미지 생성하기"도 한 줄에 다 보이게 해요 */
+/* 좁은 화면(360px 등): 글자·여백을 줄여 "종료하는 중…", "이미지 생성하기"도 한 줄에 다 보이게 해요 */
 @media (max-width: 400px) {
   .buttons .control,
   .resultButtons .control {

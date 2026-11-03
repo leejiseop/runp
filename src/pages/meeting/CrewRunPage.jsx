@@ -287,9 +287,10 @@ function RunReady({ ready, receivedAt, course, runningCrewId, activeRun }) {
   )
 }
 
+// 종료 버튼·확인창 문구. GIVE_UP(포기하기)도 종료(finish) 요청을 보내 미완주로 저장해요 (기록을 지우는 abandonRun 아님)
 const FINISH_TEXT = {
   COMPLETE: { button: '러닝 완료', title: '러닝을 완료할까요?' },
-  OUTSIDE: { button: '여기서 끝내기', title: '여기서 끝낼까요?' },
+  GIVE_UP: { button: '포기하기', title: '러닝을 포기할까요?' },
 }
 
 /**
@@ -352,7 +353,7 @@ function RunInProgress({ info, course, run }) {
     setError('')
     setAutoFinishFailed(false)
     const latest = useCrewRunStore.getState().run ?? run
-    // 지금 위치를 모르면 마지막으로 기록한 위치 → 시작 위치 → 출발지 (뒤로 갈수록 거리 0에 가까워 저장되지 않아요)
+    // 지금 위치를 모르면 마지막으로 기록한 위치 → 시작 위치 → 출발지 (어느 위치로 보내도 기록은 저장돼요. 도착지 밖이면 미완주)
     const finishPosition = position ?? latest.lastPoint ?? latest.positions.at(-1) ?? latest.startPosition ?? info.startPoint
     try {
       const response = await finishRunning(
@@ -517,12 +518,15 @@ function RunInProgress({ info, course, run }) {
             </div>
           }
         >
-          <p className={styles.summary}>
-            지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
-            <br />
-            {finishMode === 'COMPLETE' && '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'}
-            {finishMode === 'OUTSIDE' && `도착지 ${finishRadiusM}m 밖이라 기록은 저장되지만 완주로 인정되지 않아요.`}
-          </p>
+          {finishMode === 'COMPLETE' ? (
+            <p className={styles.summary}>
+              지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
+              <br />
+              도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)
+            </p>
+          ) : (
+            <p className={styles.summary}>지금까지 달린 기록은 미완주로 저장돼요.</p>
+          )}
         </Modal>
       </div>
 
@@ -588,12 +592,12 @@ function RunResult({ crewId, result }) {
       <SubHeader title="러닝 결과" />
       <div className={styles.page}>
         <Card className={styles.info}>
-          <Badge tone="gray">완주 불인정</Badge>
+          <Badge tone="gray">미완주</Badge>
           <h2 className={styles.title}>러닝 기록이 저장됐어요</h2>
           {/* 이유 문구만 도착지 거리로 나눠요 */}
           <p className={styles.meta}>
             {result.distanceToEndMeters > (result.finishRadiusMeters ?? RUN_FINISH_RADIUS_M)
-              ? `도착지에서 ${result.distanceToEndMeters}m 떨어진 곳에서 종료했어요.`
+              ? `도착지에 도착하지 못해 미완주로 저장됐어요. (도착지에서 ${result.distanceToEndMeters}m)`
               : '달린 경로가 코스와 달라 완주로 인정되지 않았어요.'}
           </p>
         </Card>
