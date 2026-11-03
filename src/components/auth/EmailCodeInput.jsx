@@ -6,7 +6,7 @@ import styles from './EmailCodeInput.module.css'
 const formatSeconds = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 /**
- * 이메일 인증번호 입력칸 + 남은 시간 + [다시 받기] (아이디 찾기 · 비밀번호 찾기 공통)
+ * 이메일 인증번호 입력칸 + 남은 시간 + [다시 받기] (회원가입 · 아이디 찾기 · 비밀번호 찾기 공통)
  * 남은 시간은 hooks/useEmailCodeTimer 로 계산해서 넘겨요.
  * @param remaining  인증번호를 쓸 수 있는 남은 초 (0이면 만료)
  * @param resendIn   [다시 받기]를 누를 수 있을 때까지 남은 초

@@ -25,6 +25,8 @@ export default function WithdrawPage() {
   const navigate = useNavigate()
   const isLoggedIn = useAuthStore((state) => state.user !== null)
   const clearAuth = useAuthStore((state) => state.clear)
+  // 소셜 로그인으로 가입해 비밀번호가 없는 회원은 비밀번호 없이 탈퇴해요 (예전에 저장된 user 에는 값이 없어서 있다고 봐요)
+  const hasPassword = useAuthStore((state) => state.user?.hasPassword !== false)
   const [agreed, setAgreed] = useState(false)
   const [password, setPassword] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false) // "정말 탈퇴할까요?" 확인 창
@@ -35,7 +37,7 @@ export default function WithdrawPage() {
   // 로그인 전에 주소로 바로 들어온 경우 (탈퇴 완료 안내 중에는 그대로 둬요)
   if (!isLoggedIn && !done) return <Navigate to={PATHS.LOGIN} replace />
 
-  const canSubmit = agreed && password && !submitting
+  const canSubmit = agreed && (password || !hasPassword) && !submitting
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -46,7 +48,7 @@ export default function WithdrawPage() {
   const confirmWithdraw = async () => {
     setSubmitting(true)
     try {
-      await withdraw({ password })
+      await withdraw(hasPassword ? { password } : {})
       setConfirmOpen(false)
       setDone(true)
     } catch (error) {
@@ -84,16 +86,18 @@ export default function WithdrawPage() {
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <Checkbox label="안내 내용을 모두 확인했어요" checked={agreed} onChange={setAgreed} />
-          <Input
-            label="비밀번호"
-            type="password"
-            placeholder="지금 쓰고 있는 비밀번호"
-            maxLength={PASSWORD_MAX_LENGTH}
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            hint="본인 확인을 위해 비밀번호를 한 번 더 입력해 주세요"
-          />
+          {hasPassword && (
+            <Input
+              label="비밀번호"
+              type="password"
+              placeholder="지금 쓰고 있는 비밀번호"
+              maxLength={PASSWORD_MAX_LENGTH}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              hint="본인 확인을 위해 비밀번호를 한 번 더 입력해 주세요"
+            />
+          )}
           {formError && (
             <p className={styles.formError} role="alert">
               {formError}
