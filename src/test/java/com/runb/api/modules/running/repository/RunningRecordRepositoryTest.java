@@ -24,7 +24,11 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.MultiPolygon;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -238,6 +242,27 @@ class RunningRecordRepositoryTest {
         assertThat(cleaned).isEqualTo(1); // 이미 포기한 기록은 다시 고치지 않는다
         assertThat(runningRecordRepository.findByIdAndDeletedAtIsNull(leftOver.getId())).isEmpty();
         assertThat(runningRecordRepository.findByIdAndDeletedAtIsNull(abandoned.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("완주 판정 범위: 코스 선에서 15m 안은 띠 안, 밖은 띠 밖. 직선 코스라 구멍 없는 다각형 하나이고 꼭짓점이 적다")
+    void courseArea() throws ParseException {
+        Crew crew = saveCrew(OffsetDateTime.parse("2026-11-01T07:00:00+09:00"));
+        crewRepository.flush();
+
+        String wkt = runningCrewScheduleRepository.findCourseAreaWkt(crew.getId(), 15, 0.00001).orElseThrow();
+        Polygon area = (Polygon) new WKTReader().read(wkt);
+
+        // 코스 가운데(34.010, 125.040)에서 북쪽으로 10m · 20m (위도 1도 ≈ 111,320m)
+        GeometryFactory factory = new GeometryFactory();
+        Point inside = factory.createPoint(new Coordinate(125.040, 34.010 + 10 / 111_320.0));
+        Point outside = factory.createPoint(new Coordinate(125.040, 34.010 + 20 / 111_320.0));
+        assertThat(area.contains(inside)).isTrue();
+        assertThat(area.contains(outside)).isFalse();
+        assertThat(area.getNumInteriorRing()).isZero();
+        assertThat(area.getExteriorRing().getNumPoints()).isLessThan(20); // quad_segs=2: 양 끝 반원 + 직선 두 줄
+
+        assertThat(runningCrewScheduleRepository.findCourseAreaWkt(-1L, 15, 0.00001)).isEmpty();
     }
 
     private Crew saveCrew(OffsetDateTime startAt) {
