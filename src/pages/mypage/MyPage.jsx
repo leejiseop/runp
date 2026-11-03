@@ -8,6 +8,7 @@ import { Avatar, Button, Card, ListItem, Modal, SectionHeader } from '@/componen
 import Icon from '@/components/icons/Icon'
 import MannerGauge from '@/components/mypage/MannerGauge'
 import { guidePath, myRecordsPath, PATHS } from '@/constants/navigation'
+import { GENERATED_LOGIN_ID_RULE } from '@/constants/user'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './MyPage.module.css'
 
@@ -38,15 +39,19 @@ function MyPageContent({ user }) {
     await logout()
   }
 
+  // 소셜 로그인으로 가입해 아이디를 직접 만들지 않은 회원은 자동으로 만든 아이디 대신 이메일만 보여줘요
+  const hasOwnLoginId = !GENERATED_LOGIN_ID_RULE.test(user.loginId)
+  const displayName = hasOwnLoginId ? user.loginId : user.email
+
   // 로그인 응답(user)에는 id·loginId·email만 있어요. 닉네임·지역은 없고, 매너점수는 아래 MannerScoreCard 가 따로 불러와요.
   return (
     <div className={styles.page}>
       {/* 계정정보 */}
       <Card className={styles.account}>
-        <Avatar name={user.loginId} size="lg" />
-        <div>
-          <p className={styles.name}>{user.loginId}</p>
-          <p className={styles.sub}>{user.email}</p>
+        <Avatar name={displayName} size="lg" />
+        <div className={styles.accountInfo}>
+          <p className={styles.name}>{displayName}</p>
+          {hasOwnLoginId && <p className={styles.sub}>{user.email}</p>}
           {user.region && <p className={styles.sub}>{user.region}</p>}
         </div>
       </Card>

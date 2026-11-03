@@ -12,6 +12,10 @@ export const CURRENT_USER = {
   mannerScore: 122, // 매너점수 (0~200, 처음엔 INITIAL_MANNER_SCORE)
 }
 
+// 소셜 로그인으로 가입하면 서버가 만들어 주는 아이디 (runp-api Member.socialSignup, 예: kakao_bf4b210d6f91)
+// 직접 만든 아이디는 영문 소문자·숫자만 쓰므로 "_" 가 있는 이 형식과 겹치지 않아요.
+export const GENERATED_LOGIN_ID_RULE = /^[a-z]+_[0-9a-f]{12}$/
+
 // 비밀번호 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 회원가입·비밀번호 변경에서 같이 써요.
 // 영문·숫자·특수문자를 각각 1자 이상 포함한 8~64자 (공백·한글 불가)
 export const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z\d])[\x21-\x7E]{8,64}$/
