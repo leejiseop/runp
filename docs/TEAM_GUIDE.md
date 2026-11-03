@@ -105,7 +105,7 @@ src/
 | `/courses/new/gps/record` | GPS 코스 생성 — 코스 기록 (3초마다 지점 · 거리/시간 · 일시정지/재시작 · 기록 완료/그만두기) | `pages/course/CourseGpsRecordPage` | 뒤로가기 |
 | `/courses/new/gps/result` | GPS 코스 생성 — 러닝 기록 (날짜·코스·페이스·이동시간 · 기존 코스 비교 · 저장하기) | `pages/course/CourseGpsResultPage` | 뒤로가기 |
 | `/runs/share` | 공유 이미지 만들기 (기본 그라데이션 · 내 사진 + 스티커 · 투명 스티커 → 저장·공유·복사). 러닝 기록 화면 [이미지 생성하기]에서 기록을 화면 이동 state로 받아요 | `pages/run/RunSharePage` | 전체 화면 (하단 탭 없음) |
-| `/courses/new/confirm?method=draw` | 코스 확인 (경로 썸네일·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
+| `/courses/new/confirm?method=draw` | 코스 확인 (카카오맵 위 경로·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
 | `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
 | `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외). [참가]는 `api/crewParticipants.js` (POST `/api/crews/{crewId}/participants`) → 성공하면 모임방으로 이동, 실패하면 안내창(정원 참·모집 종료·매너점수 미달 등). 로그인 전이면 로그인 화면으로 | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
