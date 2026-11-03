@@ -14,6 +14,7 @@ import { getErrorMessage } from '@/api/client'
 import { RUNNING_IN_PROGRESS, finishRunning, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M, RUN_FINISH_RADIUS_M } from '@/constants/running'
 import { PATHS, crewRunPath, meetingRoomPath, myRecordsPath } from '@/constants/navigation'
+import useCourseArea from '@/hooks/useCourseArea'
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useActiveRun from '@/hooks/useActiveRun'
 import useCrewRunReady from '@/hooks/useCrewRunReady'
@@ -302,6 +303,7 @@ function RunInProgress({ info, course, run }) {
   const finishRun = useCrewRunStore((state) => state.finishRun)
   const abortRun = useCrewRunStore((state) => state.abortRun)
   const { position, accuracyM, pausePoint, positions, distanceKm, elapsedSec, isPaused, gpsError } = useCrewRunTracker()
+  const courseArea = useCourseArea(run.crewId) // 완주 판정 범위 (실패하면 null → 코스 선만)
   const wakeLockSupported = useWakeLock()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -434,9 +436,10 @@ function RunInProgress({ info, course, run }) {
           </Button>
         )}
 
-        {/* 코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
+        {/* 완주 판정 범위(띠)·코스 선(점선) 위에 지나온 경로(실선)를 겹쳐 그려요. 카카오맵을 못 쓰면 지나온 경로만 보이는 지도로 대신해요 */}
         <CrewRunMap
           coursePath={course?.path ?? NO_POINTS}
+          courseArea={courseArea}
           startPoint={info.startPoint}
           endPoint={info.endPoint}
           endRadiusM={finishRadiusM}

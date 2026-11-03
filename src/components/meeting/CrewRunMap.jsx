@@ -20,12 +20,15 @@ const readToken = (name) => getComputedStyle(document.documentElement).getProper
 /**
  * 모임 러닝 지도 (카카오맵)
  * - 코스 선: 따라갈 경로 (점선) / 지나온 선: 내가 달린 경로 (실선, 더 굵게) — 색이 아니어도 선 모양으로 구분돼요
+ * - 완주 판정 범위(courseArea)가 있으면 코스 주변 띠를 반투명하게 칠하고, 코스 선은 띠 안에 얇게 남겨 방향만 보여줘요
+ *   띠는 실제 거리(m)로 계산한 좌표라 확대·축소해도 판정 범위와 어긋나지 않아요
  * - 출발·도착 마커("출발" "도착" 글자), 내 위치("나" 글자)
  * - 출발·도착 반경 원: 반지름을 넘긴 쪽만 그려요 (순환 코스는 원 하나)
  * - 처음 한 번만 코스 전체가 보이게 맞추고, 그 뒤엔 자동으로 따라가지 않아요. [코스 전체 보기]로 다시 맞춰요
  * - 카카오맵 키가 없거나 불러오지 못하면 LiveRouteMap(지나온 경로만)으로 대신 보여줘요 — 러닝 기능에는 영향 없어요
  *
  * @param coursePath       코스 경로 [{ lat, lng }] (코스 상세 API, 실패하면 빈 배열)
+ * @param courseArea       완주 판정 범위 [{ outer: [{ lat, lng }], holes: [[{ lat, lng }]] }] | null (없으면 코스 선만)
  * @param startPoint       출발지 { lat, lng } (모임 좌표)
  * @param endPoint         도착지 { lat, lng } (모임 좌표) | null (준비 화면은 도착 마커를 그리지 않아요)
  * @param startRadiusM     출발 반경 원 반지름 (m) | null 이면 안 그려요
@@ -70,6 +73,7 @@ class MapErrorBoundary extends Component {
 
 function KakaoCrewRunMap({
   coursePath,
+  courseArea = null,
   startPoint,
   endPoint,
   startRadiusM = null,
@@ -140,13 +144,27 @@ function KakaoCrewRunMap({
     courseDrawnRef.current.forEach((item) => item.setMap(null))
 
     const drawn = []
+    const toPath = (points) => points.map((p) => new kakao.maps.LatLng(p.lat, p.lng))
+    // 완주 판정 범위: 바깥 테두리 + 구멍(순환 코스 가운데)을 한 다각형으로
+    const hasArea = Boolean(courseArea?.length)
+    courseArea?.forEach((area) => {
+      drawn.push(new kakao.maps.Polygon({
+        map,
+        path: [toPath(area.outer), ...area.holes.map(toPath)],
+        strokeWeight: 1,
+        strokeColor: colorsRef.current.course,
+        strokeOpacity: 0.35,
+        fillColor: colorsRef.current.course,
+        fillOpacity: 0.14,
+      }))
+    })
     if (coursePath.length >= 2) {
       drawn.push(new kakao.maps.Polyline({
         map,
-        path: coursePath.map((p) => new kakao.maps.LatLng(p.lat, p.lng)),
-        strokeWeight: 6,
+        path: toPath(coursePath),
+        strokeWeight: hasArea ? 2 : 6, // 띠가 있으면 방향만 보이게 얇게
         strokeColor: colorsRef.current.course,
-        strokeOpacity: 0.45,
+        strokeOpacity: hasArea ? 0.6 : 0.45,
         strokeStyle: 'shortdash',
       }))
     }
@@ -193,7 +211,7 @@ function KakaoCrewRunMap({
     }
     // fitCourse 는 같은 props 로 매번 새로 만들어져서 의존성에서 빼요 (그릴 내용이 바뀔 때만 다시 실행)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, coursePath, startPoint, endPoint, startRadiusM, endRadiusM, pausePoint, pauseRadiusM])
+  }, [status, coursePath, courseArea, startPoint, endPoint, startRadiusM, endRadiusM, pausePoint, pauseRadiusM])
 
   // 3) 지나온 선 (코스 선 위에 실선으로)
   useEffect(() => {

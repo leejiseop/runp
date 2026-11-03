@@ -22,6 +22,20 @@ export const getRunReady = async (crewId) => {
 }
 
 /**
+ * 모임 러닝 완주 판정 범위 (로그인 필요, 모임 참가자만) — 코스 선을 양옆으로 bufferMeters 씩 넓힌 띠
+ * 이 띠 안으로 코스를 80% 이상 지나가야 완주로 인정돼요 (서버 판정과 같은 폭). 진행 화면 지도에 반투명하게 그려요
+ * @returns { bufferMeters, areas: [{ outer: [{ lat, lng }], holes: [[{ lat, lng }]] }] } — holes: 순환 코스 띠 가운데 빈 곳
+ * 실패: 401 · 403(참가자 아님) · 404(모임 없음·삭제, 코스 삭제 COURSE_NOT_FOUND)
+ */
+export const getCourseArea = async (crewId, signal) => {
+  const area = await client.get(`/api/crews/${crewId}/running-records/course-area`, { signal })
+  return {
+    bufferMeters: area.bufferMeters,
+    areas: area.areas.map((item) => ({ outer: item.outer.map(toPoint), holes: item.holes.map((hole) => hole.map(toPoint)) })),
+  }
+}
+
+/**
  * 모임 러닝 시작 (로그인 필요) — 모임 참가자 개인별로 시작해요
  * 약속 5분 전 ~ 마감(약속 + 4시간) 사이, 모임 출발지 15m 안에서만 돼요 (서버가 모임에 저장된 출발지로 다시 검사해요)
  * @param body  { latitude, longitude (내 위치), startLatitude, startLongitude (모임 출발지) }
@@ -56,7 +70,8 @@ export const abandonRun = (runningRecordId) => client.post(`/api/members/me/runn
  * @returns { saved, runningRecordId, crewId, startedAt, endedAt, elapsedSeconds, distanceMeters,
  *            averagePaceSeconds (초/km), completionStatus ('COMPLETED' | 'INCOMPLETE'), distanceToEndMeters }
  *          saved=false 면 1km 미만이라 저장하지 않은 것 (runningRecordId·averagePaceSeconds·completionStatus 는 null)
- *          COMPLETED = 도착지 15m 안에서 종료 + 경로가 코스와 80% 이상 일치 (둘 중 하나라도 아니면 INCOMPLETE)
+ *          COMPLETED = 도착지 30m(finishRadiusMeters) 안에서 종료 + 코스의 80% 이상을 판정 범위(getCourseArea) 안으로 지나감
+ *                      (둘 중 하나라도 아니면 INCOMPLETE)
  * 실패: 400(운동 시간이 너무 김, 경로 개수·형식, 이 모임 기록이 아님) · 403(본인 기록 아님) · 404(기록 없음·정리됨) · 409(이미 종료)
  */
 export const finishRunning = (crewId, runningRecordId, body) =>
