@@ -33,6 +33,21 @@ export const getRunReady = async (crewId) => {
  */
 export const startRunning = (crewId, body) => client.post(`/api/crews/${crewId}/running-records/start`, body)
 
+// 시작 요청 409 중 "아직 끝나지 않은 러닝 기록이 있음" 에러 코드 (다른 409 와 구분해서 진행 중 기록 안내를 띄워요)
+export const RUNNING_IN_PROGRESS = 'RUNNING_IN_PROGRESS'
+
+/**
+ * 내 진행 중 러닝 기록 (로그인 필요) — 이 기기에 진행 상태가 없을 때(탭을 닫음 등) 서버에 남은 기록을 찾아요
+ * @returns { runningRecordId, crewId(못 찾으면 null), courseId, courseName, startedAt, finishDeadlineAt } | null(없음)
+ */
+export const getMyActiveRun = async () => (await client.get('/api/members/me/running-records/active')) ?? null
+
+/**
+ * 진행 중 러닝 기록 정리(포기) — 기록에 남지 않고, 새로 시작할 수 있어요 (204)
+ * 실패: 404 RUNNING_RECORD_NOT_FOUND(이미 정리됨) · 403 NOT_MY_RUNNING_RECORD · 409 RUNNING_ALREADY_FINISHED
+ */
+export const abandonRun = (runningRecordId) => client.post(`/api/members/me/running-records/${runningRecordId}/abandon`)
+
 /**
  * 모임 러닝 종료 — 마감 이후에 도착한 요청도 받아서 마감 시각으로 저장해요
  * @param body  { latitude, longitude (내 위치), endLatitude, endLongitude (모임 도착지 — TODO: 백엔드 refactor/#27 머지 후 제거),
