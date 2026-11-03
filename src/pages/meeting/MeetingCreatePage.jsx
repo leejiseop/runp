@@ -18,7 +18,7 @@ import {
   MIN_MEETING_MEMBERS,
   START_TIME_STEP_MINUTES,
 } from '@/constants/meeting'
-import { courseDetailPath, PATHS } from '@/constants/navigation'
+import { meetingRoomPath, PATHS } from '@/constants/navigation'
 import { MAX_MANNER_SCORE, MIN_MANNER_SCORE } from '@/constants/user'
 import useCourseDetail from '@/hooks/useCourseDetail'
 import useAuthStore from '@/stores/useAuthStore'
@@ -149,7 +149,7 @@ export default function MeetingCreatePage() {
     setSubmitting(true)
     setSubmitError('')
     try {
-      await createCrew({
+      const { crewId } = await createCrew({
         courseId: course.courseId,
         crewName: makeCrewName(course.courseName, date, time),
         crewDate: `${date}T${time}:00`,
@@ -160,9 +160,9 @@ export default function MeetingCreatePage() {
         startPoint: toCoordinate(meetingPoints.start),
         endPoint: toCoordinate(meetingPoints.end),
       })
-      // TODO: 모임방 API 연동 후 응답의 crewId 로 모임방(meetingRoomPath)으로 이동
-      // replace: 뒤로 가기를 누르면 개설 폼이 아니라 코스 상세 이전 화면으로 돌아가도록
-      navigate(courseDetailPath(course.courseId), { replace: true })
+      // 만든 모임의 대기화면으로 (방장이 첫 참가자라 바로 들어갈 수 있어요)
+      // replace: 뒤로 가기를 누르면 개설 폼이 아니라 코스 상세로 돌아가도록
+      navigate(meetingRoomPath(crewId), { replace: true })
     } catch (error) {
       setSubmitError(toCreateErrorMessage(error))
       setSubmitting(false)
