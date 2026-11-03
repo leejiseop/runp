@@ -177,16 +177,19 @@ WITH run AS MATERIALIZED (
     scored AS MATERIALIZED (
         SELECT cd.course_id AS "courseId",
                -- 숫자 1. 코스 중 내가 뛴 비율 (코스 조각 중 내 띠 조각 안에 들어온 길이 합 / 코스 길이)
-        (SELECT SUM(ST_Length(CAST(ST_Intersection(s.geom, p.geom) AS geography)))
+               -- COALESCE(..., 0): 겹치는 조각이 하나도 없으면 SUM이 NULL이라 0으로 나올 수 있게 함
+               -- (NULL이면 Service 비교에서 500, 정렬에서도 맨 앞에 오게 됨)
+        COALESCE((SELECT SUM(ST_Length(CAST(ST_Intersection(s.geom, p.geom) AS geography)))
          FROM ST_DumpSegments(cd.path) s
          JOIN run_piece p ON s.geom && p.geom
-             ) / 
+             ), 0) / 
         ST_Length(CAST(cd.path AS geography)) AS "courseCoverage",
             -- 숫자 2. 내가 뛴 길 중 코스 위였던 비율 (내 길 조각 중 코스 띠 조각 안에 들어온 길이 합 / 내 길 길이) 
-        (SELECT SUM(ST_Length(CAST(ST_Intersection(s.geom, p.geom) AS geography)))
+            -- 숫자 1과 같은 이유로 COALESCE
+        COALESCE((SELECT SUM(ST_Length(CAST(ST_Intersection(s.geom, p.geom) AS geography)))
          FROM ST_DumpSegments(r.geom) s
          JOIN candidate_piece p ON p.course_id = cd.course_id AND s.geom && p.geom
-        ) / 
+        ), 0) / 
         ST_Length(CAST(r.geom AS geography)) AS "runCoverage",
             -- 숫자 3. 코스 길이(m), Service에서 내가 뛴 거리와 비교할 때 사용 
         ST_Length(CAST(cd.path AS geography)) AS "courseLengthM"
