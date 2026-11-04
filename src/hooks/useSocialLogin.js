@@ -27,7 +27,7 @@ export default function useSocialLogin() {
     setSignupError('')
     try {
       await loginWithOAuth(provider, { token, agreedTerms })
-      navigate(PATHS.MYPAGE, { replace: true }) // 뒤로 가기로 로그인 화면에 돌아오지 않게
+      navigate(PATHS.HOME, { replace: true }) // 뒤로 가기로 로그인 화면에 돌아오지 않게
     } catch (e) {
       setSubmitting(false)
       if (e.status === 404 && !agreedTerms) {
