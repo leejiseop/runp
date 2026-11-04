@@ -93,6 +93,7 @@ const PATHS = {
     </>
   ),
   star: <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />,
+  crown: <path d="M3 8l4.5 3.5L12 5l4.5 6.5L21 8l-1.8 10H4.8z" />, // 방장 (filled 로 채워서 써요)
   message: <path d="M4 5h16v11H9l-5 4z" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   minus: <path d="M5 12h14" />,
