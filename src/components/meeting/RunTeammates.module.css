@@ -16,27 +16,36 @@
   gap: var(--space-3);
 }
 
-/* 360px 에서도 한 줄: 닉네임(남은 폭, 길면 말줄임) + 버튼 2개(글자 폭) */
+/* 360px 에서도 한 줄: [아바타] [닉네임(남은 폭, 길면 말줄임) / 차단됨] [좋아요 싫어요] [차단]
+   버튼은 글자·아이콘 폭으로 고정이라 상태가 바뀌어도 줄이 흔들리지 않아요 */
 .item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
 }
 
 .who {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-1);
   min-width: 0;
 }
 
 .nickname {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 700;
   color: var(--color-text);
+}
+
+/* 닉네임 아래 작은 "차단됨" (공통 Badge 보다 낮게) */
+.who .blockedTag {
+  height: auto;
+  padding: 0 var(--space-1);
 }
 
 .statusText,
@@ -57,47 +66,32 @@
   gap: var(--space-1);
 }
 
-.evalButton {
+/* 좋아요·싫어요·차단 버튼 높이 40px (누르는 영역 최소 40px) — 두 클래스로 공통 Button sm(36px)보다 우선 */
+.buttons .evalButton {
+  height: calc(var(--space-8) + var(--space-2));
   white-space: nowrap;
 }
 
-/* 닉네임 아래 줄: [차단] + 실패 문구 (좋아요·싫어요 줄과 따로라서 그쪽 폭은 바뀌지 않아요) */
-.blockRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+/* 고른 버튼(primary)에도 테두리 두께를 줘서 고르기 전(outline)과 폭이 같아요 → 눌러도 줄이 흔들리지 않아요 */
+.buttons .evalButton[aria-pressed='true'] {
+  border: 1px solid var(--color-primary);
 }
 
-/* 작은 글자 버튼: 공통 Button sm(높이 36px)보다 낮게, 왼쪽은 닉네임과 줄을 맞춰요 (두 클래스로 공통 규칙보다 우선) */
-.blockRow .blockButton {
-  flex-shrink: 0;
-  height: auto;
-  padding: var(--space-1) 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-sub);
-  text-decoration: underline;
+.buttons .evalButton[aria-pressed='true']:disabled {
+  border-color: transparent;
 }
 
-.blockRow .blocked {
-  color: var(--color-danger);
+/* 좁은 화면(360px 등): 버튼 좌우 여백을 줄여 닉네임 칸을 넓혀요 */
+@media (max-width: 400px) {
+  .buttons .evalButton {
+    padding: 0 var(--space-2);
+  }
 }
 
-.blockRow .errorText {
-  min-width: 0;
-}
-
-/* [차단] / [차단 해제] 를 같은 칸에 겹쳐 두고, 보이지 않는 글자도 자리는 차지해요 */
-.stack {
-  display: inline-grid;
-}
-
-.stack > * {
-  grid-area: 1 / 1;
-  justify-self: start;
-  white-space: nowrap;
-}
-
-.hiddenLabel {
-  visibility: hidden;
+/* 차단: 40px 정사각형. 싫어요와의 간격을 좋아요-싫어요 간격(--space-1)보다 넓게 (열 간격 + --space-2) */
+.item .blockButton {
+  width: calc(var(--space-8) + var(--space-2));
+  height: calc(var(--space-8) + var(--space-2));
+  margin-left: var(--space-2);
+  padding: 0;
 }

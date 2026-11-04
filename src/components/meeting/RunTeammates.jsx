@@ -1,4 +1,4 @@
-import { Button, Card, SectionHeader } from '@/components/common'
+import { Avatar, Badge, Button, Card, SectionHeader } from '@/components/common'
 import useRunTeammates from '@/hooks/useRunTeammates'
 import styles from './RunTeammates.module.css'
 
@@ -10,10 +10,11 @@ const STATUS_TEXT = {
 }
 
 /**
- * 완주 결과의 "같이 뛴 동료": 팀원마다 닉네임 + [좋아요] [싫어요]
+ * 완주 결과의 "같이 뛴 동료": 한 줄에 [아바타] [닉네임 / 차단됨] [좋아요] [싫어요] [차단 아이콘]
  * - 한 명당 하나만, 누르면 바로 보내요. 보내면 고른 버튼이 고정돼요 (수정·취소 없음 — 2주 동안 같은 사람을 다시 평가할 수 없어요)
  * - 팀원이 아직 달리는 중이거나 안 뛰었어도 바로 평가할 수 있어요 (러닝을 끝내야 하는 건 평가하는 나)
- * - 닉네임 아래 [차단]: 누르면 바로 차단 → [차단 해제]로 바뀌어요 (확인창 없이 같은 버튼으로 되돌려요). 차단해도 평가는 그대로 할 수 있어요
+ * - 줄 맨 오른쪽 차단 아이콘: 누르면 바로 차단, 한 번 더 누르면 해제 (확인창 없음). 차단 중이면 닉네임 아래 "차단됨"
+ *   차단해도 평가는 그대로 할 수 있어요
  * - 목록을 못 불러오면 [다시 시도]. 같이 뛴 팀원이 없으면 칸을 보여주지 않아요
  */
 export default function RunTeammates({ crewId }) {
@@ -54,26 +55,24 @@ export default function RunTeammates({ crewId }) {
           const block = blocks[teammate.targetKey] ?? { blocked: false, status: 'idle' }
           return (
             <li key={teammate.targetKey} className={styles.item}>
+              <Avatar name={teammate.nickname} size="sm" />
               <div className={styles.who}>
                 <span className={styles.nickname}>{teammate.nickname}</span>
+                {block.blocked && (
+                  <Badge tone="danger" className={styles.blockedTag}>
+                    차단됨
+                  </Badge>
+                )}
                 {statusText && (
                   <span className={state.status === 'error' ? styles.errorText : styles.statusText} aria-live="polite">
                     {statusText}
                   </span>
                 )}
-                <div className={styles.blockRow}>
-                  <BlockButton
-                    nickname={teammate.nickname}
-                    blocked={block.blocked}
-                    disabled={block.status === 'sending'}
-                    onClick={() => toggleBlock(teammate.targetKey)}
-                  />
-                  {block.status === 'error' && (
-                    <span className={styles.errorText} aria-live="polite">
-                      {block.blocked ? '해제하지 못했어요. 다시 눌러 주세요.' : '차단하지 못했어요. 다시 눌러 주세요.'}
-                    </span>
-                  )}
-                </div>
+                {block.status === 'error' && (
+                  <span className={styles.errorText} aria-live="polite">
+                    {block.blocked ? '해제하지 못했어요. 다시 눌러 주세요.' : '차단하지 못했어요. 다시 눌러 주세요.'}
+                  </span>
+                )}
               </div>
               <div className={styles.buttons} role="group" aria-label={`${teammate.nickname} 평가`}>
                 <EvaluationButton
@@ -89,6 +88,12 @@ export default function RunTeammates({ crewId }) {
                   onClick={() => evaluate(teammate.targetKey, 'DISLIKE')}
                 />
               </div>
+              <BlockButton
+                nickname={teammate.nickname}
+                blocked={block.blocked}
+                disabled={block.status === 'sending'}
+                onClick={() => toggleBlock(teammate.targetKey)}
+              />
             </li>
           )
         })}
@@ -98,29 +103,34 @@ export default function RunTeammates({ crewId }) {
 }
 
 /**
- * [차단] ↔ [차단 해제] 토글. 두 글자를 같은 칸에 겹쳐 두어 바뀌어도 버튼 폭이 그대로예요 (보이지 않는 글자는 aria-hidden)
- * 스크린리더는 "닉네임 + 지금 누르면 할 일"로 읽어요 (aria-pressed 는 글자와 겹쳐 헷갈려서 쓰지 않아요)
+ * 차단 아이콘 토글: 차단 안 함 = 테두리만(outline) / 차단 중 = 위험 색 배경 + 흰 아이콘(danger)
+ * 아이콘만 있어서 aria-label·title 로 "닉네임 + 지금 누르면 할 일"을 알려주고, aria-pressed 로 차단 중인지 알려줘요
  */
 function BlockButton({ nickname, blocked, disabled, onClick }) {
-  const labels = ['차단', '차단 해제']
-  const active = blocked ? 1 : 0
+  const label = `${nickname} ${blocked ? '차단 해제' : '차단'}`
   return (
     <Button
       size="sm"
-      variant="ghost"
-      className={`${styles.blockButton} ${blocked ? styles.blocked : ''}`}
-      aria-label={`${nickname} ${labels[active]}`}
+      variant={blocked ? 'danger' : 'outline'}
+      className={styles.blockButton}
+      aria-label={label}
+      aria-pressed={blocked}
+      title={label}
       disabled={disabled}
       onClick={onClick}
     >
-      <span className={styles.stack}>
-        {labels.map((label, index) => (
-          <span key={label} className={index === active ? undefined : styles.hiddenLabel} aria-hidden={index !== active}>
-            {label}
-          </span>
-        ))}
-      </span>
+      <BanIcon />
     </Button>
+  )
+}
+
+// 차단 아이콘 (원 + 사선). 공통 Icon 에 없어서 이 파일에만 둬요 — 공통 Icon 과 같은 24 격자·선 굵기
+function BanIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M6 18 18 6" />
+    </svg>
   )
 }
 
