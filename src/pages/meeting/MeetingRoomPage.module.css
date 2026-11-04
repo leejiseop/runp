@@ -139,14 +139,9 @@
   color: var(--color-primary);
 }
 
-.tags {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
+/* "차단한 유저"는 "나"와 같은 크기·굵기의 빨간 글씨 (매너점수 바로 아래) */
 .blocked {
-  flex-shrink: 0;
+  font-weight: 700;
   color: var(--color-danger);
 }
 
