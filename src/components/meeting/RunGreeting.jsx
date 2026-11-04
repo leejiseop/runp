@@ -57,6 +57,8 @@ export default function RunGreeting({
           ]}
         />
 
+        <p className={styles.hint}>달리는 동안 화면을 끄거나 다른 앱으로 가면 자동으로 일시정지돼요</p>
+
         {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
         {blockedReason && (
           <Notice tone="info" title={blockedTitle}>

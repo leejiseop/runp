@@ -1,6 +1,8 @@
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
-import { RUN_COUNTDOWN_SEC } from '@/constants/running'
+import { persist } from 'zustand/middleware'
+import { RUN_ALIVE_INTERVAL_MS, RUN_AWAY_PAUSE_MS, RUN_COUNTDOWN_SEC } from '@/constants/running'
+import { CREW_RUN_STORAGE_KEY, crewRunStorage, flushCrewRunStorage, setCrewRunStorageWritable } from '@/utils/crewRunStorage'
+import { claimRunTab, isTabLockSupported, releaseRunTab, setRunTabListener } from '@/utils/crewRunTabLock'
 import { getDistanceKm } from '@/utils/geo'
 
 const MIN_MOVE_KM = 0.003 // 3m 미만 이동은 무시 (useRunTracker 와 같은 기준)
@@ -9,8 +11,11 @@ const now = () => Date.now()
 
 /**
  * 진행 중인 모임 러닝 기록 + 종료 결과
- * - 새로고침하거나 다른 화면에 다녀와도 이어서 달릴 수 있도록 sessionStorage 에 저장해요 (탭을 닫으면 사라져요)
- * - 한 번에 하나의 러닝만 진행해요 (서버도 안 끝난 기록이 있으면 시작을 막아요)
+ * - 탭을 닫았다 다시 열어도 이어서 달릴 수 있도록 localStorage 에 저장해요 (utils/crewRunStorage.js — 3초마다 + 중요한 순간에는 바로)
+ * - 한 번에 하나의 러닝만 진행해요 (서버도 안 끝난 기록이 있으면 시작을 막아요). 탭도 하나에서만 진행해요 (utils/crewRunTabLock.js)
+ * - 자동 일시정지: 화면이 보이는 동안 5초마다 "살아 있음" 시각(lastAliveMs)을 남겨요.
+ *   다시 열었거나(새로고침·탭 다시 열기) 화면이 다시 보였을 때 그 시각이 30초보다 오래됐고 달리는 중이었으면,
+ *   그 시각·마지막 위치에서 일시정지한 것으로 해요 → 닫혀 있던 시간은 운동 시간에서 빠져요 (서버의 "경과 시간 + 60초" 검사보다 항상 짧아요)
  *
  * run: {
  *   crewId, runningRecordId, startedAt, finishDeadlineAt  ← 서버 시작 응답
@@ -27,7 +32,10 @@ const now = () => Date.now()
  *   distanceKm       멈춘 동안을 뺀 누적 거리
  *   positions        지도에 그릴 경로 [{ lat, lng }]
  *   lastPoint        거리 계산의 이전 지점. 다시 달리기를 누르면 비워서 멈춘 동안 이동한 거리는 더하지 않아요
+ *   lastAliveMs      화면이 마지막으로 보였던 기기 시각 (자동 일시정지 판단용)
+ *   autoPaused       화면이 꺼져 있거나 닫혀 있어서 자동으로 일시정지했는지 (안내 문구용, 다시 달리면 false)
  * }
+ * tabStatus: 'owner'(이 탭이 진행) | 'checking'(확인 중) | 'other'(다른 탭이 진행) — 저장하지 않아요
  * result: { crewId, finishRadiusMeters, courseId, positions, ...서버 종료 응답 } 또는 { crewId, errorMessage } (종료를 마무리하지 못한 경우)
  *   courseId·positions 는 완주 결과 화면의 지도(코스 선 + 달린 선)와 공유 이미지에 써요
  */
@@ -36,11 +44,15 @@ const useCrewRunStore = create(
     (set, get) => ({
       run: null,
       result: null,
+      tabStatus: 'owner',
 
       // startPosition: 시작 요청에 보낸 내 위치 { lat, lng } — 경로 좌표가 2개보다 적을 때 종료 요청의 path 를 채우는 데 써요
       // ready: 준비 정보 { courseId, startPoint, endPoint, allowedRadiusMeters, finishRadiusMeters } — 진행 화면 지도·도착 판정용으로 같이 저장해요
       startRun: (response, startPosition, ready) => {
         const localStartMs = now()
+        // 새로 시작한 탭이 진행해요 (다른 탭에 남아 있던 잠금은 가져와요)
+        setCrewRunStorageWritable(true)
+        claimRunTab({ steal: true })
         set({
           result: null,
           run: {
@@ -61,8 +73,11 @@ const useCrewRunStore = create(
             distanceKm: 0,
             positions: [],
             lastPoint: null,
+            lastAliveMs: localStartMs,
+            autoPaused: false,
           },
         })
+        flushCrewRunStorage()
       },
 
       // point: [일시정지]를 누른 순간의 내 위치. 모르면 마지막 기록점 → 시작 위치로 대신해요
@@ -71,7 +86,27 @@ const useCrewRunStore = create(
         const { run } = get()
         if (!run || run.pausedAtMs !== null) return
         const pausePoint = point ?? run.lastPoint ?? run.positions.at(-1) ?? run.startPosition ?? null
-        set({ run: { ...run, pausedAtMs: now(), pausePoint } })
+        set({ run: { ...run, pausedAtMs: now(), pausePoint, autoPaused: false } })
+        flushCrewRunStorage()
+      },
+
+      // 화면이 꺼져 있었거나 닫혀 있었으면(살아 있음 표시가 30초보다 오래됨) 그 시각·마지막 위치에서 일시정지해요
+      // 달리는 중일 때만 (이미 멈춰 있었거나 카운트다운 중이면 그대로)
+      pauseIfAway: (nowMs) => {
+        const { run } = get()
+        if (!run || run.pausedAtMs !== null || !run.lastAliveMs) return
+        if (nowMs - run.lastAliveMs <= RUN_AWAY_PAUSE_MS) return
+        const pausedAtMs = Math.max(run.lastAliveMs, getRunTimerStartMs(run))
+        const pausePoint = run.lastPoint ?? run.positions.at(-1) ?? run.startPosition ?? null
+        set({ run: { ...run, pausedAtMs, pausePoint, autoPaused: true } })
+        flushCrewRunStorage()
+      },
+
+      // 살아 있음 표시 (저장은 3초 간격으로 모아서 해요)
+      markAlive: () => {
+        const { run, tabStatus } = get()
+        if (!run || tabStatus !== 'owner') return
+        set({ run: { ...run, lastAliveMs: now() } })
       },
 
       resume: () => {
@@ -81,7 +116,10 @@ const useCrewRunStore = create(
         const pausedUntil = Math.min(now(), getRunDeadlineLocalMs(run))
         const pausedMs = Math.max(0, pausedUntil - run.pausedAtMs)
         // 다시 달린 뒤 첫 위치는 거리에 더하지 않고 새 기준점으로만 써요 (lastPoint 비움)
-        set({ run: { ...run, pausedTotalMs: run.pausedTotalMs + pausedMs, pausedAtMs: null, pausePoint: null, lastPoint: null } })
+        set({
+          run: { ...run, pausedTotalMs: run.pausedTotalMs + pausedMs, pausedAtMs: null, pausePoint: null, lastPoint: null, autoPaused: false, lastAliveMs: now() },
+        })
+        flushCrewRunStorage()
       },
 
       // GPS 위치 하나를 기록해요. 멈춘 동안은 거리·경로에 넣지 않아요
@@ -111,15 +149,38 @@ const useCrewRunStore = create(
             ...response,
           },
         })
+        flushCrewRunStorage()
+        releaseRunTab()
       },
 
       // 종료 요청이 404(정리됨)·409(이미 종료) 등으로 끝난 경우 — 진행 상태를 비우고 이유를 결과로 남겨요
-      abortRun: (errorMessage) => set({ run: null, result: { crewId: get().run?.crewId, errorMessage } }),
+      abortRun: (errorMessage) => {
+        set({ run: null, result: { crewId: get().run?.crewId, errorMessage } })
+        flushCrewRunStorage()
+        releaseRunTab()
+      },
 
-      clearResult: () => set({ result: null }),
+      // 서버에 이 기록이 없거나(정리됨·종료됨) 다른 기록이 진행 중이면 이 기기의 진행 상태를 지워요 (준비 화면의 안내로 이어져요)
+      clearRun: () => {
+        set({ run: null })
+        flushCrewRunStorage()
+        releaseRunTab()
+      },
+
+      // 결과 화면을 나가면 지워요 (결과만 남아 있으면 저장도 지워져요)
+      clearResult: () => {
+        set({ result: null })
+        flushCrewRunStorage()
+      },
+
+      setTabStatus: (tabStatus) => set({ tabStatus }),
     }),
-    // 저장 이름은 그대로 둬요 (바꾸면 달리던 기록이 사라져요). 준비 정보가 없는 예전 run 은 진행 화면이 준비 정보 API 로 채워요
-    { name: 'runp-crew-run-v1', storage: createJSONStorage(() => sessionStorage) },
+    // 예전 sessionStorage(runp-crew-run-v1) 값은 처음 읽을 때 옮겨요 (utils/crewRunStorage.js). tabStatus 는 탭마다 달라서 저장하지 않아요
+    {
+      name: CREW_RUN_STORAGE_KEY,
+      storage: crewRunStorage,
+      partialize: ({ run, result }) => ({ run, result }),
+    },
   ),
 )
 
@@ -144,5 +205,67 @@ export const getRunElapsedSec = (run, nowMs) => {
 
 /** 운동 시간을 재기 시작하는 기기 시각 (카운트다운이 끝난 시각, 예전 기록은 시작 응답 시각) */
 export const getRunTimerStartMs = (run) => run.timerStartMs ?? run.localStartMs
+
+/** 이 페이지를 불러올 때 저장소에서 복구한 기록 ID (진행 화면이 서버의 진행 중 기록과 한 번 비교해요) */
+export const restoredRunningRecordId = useCrewRunStore.getState().run?.runningRecordId ?? null
+
+// 탭 잠금 상태가 바뀔 때: 이 탭이 진행하게 되면 다른 탭이 남긴 최신 상태를 다시 읽고, 다른 탭이 가져가면 저장을 멈춰요
+setRunTabListener((status) => {
+  const store = useCrewRunStore
+  if (status === 'other') {
+    setCrewRunStorageWritable(false)
+    store.getState().setTabStatus('other')
+    return
+  }
+  const wasOther = store.getState().tabStatus !== 'owner'
+  setCrewRunStorageWritable(true)
+  if (wasOther) store.persist.rehydrate()
+  store.getState().setTabStatus('owner')
+  if (!store.getState().run) {
+    releaseRunTab() // 기다리는 동안 다른 탭에서 러닝이 끝났어요
+    return
+  }
+  store.getState().pauseIfAway(now())
+  store.getState().markAlive()
+})
+
+if (typeof window !== 'undefined') {
+  const store = useCrewRunStore
+  const checkAway = () => {
+    if (store.getState().tabStatus !== 'owner') return
+    store.getState().pauseIfAway(now())
+    store.getState().markAlive()
+  }
+
+  // 1) 페이지를 새로 불러왔을 때 (탭을 닫았다 다시 열기 포함)
+  if (store.getState().run) {
+    if (isTabLockSupported()) store.getState().setTabStatus('checking')
+    claimRunTab()
+  }
+
+  // 2) 화면이 보이는 동안 살아 있음 표시 (화면이 꺼지면 타이머가 멈추거나 느려져요 → 다시 보일 때 간격으로 알아요)
+  setInterval(() => {
+    if (document.visibilityState === 'visible') checkAway()
+  }, RUN_ALIVE_INTERVAL_MS)
+
+  // 3) 화면이 숨겨질 때는 마지막 시각을 바로 저장, 다시 보이면 그동안 꺼져 있었는지 확인
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      store.getState().markAlive()
+      flushCrewRunStorage()
+    } else {
+      checkAway()
+    }
+  })
+  window.addEventListener('pagehide', () => {
+    store.getState().markAlive()
+    flushCrewRunStorage()
+  })
+
+  // 4) 다른 탭이 진행 중일 때 그 탭의 저장을 따라가요 (종료하면 이 탭도 결과·준비 화면으로)
+  window.addEventListener('storage', (event) => {
+    if (event.key === CREW_RUN_STORAGE_KEY && store.getState().tabStatus === 'other') store.persist.rehydrate()
+  })
+}
 
 export default useCrewRunStore

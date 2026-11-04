@@ -11,7 +11,7 @@ import RunGreeting from '@/components/meeting/RunGreeting'
 import RunRecordCard from '@/components/meeting/RunRecordCard'
 import RunTeammates from '@/components/meeting/RunTeammates'
 import { getErrorMessage } from '@/api/client'
-import { RUNNING_IN_PROGRESS, finishRunning, startRunning } from '@/api/runningRecords'
+import { RUNNING_IN_PROGRESS, finishRunning, getMyActiveRun, startRunning } from '@/api/runningRecords'
 import { RUN_ALLOWED_RADIUS_M, RUN_FINISH_RADIUS_M } from '@/constants/running'
 import { PATHS, crewRunPath, meetingRoomPath, myRecordsPath } from '@/constants/navigation'
 import useCourseArea from '@/hooks/useCourseArea'
@@ -23,8 +23,9 @@ import useNowAt from '@/hooks/useNowAt'
 import useCurrentPosition from '@/hooks/useCurrentPosition'
 import useWakeLock from '@/hooks/useWakeLock'
 import useAuthStore from '@/stores/useAuthStore'
-import useCrewRunStore, { getRunDeadlineLocalMs, getRunElapsedSec } from '@/stores/useCrewRunStore'
+import useCrewRunStore, { getRunDeadlineLocalMs, getRunElapsedSec, restoredRunningRecordId } from '@/stores/useCrewRunStore'
 import useScreenLockStore from '@/stores/useScreenLockStore'
+import { claimRunTab } from '@/utils/crewRunTabLock'
 import { formatDayTime, formatElapsed, formatPace } from '@/utils/format'
 import {
   getDistanceM,
@@ -136,6 +137,8 @@ function RunReadyScreen({ crewId, runningCrewId }) {
  * 준비 정보 없이 저장된 예전 기록만 준비 정보 API 로 채워요
  */
 function RunInProgressScreen({ crewId, run }) {
+  const tabStatus = useCrewRunStore((state) => state.tabStatus)
+  useRestoredRunCheck(run, tabStatus === 'owner')
   const hasSavedInfo = Boolean(run.startPoint && run.endPoint)
   const { ready, error, reload } = useCrewRunReady(hasSavedInfo ? null : crewId)
   const info = hasSavedInfo ? run : ready
@@ -144,9 +147,49 @@ function RunInProgressScreen({ crewId, run }) {
   const [counting, setCounting] = useState(() => run.timerStartMs !== undefined && Date.now() < run.timerStartMs)
   const finishCountdown = useCallback(() => setCounting(false), [])
 
+  if (tabStatus === 'checking') return <ReadyLoading />
+  if (tabStatus === 'other') return <OtherTabRunning />
   if (counting) return <RunCountdown endsAtMs={run.timerStartMs} onDone={finishCountdown} />
   if (!info) return error ? <ReadyError error={error} reload={reload} /> : <ReadyLoading />
   return <RunInProgress info={info} course={course} run={run} />
+}
+
+const verifiedRecordIds = new Set() // 이 페이지에서 서버와 이미 비교한 기록 (화면을 오가도 한 번만 물어봐요)
+
+/**
+ * 저장소에서 복구한 기록(탭을 닫았다 다시 열기 등)이 서버에도 아직 진행 중인지 한 번 확인해요
+ * - 같은 기록이면 이어서 달려요
+ * - 서버에 없거나(정리됨·다른 기기에서 종료) 다른 기록이 진행 중이면 이 기기의 진행 상태를 지워요 → 준비 화면의 안내로 이어져요
+ * - 확인하지 못하면(네트워크 등) 이 기기의 기록으로 계속 달려요
+ * @param enabled  이 탭이 진행할 때만 (다른 탭이 진행 중이면 그 탭이 확인해요)
+ */
+function useRestoredRunCheck(run, enabled) {
+  const clearRun = useCrewRunStore((state) => state.clearRun)
+  const recordId = run.runningRecordId
+  useEffect(() => {
+    if (!enabled || recordId !== restoredRunningRecordId || verifiedRecordIds.has(recordId)) return
+    verifiedRecordIds.add(recordId)
+    getMyActiveRun()
+      .then((active) => {
+        if (active?.runningRecordId !== recordId && useCrewRunStore.getState().run?.runningRecordId === recordId) clearRun()
+      })
+      .catch(() => {})
+  }, [enabled, recordId, clearRun])
+}
+
+/** 다른 탭에서 같은 러닝을 진행 중일 때: 이 탭에서는 기록하지 않아요 ([이 탭에서 이어 달리기]로 가져올 수 있어요) */
+function OtherTabRunning() {
+  return (
+    <>
+      <SubHeader title="모임 러닝" />
+      <EmptyState
+        icon="run"
+        title="다른 탭에서 러닝 중이에요"
+        description="러닝은 한 탭에서만 기록해요. 이 탭에서 이어 달리면 다른 탭의 기록 화면은 멈춰요."
+        action={<Button onClick={() => claimRunTab({ steal: true })}>이 탭에서 이어 달리기</Button>}
+      />
+    </>
+  )
 }
 
 /**
@@ -443,6 +486,14 @@ function RunInProgress({ info, course, run }) {
         </div>
 
         {gpsError && <Notice title="위치 정보를 가져올 수 없어요">{gpsError}</Notice>}
+        {/* 화면이 꺼져 있었거나 탭이 닫혀 있어서 자동으로 멈춘 경우 (다시 달리면 사라져요) */}
+        {run.autoPaused && isPaused && (
+          <Notice tone="info" title="화면이 꺼져 있는 동안 자동으로 일시정지했어요">
+            {!resumeAvailability.canResume && resumeAvailability.distanceM !== null
+              ? `멈춘 곳에서 ${Math.round(resumeAvailability.distanceM)}m 떨어져 있어요. 돌아가서 다시 달리거나 포기할 수 있어요.`
+              : '[다시 달리기]를 누르면 이어서 달려요.'}
+          </Notice>
+        )}
         {!wakeLockSupported && (
           <Notice title="화면 꺼짐 방지를 지원하지 않는 브라우저예요">러닝 중에는 화면을 켜 두세요. 화면이 꺼지면 기록이 멈춰요.</Notice>
         )}
@@ -574,6 +625,20 @@ function StableLabel({ labels, active }) {
 
 /** 결과: 저장 여부, 완주 여부, 거리·시간·평균 페이스 */
 function RunResult({ crewId, result }) {
+  // 결과 화면을 나가면 저장된 결과를 지워요
+  // (개발 모드 StrictMode 는 effect 를 한 번 껐다 켜서, 바로 다시 켜졌으면 지우지 않아요)
+  const clearResult = useCrewRunStore((state) => state.clearResult)
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      setTimeout(() => {
+        if (!mountedRef.current) clearResult()
+      }, 0)
+    }
+  }, [clearResult])
+
   const roomButton = (
     <BottomCTA>
       <Button size="lg" fullWidth to={meetingRoomPath(crewId)}>

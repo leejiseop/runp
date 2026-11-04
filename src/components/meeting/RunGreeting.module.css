@@ -31,6 +31,14 @@
   color: var(--color-text);
 }
 
+/* 출발 전 미리 알려주는 한 줄 (자동 일시정지) */
+.hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+  word-break: keep-all;
+}
+
 /* [뒤로]는 글자 폭, [출발하기]가 남은 폭. 글자는 한 줄 */
 .buttons {
   display: grid;
