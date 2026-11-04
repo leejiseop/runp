@@ -19,3 +19,10 @@ export const RUN_PATH_MAX_POINTS = 2000
 
 // 시작 요청이 성공한 뒤 보여주는 출발 카운트다운 (3 → 2 → 1, 초). 화면 타이머는 카운트다운이 끝난 뒤부터 세요 (화면용, 서버 규칙 아님)
 export const RUN_COUNTDOWN_SEC = 3
+
+// 진행 상태 저장 (localStorage, 화면용) — GPS 코스 기록 임시저장처럼 몇 초마다 + 중요한 순간(시작·일시정지·종료)에는 바로
+export const RUN_SAVE_INTERVAL_MS = 3000 // 위치가 바뀌어도 이 간격으로 마지막 값만 저장해요
+export const RUN_ALIVE_INTERVAL_MS = 5000 // 화면이 보이는 동안 "살아 있음" 시각을 이 간격으로 남겨요
+export const RUN_AWAY_PAUSE_MS = 30 * 1000 // 살아 있음 표시가 이보다 오래됐으면(탭을 닫음·화면 꺼짐) 그 시각에 자동 일시정지
+// 서버는 마감 + 이 시간이 지나면 끝나지 않은 기록을 정리해요 (runp-api RunningRecordService.UNFINISHED_GRACE) → 그 뒤의 저장은 복구하지 않아요
+export const RUN_CLEANUP_GRACE_MIN = 10

@@ -3,7 +3,7 @@ import { getCourseArea } from '@/api/runningRecords'
 
 /**
  * 모임 러닝 완주 판정 범위(코스 주변 띠)를 한 번 불러와요 (crewId 가 바뀌면 다시)
- * 진행 기록(sessionStorage)에는 넣지 않아요 — 좌표가 많아서 위치를 받을 때마다 다시 저장하면 무거워요
+ * 진행 기록(localStorage)에는 넣지 않아요 — 좌표가 많아서 위치를 받을 때마다 다시 저장하면 무거워요
  * 실패하면 null 이고, 지도는 지금처럼 코스 선만 그려요
  * @returns areas [{ outer, holes }] | null
  */
