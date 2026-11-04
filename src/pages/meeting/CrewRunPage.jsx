@@ -529,6 +529,7 @@ function RunInProgress({ info, course, run }) {
           travelled={positions}
           currentPosition={position}
           locked={isLocked}
+          follow // 진행 중에는 내 위치를 따라가요 (일시정지 중에도)
         />
 
         {/* 안내 한 줄: 달리는 중에는 도착지·마감(·완료까지 남은 거리), 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}

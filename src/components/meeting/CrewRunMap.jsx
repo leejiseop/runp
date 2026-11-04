@@ -9,6 +9,7 @@ const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 } // 그릴 좌표가 하나
 const FIT_PADDING_PX = 48 // 코스 전체 보기 때 가장자리 여백
 const SAME_POINT_M = 5 // 출발·도착이 이만큼 가까우면(순환 코스) 마커 하나로 합쳐요
 const SINGLE_POINT_LEVEL = 2 // 그릴 점이 하나뿐일 때(준비 화면: 출발지만) 반경 원이 보이게 더 확대해요
+const FOLLOW_LEVEL = 4 // 내 위치 따라가기 확대 단계 — GPS 코스 기록 화면(KakaoRouteMap DEFAULT_LEVEL)과 같아요
 
 const STATUS_MESSAGES = {
   loading: '지도를 불러오는 중이에요…',
@@ -24,7 +25,11 @@ const readToken = (name) => getComputedStyle(document.documentElement).getProper
  *   띠는 실제 거리(m)로 계산한 좌표라 확대·축소해도 판정 범위와 어긋나지 않아요
  * - 출발·도착 마커("출발" "도착" 글자), 내 위치("나" 글자)
  * - 출발·도착 반경 원: 반지름을 넘긴 쪽만 그려요 (순환 코스는 원 하나)
- * - 처음 한 번만 코스 전체가 보이게 맞추고, 그 뒤엔 자동으로 따라가지 않아요. [코스 전체 보기]로 다시 맞춰요
+ * - follow 가 아니면(준비·결과 화면): 처음 한 번만 코스 전체가 보이게 맞추고, 그 뒤엔 자동으로 따라가지 않아요. [코스 전체 보기]로 다시 맞춰요
+ * - follow 면(진행 화면): GPS 코스 기록 화면처럼 내 위치가 바뀔 때마다 지도 가운데로 부드럽게(panTo) 옮겨요
+ *   처음 내 위치를 받으면 확대 단계 4로 맞추고, 그 전까지는 코스 전체를 보여줘요
+ *   사용자가 지도를 끌거나 확대·축소하거나 [코스 전체 보기]를 누르면 따라가기를 멈추고 [내 위치로]를 보여줘요 (누르면 다시 따라가요)
+ *   잠금 중(locked)에는 지도를 움직일 수 없어서 항상 따라가요
  * - 카카오맵 키가 없거나 불러오지 못하면 LiveRouteMap(지나온 경로만)으로 대신 보여줘요 — 러닝 기능에는 영향 없어요
  *
  * @param coursePath       코스 경로 [{ lat, lng }] (코스 상세 API, 실패하면 빈 배열)
@@ -37,7 +42,8 @@ const readToken = (name) => getComputedStyle(document.documentElement).getProper
  * @param pauseRadiusM     멈춘 곳 반경 원 반지름 (m)
  * @param travelled        지나온 경로 [{ lat, lng }] (준비 단계는 빈 배열)
  * @param currentPosition  내 현재 위치 { lat, lng } | null
- * @param locked           true면 지도를 끌거나 확대·축소할 수 없고 [코스 전체 보기]도 숨겨요 (화면 잠금 — GPS 기록 화면 지도와 같아요)
+ * @param locked           true면 지도를 끌거나 확대·축소할 수 없고 [코스 전체 보기]·[내 위치로]도 숨겨요 (화면 잠금 — GPS 기록 화면 지도와 같아요)
+ * @param follow           true면 내 위치를 따라가요 (진행 화면). 위치는 오차가 큰 점을 버린 값이라 그대로 따라가요
  */
 export default function CrewRunMap(props) {
   // 지도 안에서 예상하지 못한 에러가 나도 러닝 화면 전체가 멈추지 않게, 지도만 지나온 경로 지도로 대신해요
@@ -84,6 +90,7 @@ function KakaoCrewRunMap({
   travelled,
   currentPosition,
   locked = false,
+  follow = false,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -93,12 +100,30 @@ function KakaoCrewRunMap({
   const myMarkerRef = useRef(null)
   const fittedRef = useRef('none') // 'none' | 'markers' | 'path' — 코스 경로가 늦게 오면 한 번 더 맞춰요
   const [status, setStatus] = useState('loading') // loading | ready | noKey | error
+  // 내 위치 따라가기 (follow 일 때만). 잠금 중에는 사용자가 지도를 못 움직이니 항상 따라가요
+  const [userStopped, setUserStopped] = useState(false) // 사용자가 지도를 움직이거나 [코스 전체 보기]를 눌러 따라가기를 멈췄는지
+  // 잠기면 멈춘 상태를 풀어요 → 잠금을 풀어도 계속 따라가요 (렌더 중에 이전 값과 비교해 바로 맞춰요)
+  const [prevLocked, setPrevLocked] = useState(locked)
+  if (locked !== prevLocked) {
+    setPrevLocked(locked)
+    if (locked) setUserStopped(false)
+  }
+  const isFollowing = follow && (locked || !userStopped)
+  const followStartedRef = useRef(false) // 내 위치로 처음 맞췄는지 (그 뒤로는 panTo 로 부드럽게)
+  const programmaticRef = useRef(false) // 코드가 바꾼 확대는 "사용자가 움직임"으로 보지 않아요 (idle 에서 풀어요)
+  const onUserMoveRef = useRef(() => {})
+  useEffect(() => {
+    onUserMoveRef.current = () => {
+      if (follow && !locked) setUserStopped(true)
+    }
+  }, [follow, locked])
 
   // 코스 전체가 보이게 (코스 선 + 출발·도착)
   const fitCourse = () => {
     const map = mapRef.current
     if (!map) return
     const { kakao } = window
+    programmaticRef.current = true
     const points = [...coursePath, startPoint, endPoint].filter(Boolean)
     if (points.length === 0) return
     const bounds = new kakao.maps.LatLngBounds()
@@ -127,6 +152,15 @@ function KakaoCrewRunMap({
         mapRef.current = new kakao.maps.Map(containerRef.current, {
           center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
           level: 4, // 숫자가 작을수록 확대
+        })
+        // 사용자가 끌거나 확대·축소하면 따라가기를 멈춰요 (코드가 바꾼 확대는 programmaticRef 로 거르고, 이동이 끝나면 풀어요)
+        const map = mapRef.current
+        kakao.maps.event.addListener(map, 'dragstart', () => onUserMoveRef.current())
+        kakao.maps.event.addListener(map, 'zoom_start', () => {
+          if (!programmaticRef.current) onUserMoveRef.current()
+        })
+        kakao.maps.event.addListener(map, 'idle', () => {
+          programmaticRef.current = false
         })
         setStatus('ready')
       })
@@ -208,7 +242,8 @@ function KakaoCrewRunMap({
 
     const fitTarget = coursePath.length >= 2 ? 'path' : 'markers'
     if (fittedRef.current === 'none' || (fittedRef.current === 'markers' && fitTarget === 'path')) {
-      fitCourse()
+      // 내 위치를 따라가기 시작했으면 코스 경로가 늦게 와도 화면을 바꾸지 않아요
+      if (!(isFollowing && followStartedRef.current)) fitCourse()
       fittedRef.current = fitTarget
     }
     // fitCourse 는 같은 props 로 매번 새로 만들어져서 의존성에서 빼요 (그릴 내용이 바뀔 때만 다시 실행)
@@ -241,7 +276,7 @@ function KakaoCrewRunMap({
     map.setZoomable(!locked)
   }, [status, locked])
 
-  // 4) 내 위치 ("나" 마커) — 지도를 따라 움직이지는 않아요
+  // 4) 내 위치 ("나" 마커)
   useEffect(() => {
     const map = mapRef.current
     if (status !== 'ready' || !map) return
@@ -257,6 +292,34 @@ function KakaoCrewRunMap({
       : null
   }, [status, currentPosition])
 
+  // 5) 내 위치 따라가기 (진행 화면): 처음에는 확대 단계 4 + 가운데, 그 뒤로는 위치가 바뀔 때마다 panTo (GPS 코스 기록 화면과 같아요)
+  useEffect(() => {
+    const map = mapRef.current
+    if (status !== 'ready' || !map || !isFollowing || !currentPosition) return
+    const { kakao } = window
+    const center = new kakao.maps.LatLng(currentPosition.lat, currentPosition.lng)
+    programmaticRef.current = true
+    if (!followStartedRef.current) {
+      map.setLevel(FOLLOW_LEVEL)
+      map.setCenter(center)
+      followStartedRef.current = true
+    } else {
+      map.panTo(center)
+    }
+  }, [status, isFollowing, currentPosition])
+
+  // [코스 전체 보기]: 코스 전체를 보여주고 따라가기를 멈춰요
+  const showWholeCourse = () => {
+    fitCourse()
+    if (follow) setUserStopped(true)
+  }
+
+  // [내 위치로]: 다시 따라가요 (확대 단계도 처음처럼 4로)
+  const followMe = () => {
+    followStartedRef.current = false
+    setUserStopped(false)
+  }
+
   // 키가 없거나 SDK 를 못 불러오면 지나온 경로만 보이는 기존 지도로 대신해요
   if (status === 'noKey' || status === 'error') {
     return <FallbackMap travelled={travelled} currentPosition={currentPosition} />
@@ -266,9 +329,17 @@ function KakaoCrewRunMap({
     <div className={styles.wrap}>
       <div ref={containerRef} className={styles.map} />
       {status === 'loading' && <p className={styles.status}>{STATUS_MESSAGES.loading}</p>}
+      {/* 지도 오른쪽 위 버튼들 (잠금 중에는 숨겨요) */}
       {status === 'ready' && !locked && (
-        <div className={styles.fitButton}>
-          <IconButton icon="route" label="코스 전체 보기" onClick={fitCourse} />
+        <div className={styles.mapButtons}>
+          <div className={styles.fitButton}>
+            <IconButton icon="route" label="코스 전체 보기" onClick={showWholeCourse} />
+          </div>
+          {follow && !isFollowing && (
+            <div className={styles.fitButton}>
+              <IconButton icon="mapPin" label="내 위치로" onClick={followMe} />
+            </div>
+          )}
         </div>
       )}
     </div>
