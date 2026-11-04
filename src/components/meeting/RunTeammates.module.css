@@ -77,8 +77,12 @@
   border: 1px solid var(--color-primary);
 }
 
+/* 평가를 마치면 두 버튼 다 눌리지 않지만(disabled), 고른 쪽은 선택 색을 그대로 보여줘요 (안 고른 쪽만 공통 회색)
+   공통 Button 의 :disabled 회색보다 우선하려고 클래스 2개 + 속성으로 써요. 테두리 두께는 그대로라 폭이 같아요 */
 .buttons .evalButton[aria-pressed='true']:disabled {
-  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  border-color: var(--color-primary);
 }
 
 /* 좁은 화면(360px 등): 버튼 좌우 여백을 줄여 닉네임 칸을 넓혀요 */
