@@ -623,22 +623,12 @@ function StableLabel({ labels, active }) {
   )
 }
 
-/** 결과: 저장 여부, 완주 여부, 거리·시간·평균 페이스 */
+/**
+ * 결과: 저장 여부, 완주 여부, 거리·시간·평균 페이스
+ * 결과는 화면을 벗어나도 남겨 둬요 → [이미지 생성하기]에서 뒤로 오거나 같은 모임 러닝 화면을 다시 열면 그대로 보여요
+ * 지우는 때: 새 러닝 시작(다른 모임 포함) · [내 기록 보기] · 로그아웃·다른 계정 · 마감 + 정리 시간이 지난 뒤 다시 열 때
+ */
 function RunResult({ crewId, result }) {
-  // 결과 화면을 나가면 저장된 결과를 지워요
-  // (개발 모드 StrictMode 는 effect 를 한 번 껐다 켜서, 바로 다시 켜졌으면 지우지 않아요)
-  const clearResult = useCrewRunStore((state) => state.clearResult)
-  const mountedRef = useRef(false)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      setTimeout(() => {
-        if (!mountedRef.current) clearResult()
-      }, 0)
-    }
-  }, [clearResult])
-
   const roomButton = (
     <BottomCTA>
       <Button size="lg" fullWidth to={meetingRoomPath(crewId)}>
@@ -693,6 +683,7 @@ function RunResult({ crewId, result }) {
  */
 function RunCompletedResult({ result }) {
   const navigate = useNavigate()
+  const clearResult = useCrewRunStore((state) => state.clearResult)
   const { course } = useCourseDetail(result.courseId)
   const positions = result.positions ?? NO_POINTS
 
@@ -740,7 +731,8 @@ function RunCompletedResult({ result }) {
           <Button size="lg" variant="outline" className={styles.control} onClick={goToShareImage}>
             이미지 생성하기
           </Button>
-          <Button size="lg" className={styles.control} to={myRecordsPath('runs')}>
+          {/* 내 기록으로 넘어가면 이 결과는 다 본 것이라 지워요 (공유 이미지는 뒤로 돌아올 수 있어서 남겨요) */}
+          <Button size="lg" className={styles.control} to={myRecordsPath('runs')} onClick={clearResult}>
             내 기록 보기
           </Button>
         </div>

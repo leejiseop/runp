@@ -13,7 +13,7 @@ import { getDistanceKm } from '@/utils/geo'
  */
 export const CREW_RUN_STORAGE_KEY = 'runp-crew-run-v2'
 const LEGACY_SESSION_KEY = 'runp-crew-run-v1' // 예전에는 sessionStorage 에 저장했어요 (처음 읽을 때 한 번 옮겨요)
-const RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000 // 결과 화면을 그대로 닫았으면 하루 뒤에 지워요
+const RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000 // 마감 정보가 없는 예전 결과는 저장하고 하루 뒤에 지워요
 
 let pending = null // 아직 쓰지 않은 마지막 값
 let timer = null
@@ -26,6 +26,12 @@ const getDeadlineLocalMs = (run) => run.localStartMs + (Date.parse(run.finishDea
 
 /** 서버가 이미 정리했을 기록인지 (마감 + 정리 시간이 지남) */
 export const isExpiredRun = (run, nowMs) => nowMs > getDeadlineLocalMs(run) + RUN_CLEANUP_GRACE_MIN * 60 * 1000
+
+// 결과도 진행 기록과 같은 규칙(마감 + 정리 시간)으로 정리해요. 마감 정보가 없는 예전 결과만 저장 시각 기준(하루)
+const isExpiredResult = (result, savedAt, nowMs) =>
+  result.localStartMs && result.finishDeadlineAt && result.startedAt
+    ? isExpiredRun(result, nowMs)
+    : nowMs - savedAt > RESULT_MAX_AGE_MS
 
 // 용량이 모자랄 때: 경로를 종료 요청과 같은 간격(20m)으로 줄여요 (거리 값은 그대로)
 const thinPositions = (positions) => {
@@ -78,7 +84,7 @@ export const crewRunStorage = {
       if (saved.memberId !== currentMemberId()) return null // 다른 계정 (지우지는 않아요 — 다시 로그인하면 이어가요)
       const nowMs = Date.now()
       const run = saved.state?.run && !isExpiredRun(saved.state.run, nowMs) ? saved.state.run : null
-      const result = saved.state?.result && nowMs - saved.savedAt <= RESULT_MAX_AGE_MS ? saved.state.result : null
+      const result = saved.state?.result && !isExpiredResult(saved.state.result, saved.savedAt, nowMs) ? saved.state.result : null
       if (!run && !result) {
         localStorage.removeItem(CREW_RUN_STORAGE_KEY)
         return null

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { RUN_ALIVE_INTERVAL_MS, RUN_AWAY_PAUSE_MS, RUN_COUNTDOWN_SEC } from '@/constants/running'
 import { CREW_RUN_STORAGE_KEY, crewRunStorage, flushCrewRunStorage, setCrewRunStorageWritable } from '@/utils/crewRunStorage'
 import { claimRunTab, isTabLockSupported, releaseRunTab, setRunTabListener } from '@/utils/crewRunTabLock'
+import useAuthStore from '@/stores/useAuthStore'
 import { getDistanceKm } from '@/utils/geo'
 
 const MIN_MOVE_KM = 0.003 // 3m 미만 이동은 무시 (useRunTracker 와 같은 기준)
@@ -36,8 +37,10 @@ const now = () => Date.now()
  *   autoPaused       화면이 꺼져 있거나 닫혀 있어서 자동으로 일시정지했는지 (안내 문구용, 다시 달리면 false)
  * }
  * tabStatus: 'owner'(이 탭이 진행) | 'checking'(확인 중) | 'other'(다른 탭이 진행) — 저장하지 않아요
- * result: { crewId, finishRadiusMeters, courseId, positions, ...서버 종료 응답 } 또는 { crewId, errorMessage } (종료를 마무리하지 못한 경우)
+ * result: { crewId, finishRadiusMeters, courseId, positions, localStartMs, finishDeadlineAt, ...서버 종료 응답 } 또는 { crewId, errorMessage, ... } (종료를 마무리하지 못한 경우)
  *   courseId·positions 는 완주 결과 화면의 지도(코스 선 + 달린 선)와 공유 이미지에 써요
+ *   localStartMs·finishDeadlineAt(·startedAt)은 오래된 결과를 진행 기록과 같은 규칙(마감 + 정리 시간)으로 지우는 데 써요
+ *   결과는 화면을 벗어나도 남겨요 (공유 이미지에서 돌아오면 그대로). 새 러닝 시작·[내 기록 보기]·로그아웃·다른 계정이면 지워요
  */
 const useCrewRunStore = create(
   persist(
@@ -146,6 +149,8 @@ const useCrewRunStore = create(
             finishRadiusMeters: run?.finishRadiusMeters,
             courseId: run?.courseId ?? null,
             positions: run?.positions ?? [],
+            localStartMs: run?.localStartMs,
+            finishDeadlineAt: run?.finishDeadlineAt,
             ...response,
           },
         })
@@ -155,7 +160,17 @@ const useCrewRunStore = create(
 
       // 종료 요청이 404(정리됨)·409(이미 종료) 등으로 끝난 경우 — 진행 상태를 비우고 이유를 결과로 남겨요
       abortRun: (errorMessage) => {
-        set({ run: null, result: { crewId: get().run?.crewId, errorMessage } })
+        const { run } = get()
+        set({
+          run: null,
+          result: {
+            crewId: run?.crewId,
+            errorMessage,
+            localStartMs: run?.localStartMs,
+            startedAt: run?.startedAt,
+            finishDeadlineAt: run?.finishDeadlineAt,
+          },
+        })
         flushCrewRunStorage()
         releaseRunTab()
       },
@@ -167,7 +182,7 @@ const useCrewRunStore = create(
         releaseRunTab()
       },
 
-      // 결과 화면을 나가면 지워요 (결과만 남아 있으면 저장도 지워져요)
+      // [내 기록 보기]·로그아웃·다른 계정일 때 지워요 (결과만 남아 있으면 저장도 지워져요)
       clearResult: () => {
         set({ result: null })
         flushCrewRunStorage()
@@ -262,7 +277,12 @@ if (typeof window !== 'undefined') {
     flushCrewRunStorage()
   })
 
-  // 4) 다른 탭이 진행 중일 때 그 탭의 저장을 따라가요 (종료하면 이 탭도 결과·준비 화면으로)
+  // 4) 로그아웃하거나 다른 계정으로 바뀌면 남아 있던 결과를 지워요 (다른 사람의 결과가 보이지 않게)
+  useAuthStore.subscribe((state, prev) => {
+    if (state.user?.id !== prev.user?.id && store.getState().result) store.getState().clearResult()
+  })
+
+  // 5) 다른 탭이 진행 중일 때 그 탭의 저장을 따라가요 (종료하면 이 탭도 결과·준비 화면으로)
   window.addEventListener('storage', (event) => {
     if (event.key === CREW_RUN_STORAGE_KEY && store.getState().tabStatus === 'other') store.persist.rehydrate()
   })
