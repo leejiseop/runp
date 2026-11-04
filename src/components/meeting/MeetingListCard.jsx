@@ -15,7 +15,7 @@ const toTitle = (crewName) => crewName.replace(/\s+\d{1,2}\/\d{1,2}\s+\d{1,2}:\d
  * - 참가확정시간 지남(CLOSED): [마감] (참가 여부와 상관없이, 누를 수 없음)
  * - 내가 참가 중(joined): [참가중] → onCancel (참가 취소 확인)
  * - 모집중(RECRUITING): [참가] → onJoin
- * - 정원 참(FULL): 버튼 없음
+ * - 정원 참(FULL): [마감] (누를 수 없음)
  * @param crew    모임 목록 API(GET /api/crews/crewsList)의 crews[]·myCrews[] 항목
  * @param onOpen  있으면 카드 본문(날짜·정보)을 눌러 대기화면으로 가요 (참가 중인 모임 칸)
  */
@@ -29,14 +29,13 @@ export default function MeetingListCard({ crew, onJoin, onCancel, onOpen, joinin
   const metaItems = [crew.locationName, formatGoalPace(crew.goalPace)]
   if (crew.mannerLimit !== null) metaItems.push(`매너 ${crew.mannerLimit}점 이상`)
 
-  let action = null
-  if (crew.recruitmentStatus === 'CLOSED') {
-    action = (
-      <Button size="sm" disabled>
-        마감
-      </Button>
-    )
-  } else if (crew.joined) {
+  // 기본은 [마감]: 참가확정시간 지남(CLOSED)은 참가 여부와 상관없이, 정원 참(FULL)은 참가하지 않은 사람에게
+  let action = (
+    <Button size="sm" disabled>
+      마감
+    </Button>
+  )
+  if (crew.recruitmentStatus !== 'CLOSED' && crew.joined) {
     action = (
       <Button size="sm" className={styles.joined} onClick={() => onCancel?.(crew)} disabled={disabled}>
         참가중
