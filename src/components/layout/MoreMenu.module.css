@@ -14,6 +14,16 @@
   background: var(--color-bg);
 }
 
+/* 패널 페이드: 아래 헤더의 햄버거 버튼과 X 버튼이 같은 자리에서 겹치며 바뀌어요 */
+.panelIn {
+  animation: panelFadeIn 0.2s ease;
+}
+
+.panelOut {
+  pointer-events: none; /* 사라지는 동안 아래 화면을 바로 누를 수 있게 */
+  animation: panelFadeOut 0.2s ease forwards; /* 끝나면 MoreMenu 의 onAnimationEnd 가 없애요 */
+}
+
 .animated {
   animation: fadeIn 0.2s ease;
 }
@@ -69,6 +79,18 @@
   border-radius: var(--radius-full);
   background: var(--color-primary-light);
   color: var(--color-primary);
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes panelFadeOut {
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes fadeIn {
