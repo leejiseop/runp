@@ -29,10 +29,13 @@ import { claimRunTab } from '@/utils/crewRunTabLock'
 import { formatDayTime, formatElapsed, formatPace } from '@/utils/format'
 import {
   getDistanceM,
+  formatKm,
+  getCompleteMinDistanceM,
   getFinishMode,
   getResumeAvailability,
   getServerNowMs,
   getStartAvailability,
+  toDistanceMeters,
   toFinishBody,
   toPathBody,
 } from '@/utils/running'
@@ -399,8 +402,18 @@ function RunInProgress({ info, course, run }) {
 
   const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M // 멈춘 곳에서 다시 달릴 수 있는 반경 (출발 반경과 같음)
   const finishRadiusM = info.finishRadiusMeters ?? RUN_FINISH_RADIUS_M // 도착 반경 (서버 값이 없을 때만 상수)
-  const finishMode = getFinishMode({ position, endPoint: info.endPoint, radiusM: finishRadiusM })
+  // [러닝 완료]는 도착 반경 안 + 코스의 80% 이상 달렸을 때만 (코스 상세를 못 받으면 도착 반경만)
+  const completeMinM = getCompleteMinDistanceM(course?.distanceM)
+  const remainingToCompleteM = Math.max(0, completeMinM - toDistanceMeters(distanceKm))
+  const finishMode = getFinishMode({
+    position,
+    endPoint: info.endPoint,
+    radiusM: finishRadiusM,
+    distanceKm,
+    minDistanceM: completeMinM,
+  })
   const distanceToEndM = position ? Math.round(getDistanceM(position, info.endPoint)) : null
+  const arrivedButShort = distanceToEndM !== null && distanceToEndM <= finishRadiusM && remainingToCompleteM > 0
   // 일시정지 중에는 멈춘 곳 반경 안에서만 [다시 달리기]가 켜져요 (종료는 위치와 상관없이 가능)
   const resumeAvailability = isPaused
     ? getResumeAvailability({ pausePoint, position, accuracyM, radiusM })
@@ -518,14 +531,19 @@ function RunInProgress({ info, course, run }) {
           locked={isLocked}
         />
 
-        {/* 안내 한 줄: 달리는 중에는 도착지·마감, 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}
+        {/* 안내 한 줄: 달리는 중에는 도착지·마감(·완료까지 남은 거리), 일시정지 중에는 다시 달릴 수 있는지 (같은 자리라 화면이 밀리지 않아요) */}
         <p className={`${styles.hint} ${styles.numbers}`} aria-live="polite">
           {isPaused ? (
             (resumeAvailability.reason ?? '멈춘 곳 근처예요. 다시 달릴 수 있어요.')
+          ) : arrivedButShort ? (
+            // 도착했지만 거리가 모자라요 → [포기하기]가 보이는 이유를 알려줘요
+            `코스의 80%를 달리면 [러닝 완료]가 나와요 (완료까지 ${formatKm(remainingToCompleteM)}km)`
           ) : (
             <>
               {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
               {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+              {/* 코스의 80%를 채우기 전까지만 */}
+              {remainingToCompleteM > 0 && ` · 완료까지 ${formatKm(remainingToCompleteM)}km`}
             </>
           )}
         </p>

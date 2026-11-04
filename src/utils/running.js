@@ -1,5 +1,6 @@
 import {
   RUN_ALLOWED_RADIUS_M,
+  RUN_COMPLETE_MIN_PERCENT,
   RUN_FINISH_RADIUS_M,
   RUN_PATH_MAX_POINTS,
   RUN_PATH_MIN_POINTS,
@@ -79,15 +80,31 @@ export const getResumeAvailability = ({ pausePoint, position, accuracyM = null, 
   return { canResume: true, reason: null, distanceM }
 }
 
+/** 종료 요청에 보낼 거리(m) — 화면의 거리 비교도 이 값으로 해요 (toFinishBody 와 같은 반올림) */
+export const toDistanceMeters = (distanceKm) => Math.round(distanceKm * 1000)
+
+/** m → "4.00" (km, 소수 둘째 자리) */
+export const formatKm = (meters) => (meters / 1000).toFixed(2)
+
+/**
+ * [러닝 완료]가 나오는 최소 거리(m) = 코스 길이 × 80% 올림 (정수 m)
+ * 코스 상세를 못 받았으면 0 → 예전처럼 도착 반경만으로 판단해요
+ */
+export const getCompleteMinDistanceM = (courseDistanceM) =>
+  courseDistanceM ? Math.ceil((courseDistanceM * RUN_COMPLETE_MIN_PERCENT) / 100) : 0
+
 /**
  * 종료 버튼 종류 (어느 쪽이든 종료(finish) 요청이라 기록은 항상 저장돼요)
- * - COMPLETE: 도착지 반경 안 → [러닝 완료]. 서버가 경로까지 코스와 맞으면 완주로 판정해요 (경로가 다르면 미완주일 수 있어요)
- * - GIVE_UP: 도착지 반경 밖 → [포기하기]. 미완주(INCOMPLETE)로 저장돼요 (위치를 모를 때도 여기)
+ * - COMPLETE: 도착지 반경 안 + 코스의 80% 이상 달림 → [러닝 완료]. 서버가 경로까지 코스와 맞으면 완주로 판정해요
+ * - GIVE_UP: 그 밖 → [포기하기]. 미완주(INCOMPLETE)로 저장돼요 (위치를 모를 때도 여기)
  *   기록을 지우는 진행 중 기록 정리(abandonRun)와는 다른 것이에요
- * @param radiusM  도착 반경 (m)
+ * @param radiusM        도착 반경 (m)
+ * @param distanceKm     달린 거리 (일시정지 제외)
+ * @param minDistanceM   [러닝 완료] 최소 거리 (getCompleteMinDistanceM, 0 이면 거리 조건 없음)
  */
-export const getFinishMode = ({ position, endPoint, radiusM = RUN_FINISH_RADIUS_M }) => {
-  if (position && getDistanceM(position, endPoint) <= radiusM) return 'COMPLETE'
+export const getFinishMode = ({ position, endPoint, radiusM = RUN_FINISH_RADIUS_M, distanceKm = 0, minDistanceM = 0 }) => {
+  const arrived = position && getDistanceM(position, endPoint) <= radiusM
+  if (arrived && toDistanceMeters(distanceKm) >= minDistanceM) return 'COMPLETE'
   return 'GIVE_UP'
 }
 
@@ -135,6 +152,6 @@ export const toFinishBody = ({ position, endPoint, elapsedSec, distanceKm, path 
   endLatitude: endPoint.lat,
   endLongitude: endPoint.lng,
   elapsedSeconds: Math.max(1, Math.floor(elapsedSec)), // 서버는 1초 이상만 받아요
-  distanceMeters: Math.round(distanceKm * 1000),
+  distanceMeters: toDistanceMeters(distanceKm),
   path,
 })

@@ -12,6 +12,10 @@ export const RUN_START_OPEN_BEFORE_MIN = 5
 // 마감 = 약속 시간 + 이 시간. 마감 전까지 시작할 수 있고, 종료 마감도 모두 이 시각이에요 (시간)
 export const RUN_TIME_LIMIT_HOURS = 4
 
+// [러닝 완료]는 도착지 반경 안 + 달린 거리(일시정지 제외)가 코스 길이의 이 비율(%) 이상일 때만 보여요 (화면 규칙)
+// 서버 완주 판정의 길이 기준(CourseMatchService 80%)과 같은 비율이에요. 기록은 어느 쪽이든 저장돼요
+export const RUN_COMPLETE_MIN_PERCENT = 80
+
 // 종료 요청에 담는 경로(path): 이 간격(m)으로 줄여서 보내요. 서버는 2~2000개만 받아요
 export const RUN_PATH_STEP_M = 20
 export const RUN_PATH_MIN_POINTS = 2
