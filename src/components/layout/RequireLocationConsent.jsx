@@ -19,30 +19,35 @@ export default function RequireLocationConsent() {
   if (status === 'loggedOut') return null // RequireLogin 이 먼저 막아요
 
   return (
-    <div className={styles.wrap}>
-      {status === 'loading' && <p className={styles.description}>위치 정보 이용 동의를 확인하고 있어요…</p>}
-      {status === 'error' && (
-        <>
-          <p className={styles.title}>동의 여부를 확인하지 못했어요</p>
-          <Button variant="outline" onClick={retry} className={styles.button}>
-            다시 시도
-          </Button>
-        </>
-      )}
-      {status === 'needed' && (
-        <>
-          <p className={styles.title}>위치 정보 이용 동의가 필요해요</p>
-          <p className={styles.description}>위치기반서비스 이용약관에 동의하면 바로 시작할 수 있어요.</p>
-          <div className={styles.buttons}>
-            <Button variant="outline" onClick={() => navigate(-1)}>
-              돌아가기
+    <>
+      <div className={styles.wrap}>
+        {status === 'loading' && <p className={styles.description}>위치 정보 이용 동의를 확인하고 있어요…</p>}
+        {status === 'error' && (
+          <>
+            <p className={styles.title}>동의 여부를 확인하지 못했어요</p>
+            <Button variant="outline" onClick={retry} className={styles.button}>
+              다시 시도
             </Button>
-            <Button onClick={() => setModalOpen(true)}>동의하기</Button>
-          </div>
-          {/* 동의하면 status 가 agreed 로 바뀌어 원래 화면(Outlet)이 그려져요 */}
-          <LocationConsentModal open={modalOpen} onClose={() => setModalOpen(false)} onAgree={agree} onAgreed={() => {}} />
-        </>
+          </>
+        )}
+        {status === 'needed' && (
+          <>
+            <p className={styles.title}>위치 정보 이용 동의가 필요해요</p>
+            <p className={styles.description}>위치기반서비스 이용약관에 동의하면 바로 시작할 수 있어요.</p>
+            <div className={styles.buttons}>
+              <Button variant="outline" onClick={() => navigate(-1)}>
+                돌아가기
+              </Button>
+              <Button onClick={() => setModalOpen(true)}>동의하기</Button>
+            </div>
+          </>
+        )}
+      </div>
+      {/* 모달은 .wrap 밖에 둬요: .wrap(position: fixed) 안에 있으면 z-index 가 그 안에서만 통해서 하단 탭 아래에 깔리고 버튼이 가려져요 */}
+      {/* 동의하면 status 가 agreed 로 바뀌어 원래 화면(Outlet)이 그려져요 */}
+      {status === 'needed' && (
+        <LocationConsentModal open={modalOpen} onClose={() => setModalOpen(false)} onAgree={agree} onAgreed={() => {}} />
       )}
-    </div>
+    </>
   )
 }
