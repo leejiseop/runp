@@ -2,6 +2,7 @@ package com.runb.api.modules.crew.repository;
 
 import com.runb.api.modules.crew.entity.CrewComment;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
@@ -33,4 +34,14 @@ public interface CrewCommentRepository extends JpaRepository<CrewComment, Long> 
                AND c.deletedAt IS NULL
             """)
     int softDeleteAllByCrewId(@Param("crewId") Long crewId, @Param("now") OffsetDateTime now);
+
+    // [회원 탈퇴용] softDeleteAllByCrewId 의 여러 모임 버전
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE CrewComment c
+               SET c.deletedAt = :now, c.updatedAt = :now
+             WHERE c.crew.id IN :crewIds
+               AND c.deletedAt IS NULL
+            """)
+    int softDeleteAllByCrewIdIn(@Param("crewIds") Collection<Long> crewIds, @Param("now") OffsetDateTime now);
 }

@@ -32,6 +32,21 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
     @Query("SELECT c FROM Crew c WHERE c.id = :crewId AND c.deletedAt IS NULL")
     Optional<Crew> findActiveByIdForUpdate(@Param("crewId") Long crewId);
 
+    /**
+     * [회원 탈퇴용] 이 회원이 참가 중인 삭제되지 않은 모임을 모두 쓰기 잠금을 걸고 조회
+     * 여러 모임을 한 번에 잠그므로, 동시에 탈퇴하는 회원끼리 교착이 생기지 않도록 모임 ID 순서로 잠근다
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c FROM Crew c
+            WHERE c.deletedAt IS NULL
+              AND c.id IN (
+                  SELECT p.crew.id FROM CrewParticipant p
+                  WHERE p.member.id = :memberId AND p.canceledAt IS NULL)
+            ORDER BY c.id ASC
+            """)
+    List<Crew> findJoinedCrewsForUpdate(@Param("memberId") Long memberId);
+
     /*
      * 모임 목록 조회(GET /api/crews/crewsList)의 공통 조각. 출발 일시순·거리순 쿼리와 개수 쿼리가 같이 쓴다
      *
@@ -52,7 +67,7 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
      * - 검색어: 코스명 부분 일치 (모임 이름 = 코스 이름), ''이면 '%%' = 전부 통과
      * - :includeFull 이 false 면 참가할 수 없는 모임 제외: 정원이 찬 모임(FULL) + 참가 확정 시간이 지난 모임(CLOSED)
      *   (출발까지 남은 초 > 참가확정시간(초)로 비교. "startAt - n minute" 은 Hibernate 가 timestamp(시간대 없음)로 바꿔서 시간대가 어긋남)
-     * - 내가 참가 중인 모임은 제외 (첫 페이지의 myCrews 로 따로 준다. findMyUpcomingCrews)
+     * - 내가 참가 중인 모임은 제외 (첫 페이지의 myCrews 로 따로 준다. findMyActiveCrews)
      * :courseId·:startTo 는 null 이면 조건을 건너뛴다. null 만 넘어오면 PostgreSQL 이 타입을 몰라서 오류가 나므로 CAST 로 타입을 알려준다
      *
      * [CREW_DISTANCE] 내 위치(:longitude, :latitude)에서 모임 출발지(crew.start_point)까지 거리(m)
@@ -146,8 +161,10 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
     );
 
     /**
-     * [모임 목록 조회 - 참가 중인 모임] 내가 참가 중이고 아직 출발하지 않은 모임 전체를 출발이 빠른 순으로
+     * [모임 목록 조회 - 참가 중인 모임] 내가 참가 중이고 출발 시각이 :visibleFrom 보다 늦은 모임 전체를 출발이 빠른 순으로
      * 검색어·자치구·날짜·마감 제외 조건과 상관없이 목록 맨 위 "참가 중인 모임" 칸에 보여준다 (일반 목록에서는 빠짐)
+     * :visibleFrom 을 지금보다 이르게 주면 이미 출발한 모임도 들어온다 (출발 뒤에도 대기화면 -> 모임 러닝 시작으로 갈 수 있게)
+     * 시각 계산은 호출하는 쪽에서 한다 ("startAt - n hour" 는 Hibernate 가 시간대 없는 timestamp 로 바꿔서 어긋남)
      * 4시간 간격 규칙 때문에 하루에 몇 개 안 되므로 페이지 없이 전부 가져온다
      */
     @Query("SELECT new com.runb.api.modules.crew.repository.CrewSummary(" + CREW_LIST_SELECT + ") "
@@ -156,11 +173,11 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
             JOIN c.course co
             JOIN co.location l
             WHERE c.deletedAt IS NULL
-              AND c.startAt > :now
+              AND c.startAt > :visibleFrom
               AND EXISTS (
                   SELECT 1 FROM CrewParticipant mp
                   WHERE mp.crew = c AND mp.canceledAt IS NULL AND mp.member.id = :memberId)
             ORDER BY c.startAt ASC, c.id ASC
             """)
-    List<CrewSummary> findMyUpcomingCrews(@Param("memberId") Long memberId, @Param("now") OffsetDateTime now);
+    List<CrewSummary> findMyActiveCrews(@Param("memberId") Long memberId, @Param("visibleFrom") OffsetDateTime visibleFrom);
 }

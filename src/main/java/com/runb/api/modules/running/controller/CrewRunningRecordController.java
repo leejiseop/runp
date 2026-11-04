@@ -6,6 +6,7 @@ import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartRequest;
 import com.runb.api.modules.running.dto.RunningStartResponse;
+import com.runb.api.modules.running.dto.TeammateBlockResponse;
 import com.runb.api.modules.running.dto.TeammateEvaluationRequest;
 import com.runb.api.modules.running.dto.TeammateEvaluationResponse;
 import com.runb.api.modules.running.dto.TeammateResponse;
@@ -30,7 +31,7 @@ public class CrewRunningRecordController {
     private final RunningTeammateService runningTeammateService;
     private final RunningCourseAreaService runningCourseAreaService;
 
-    // 같이 뛴 팀원 목록: 익명 키·닉네임·러닝 종료 여부·내 평가 (나 제외, 참가자만). 회원 ID 는 내보내지 않는다
+    // 같이 뛴 팀원 목록: 익명 키·닉네임·러닝 종료 여부·내 평가·차단 여부 (나 제외, 참가자만). 회원 ID 는 내보내지 않는다
     @GetMapping("/teammates")
     public DataResponse<List<TeammateResponse>> teammates(
             @PathVariable Long crewId,
@@ -59,6 +60,28 @@ public class CrewRunningRecordController {
             @AuthenticationPrincipal Long memberId
     ) {
         return DataResponse.of(runningRecordService.getReady(crewId, memberId));
+    }
+
+    // 동료 차단: 이 모임과 함께 저장한다 (차단 목록 GET /api/members/me/blocks 에 나온다)
+    @PostMapping("/teammates/{targetKey}/block")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DataResponse<TeammateBlockResponse> blockTeammate(
+            @PathVariable Long crewId,
+            @PathVariable String targetKey,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        return DataResponse.of(StatusCode.CREATED, runningTeammateService.block(crewId, memberId, targetKey));
+    }
+
+    // 동료 차단 해제 (soft delete). 차단 목록 화면의 해제(DELETE /api/members/me/blocks/{blockId})와 같은 결과
+    @DeleteMapping("/teammates/{targetKey}/block")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unblockTeammate(
+            @PathVariable Long crewId,
+            @PathVariable String targetKey,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        runningTeammateService.unblock(crewId, memberId, targetKey);
     }
 
     // 완주 판정 범위: 코스 선 주변 띠 다각형 (참가자만). 진행 화면 지도에 그린다

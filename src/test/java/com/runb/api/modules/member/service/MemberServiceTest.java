@@ -6,6 +6,7 @@ import com.runb.api.exception.NotFoundException;
 import com.runb.api.modules.auth.oauth.OAuthProvider;
 import com.runb.api.modules.auth.service.AuthService;
 import com.runb.api.modules.auth.service.SignupEmailService;
+import com.runb.api.modules.crew.service.CrewParticipantService;
 import com.runb.api.modules.mannerscore.entity.Mannerscore;
 import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.dto.MemberSignupRequest;
@@ -62,6 +63,9 @@ class MemberServiceTest {
     @Mock
     private SignupEmailService signupEmailService;
 
+    @Mock
+    private CrewParticipantService crewParticipantService;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     private MemberService memberService;
@@ -69,7 +73,7 @@ class MemberServiceTest {
     @BeforeEach
     void setUp() {
         memberService = new MemberService(memberRepository, memberSocialAccountRepository, mannerscoreRepository,
-                memberTermsService, passwordEncoder, authService, signupEmailService);
+                memberTermsService, passwordEncoder, authService, signupEmailService, crewParticipantService);
     }
 
     private MemberSignupRequest request(String loginId, String email, List<TermsType> agreedTerms) {
@@ -233,6 +237,7 @@ class MemberServiceTest {
         assertThat(passwordEncoder.matches("runP@1234", member.getPassword())).isFalse();
         assertThat(member.getDeletedAt()).isNotNull();
         verify(authService).logout(1L);
+        verify(crewParticipantService).leaveAllOnWithdraw(1L);
     }
 
     @Test
@@ -246,6 +251,7 @@ class MemberServiceTest {
         assertThat(member.getLoginId()).isEqualTo("runner01");
         assertThat(member.getDeletedAt()).isNull();
         verify(authService, never()).logout(any());
+        verify(crewParticipantService, never()).leaveAllOnWithdraw(any());
     }
 
     @Test

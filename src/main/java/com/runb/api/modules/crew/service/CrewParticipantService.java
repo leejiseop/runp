@@ -15,15 +15,18 @@ import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 모임 참가, 모임 나가기
- * 둘 다 모임 행을 잠근 상태(FOR UPDATE)에서 "확인 -> 변경"을 한 트랜잭션으로 처리한다
+ * 모임 참가, 모임 나가기, 회원 탈퇴 시 전체 나가기
+ * 모두 모임 행을 잠근 상태(FOR UPDATE)에서 "확인 -> 변경"을 한 트랜잭션으로 처리한다
  * - 마지막 한 자리에 두 명이 동시에 참가해도 정원을 넘지 않고 닉네임도 겹치지 않는다 (늦게 온 사람은 CREW_FULL)
  * - 마지막 남은 사람이 나가는 순간 다른 사람이 참가해도 "방장 없는 모임"이나 "삭제된 모임의 참가자"가 생기지 않는다
  */
@@ -138,18 +141,62 @@ public class CrewParticipantService {
             throw new ConflictException("CONFIRM_DEADLINE_PASSED");
         }
 
+        if (cancelParticipation(crew, me, activeParticipants, now)) {
+            crewCommentRepository.softDeleteAllByCrewId(crewId, now);
+        }
+    }
+
+    /**
+     * 회원 탈퇴: 참가 중인 모든 모임에서 나간다
+     * 방장 위임과 남은 사람이 없을 때의 모임·댓글 삭제는 모임 나가기와 같다
+     * 나가기와 달리 출발·참가 확정 마감 시각을 확인하지 않는다 (마감이 지났거나 이미 출발한 모임이 있어도 탈퇴는 성공해야 한다)
+     * 지난 모임이 쌓여 있을 수 있어서 모임 잠금·참가 기록 조회·댓글 삭제를 모임 수와 관계없이 한 번씩만 실행한다
+     * 탈퇴 트랜잭션에 합류하므로 여기서 실패하면 탈퇴도 함께 취소된다
+     */
+    @Transactional
+    public void leaveAllOnWithdraw(Long memberId) {
+        List<Crew> crews = crewRepository.findJoinedCrewsForUpdate(memberId);
+        if (crews.isEmpty()) {
+            return;
+        }
+
+        Map<Long, List<CrewParticipant>> activeByCrewId = crewParticipantRepository
+                .findAllByCrewIdsInJoinOrder(crews.stream().map(Crew::getId).toList()).stream()
+                .filter(CrewParticipant::isActive)
+                .collect(Collectors.groupingBy(p -> p.getId().getCrewId()));
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        List<Long> deletedCrewIds = new ArrayList<>();
+        for (Crew crew : crews) {
+            List<CrewParticipant> activeParticipants = activeByCrewId.getOrDefault(crew.getId(), List.of());
+            // 잠금을 기다리는 사이 직접 나간 모임이면 없을 수 있다
+            Optional<CrewParticipant> me = activeParticipants.stream()
+                    .filter(p -> p.getId().getMemberId().equals(memberId))
+                    .findFirst();
+            if (me.isPresent() && cancelParticipation(crew, me.get(), activeParticipants, now)) {
+                deletedCrewIds.add(crew.getId());
+            }
+        }
+        if (!deletedCrewIds.isEmpty()) {
+            crewCommentRepository.softDeleteAllByCrewIdIn(deletedCrewIds, now);
+        }
+    }
+
+    // 참가 취소 + 방장이었으면 위임. 남은 사람이 없으면 모임을 삭제하고 true 를 돌려준다 (댓글 삭제는 부르는 쪽에서)
+    private boolean cancelParticipation(Crew crew, CrewParticipant me, List<CrewParticipant> activeParticipants,
+                                        OffsetDateTime now) {
         boolean wasHost = Boolean.TRUE.equals(me.getIsHost());
         me.cancel(now);
 
         List<CrewParticipant> remaining = activeParticipants.stream().filter(p -> p != me).toList();
         if (remaining.isEmpty()) {
             crew.delete();
-            crewCommentRepository.softDeleteAllByCrewId(crewId, now);
-            return;
+            return true;
         }
         if (wasHost) {
             remaining.getFirst().becomeHost();
         }
+        return false;
     }
 
     private Crew findCrewForUpdate(Long crewId) {

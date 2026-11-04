@@ -31,6 +31,14 @@ public interface CrewParticipantRepository extends JpaRepository<CrewParticipant
             """)
     List<CrewParticipant> findAllByCrewIdInJoinOrder(@Param("crewId") Long crewId);
 
+    // [회원 탈퇴용] findAllByCrewIdInJoinOrder 의 여러 모임 버전. 모임마다 따로 조회하지 않도록 한 번에 가져온다
+    @Query("""
+            SELECT p FROM CrewParticipant p
+            WHERE p.crew.id IN :crewIds
+            ORDER BY p.joinedAt ASC, p.member.id ASC
+            """)
+    List<CrewParticipant> findAllByCrewIdsInJoinOrder(@Param("crewIds") Collection<Long> crewIds);
+
     // 한 회원이 참가하는 모임끼리 떨어져 있어야 하는 출발 시각 간격 (정확히 4시간 차이는 허용)
     Duration MIN_GAP_BETWEEN_JOINED_CREWS = Duration.ofHours(4);
 

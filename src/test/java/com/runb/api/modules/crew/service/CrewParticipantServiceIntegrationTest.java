@@ -7,6 +7,7 @@ import com.runb.api.exception.ConflictException;
 import com.runb.api.exception.NotFoundException;
 import com.runb.api.global.dto.CoordinateRequest;
 import com.runb.api.global.util.GeometryUtils;
+import com.runb.api.modules.auth.repository.RefreshTokenRepository;
 import com.runb.api.modules.course.entity.Course;
 import com.runb.api.modules.course.entity.CourseType;
 import com.runb.api.modules.course.entity.SourceType;
@@ -21,9 +22,13 @@ import com.runb.api.modules.crew.repository.CrewParticipantRepository;
 import com.runb.api.modules.crew.repository.CrewRepository;
 import com.runb.api.modules.location.entity.Location;
 import com.runb.api.modules.location.repository.LocationRepository;
+import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
+import com.runb.api.modules.member.service.MemberService;
+import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -32,6 +37,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,12 +49,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 모임 참가·나가기를 실제 DB에서 확인 (잠금·JPQL 쿼리·soft delete)
  * 동시 요청은 각자 트랜잭션을 가져야 하므로 테스트에 @Transactional 을 걸지 않고, 만든 데이터는 끝나고 직접 지운다
  */
-@SpringBootTest(properties = "aws.cloudfront.domain=cdn.test")
+@SpringBootTest(properties = {"aws.cloudfront.domain=cdn.test",
+        "spring.jpa.properties.hibernate.generate_statistics=true"}) // 이 테스트 클래스만
 @ActiveProfiles("test") // 일회용 PostGIS 컨테이너 사용 (src/test/resources/application-test.yml)
 class CrewParticipantServiceIntegrationTest {
 
@@ -57,6 +67,10 @@ class CrewParticipantServiceIntegrationTest {
 
     @Autowired
     private CrewParticipantService crewParticipantService;
+    @Autowired
+    private MemberService memberService;
+    @Autowired
+    private EntityManager entityManager;
     @Autowired
     private CrewRepository crewRepository;
     @Autowired
@@ -71,6 +85,8 @@ class CrewParticipantServiceIntegrationTest {
     private MemberRepository memberRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @MockitoBean
+    private RefreshTokenRepository refreshTokenRepository; // 탈퇴의 로그아웃이 진짜 Redis 를 부르지 않게
 
     private final List<Long> memberIds = new ArrayList<>();
     private Location location;
@@ -238,6 +254,86 @@ class CrewParticipantServiceIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("탈퇴하면 참가 중인 모든 모임에서 나간다 (방장 위임, 혼자 있던 모임은 마감·출발 후여도 댓글과 함께 삭제)")
+    void withdrawLeavesAllCrews() {
+        // 비밀번호 없는 회원 = 소셜 가입. 비밀번호 확인 없이 탈퇴한다
+        Member withdrawer = memberRepository.save(Member.builder()
+                .loginId("crew-withdraw-member").email("crew-withdraw-member@test.com").build());
+        memberIds.add(withdrawer.getId());
+        Member teammate = saveMember("crew-withdraw-teammate");
+        OffsetDateTime now = OffsetDateTime.now();
+
+        // 내가 방장인 모임 -> 나 다음으로 들어온 host 에게 위임
+        Crew hosted = saveEmptyCrew(now.plusDays(1));
+        saveParticipant(hosted, withdrawer, true, now.minusMinutes(30), null);
+        saveParticipant(hosted, host, false, now.minusMinutes(20), null);
+        saveParticipant(hosted, teammate, false, now.minusMinutes(10), null);
+        // 이미 출발했고 다른 사람이 남아 있는 모임 -> 나만 빠지고 모임은 남는다
+        Crew startedShared = saveCrewWithHostAt(now.minusHours(1));
+        saveParticipant(startedShared, withdrawer, false, now.minusHours(2), null);
+        // 혼자 있는 모임 -> 참가 확정 시간이 지났거나(출발 10분 전) 이미 출발했어도 삭제된다
+        Crew soloAfterDeadline = saveEmptyCrew(now.plusMinutes(10));
+        saveParticipant(soloAfterDeadline, withdrawer, true, now.minusHours(1), null);
+        Crew soloStarted = saveEmptyCrew(now.minusHours(1));
+        saveParticipant(soloStarted, withdrawer, true, now.minusHours(2), null);
+        // 이미 나간 모임 -> 그대로 둔다
+        OffsetDateTime leftAt = now.minusDays(1).truncatedTo(ChronoUnit.SECONDS);
+        Crew alreadyLeft = saveCrewWithHostAt(now.plusDays(2));
+        saveParticipant(alreadyLeft, withdrawer, false, now.minusDays(2), leftAt);
+
+        CrewComment deletedComment = crewCommentRepository.save(CrewComment.builder()
+                .crew(soloAfterDeadline).member(withdrawer).content("혼자네요").build());
+        CrewComment keptComment = crewCommentRepository.save(CrewComment.builder()
+                .crew(hosted).member(withdrawer).content("곧 출발해요").build());
+
+        memberService.withdraw(withdrawer.getId(), new MemberWithdrawRequest(null));
+
+        assertThat(memberRepository.findById(withdrawer.getId()).orElseThrow().getDeletedAt()).isNotNull();
+
+        assertThat(participant(hosted, withdrawer).isActive()).isFalse();
+        assertThat(participant(hosted, withdrawer).getIsHost()).isFalse();
+        assertThat(participant(hosted, host).getIsHost()).isTrue();
+        assertThat(participant(hosted, teammate).getIsHost()).isFalse();
+        assertThat(crewRepository.findById(hosted.getId()).orElseThrow().getDeletedAt()).isNull();
+
+        assertThat(participant(startedShared, withdrawer).isActive()).isFalse();
+        assertThat(participant(startedShared, host).getIsHost()).isTrue();
+        assertThat(crewRepository.findById(startedShared.getId()).orElseThrow().getDeletedAt()).isNull();
+
+        assertThat(participant(soloAfterDeadline, withdrawer).isActive()).isFalse();
+        assertThat(crewRepository.findById(soloAfterDeadline.getId()).orElseThrow().getDeletedAt()).isNotNull();
+        assertThat(participant(soloStarted, withdrawer).isActive()).isFalse();
+        assertThat(crewRepository.findById(soloStarted.getId()).orElseThrow().getDeletedAt()).isNotNull();
+
+        assertThat(participant(alreadyLeft, withdrawer).getCanceledAt()).isEqualTo(leftAt);
+
+        // 삭제된 모임의 댓글만 지워진다
+        assertThat(crewCommentRepository.findById(deletedComment.getId()).orElseThrow().getDeletedAt()).isNotNull();
+        assertThat(crewCommentRepository.findById(keptComment.getId()).orElseThrow().getDeletedAt()).isNull();
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("탈퇴할 때 참가 중인 모임이 많아도 SQL 은 정해진 수만 실행한다 (N+1 없음)")
+    void leaveAllOnWithdrawRunsFixedQueries() {
+        Member runner = saveMember("crew-withdraw-many");
+        for (int i = 0; i < 5; i++) {
+            Crew crew = saveCrewWithHostAt(OffsetDateTime.now().plusDays(1 + i));
+            saveParticipant(crew, runner, false, OffsetDateTime.now(), null);
+        }
+        entityManager.flush();   // 저장 SQL 이 섞이지 않게
+        entityManager.clear();   // 1차 캐시를 비워 실제 조회처럼
+        Statistics statistics = entityManager.getEntityManagerFactory()
+                .unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        crewParticipantService.leaveAllOnWithdraw(runner.getId());
+
+        // 모임 잠금 1 + 참가 기록 1 (참가 취소 UPDATE 는 트랜잭션이 끝날 때 나간다)
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
+    }
+
     // 두 작업을 동시에 시작해서 결과(성공 값 또는 실패 메시지)를 순서대로 돌려준다
     @SafeVarargs
     private List<String> runConcurrently(Callable<String>... tasks) throws Exception {
@@ -276,6 +372,21 @@ class CrewParticipantServiceIntegrationTest {
 
     private Crew saveCrewWithHostAt(OffsetDateTime startAt) {
         return saveCrewWithHost(startAt, 4);
+    }
+
+    private Crew saveEmptyCrew(OffsetDateTime startAt) {
+        return crewRepository.save(Crew.builder()
+                .course(course).name("참가 테스트 런").startAt(startAt)
+                .maxParticipants(4)
+                .startPoint(course.getStartPoint()).endPoint(course.getEndPoint())
+                .build());
+    }
+
+    private void saveParticipant(Crew crew, Member member, boolean isHost, OffsetDateTime joinedAt, OffsetDateTime canceledAt) {
+        crewParticipantRepository.save(CrewParticipant.builder()
+                .crew(crew).member(member).isHost(isHost).randomNickname("참가자 " + member.getId())
+                .joinedAt(joinedAt).canceledAt(canceledAt)
+                .build());
     }
 
     private Crew saveCrewWithHost(OffsetDateTime startAt, int maxParticipants) {

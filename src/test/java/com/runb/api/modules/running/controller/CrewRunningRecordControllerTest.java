@@ -11,6 +11,7 @@ import com.runb.api.modules.running.dto.RunningCourseAreaResponse;
 import com.runb.api.modules.running.dto.RunningFinishResponse;
 import com.runb.api.modules.running.dto.RunningReadyResponse;
 import com.runb.api.modules.running.dto.RunningStartResponse;
+import com.runb.api.modules.running.dto.TeammateBlockResponse;
 import com.runb.api.modules.running.dto.TeammateEvaluationResponse;
 import com.runb.api.modules.running.dto.TeammateResponse;
 import com.runb.api.modules.running.entity.CompletionStatus;
@@ -37,8 +38,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -99,8 +102,8 @@ class CrewRunningRecordControllerTest {
     @Test
     void 팀원_목록은_익명_키와_닉네임만_주고_회원_id는_없다() throws Exception {
         when(runningTeammateService.getTeammates(102L, 101L)).thenReturn(List.of(
-                new TeammateResponse(TARGET_KEY, "느긋한 거북", true, MannerEvaluation.LIKE, LocalDateTime.of(2026, 11, 15, 9, 0)),
-                new TeammateResponse("Zz9_yY8xXw7vVu6tTs5rRq", "쉬어가는 표범", false, null, null)));
+                new TeammateResponse(TARGET_KEY, "느긋한 거북", true, MannerEvaluation.LIKE, LocalDateTime.of(2026, 11, 15, 9, 0), false),
+                new TeammateResponse("Zz9_yY8xXw7vVu6tTs5rRq", "쉬어가는 표범", false, null, null, true)));
 
         mockMvc.perform(get("/api/crews/102/running-records/teammates")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
@@ -111,9 +114,55 @@ class CrewRunningRecordControllerTest {
                 .andExpect(jsonPath("$.data[0].myEvaluation").value("LIKE"))
                 .andExpect(jsonPath("$.data[0].nextEvaluableAt").value("2026-11-15T09:00:00"))
                 .andExpect(jsonPath("$.data[1].finished").value(false))
+                .andExpect(jsonPath("$.data[0].isBlocked").value(false))
+                .andExpect(jsonPath("$.data[1].isBlocked").value(true))
                 .andExpect(jsonPath("$.data[0].memberId").doesNotExist())
                 .andExpect(jsonPath("$.data[0].targetParticipantId").doesNotExist())
                 .andExpect(jsonPath("$.data[1].memberId").doesNotExist());
+    }
+
+    @Test
+    void 동료를_차단하면_201_과_키만_돌려준다() throws Exception {
+        when(runningTeammateService.block(102L, 101L, TARGET_KEY)).thenReturn(new TeammateBlockResponse(TARGET_KEY, true));
+
+        mockMvc.perform(post("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/block")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(201))
+                .andExpect(jsonPath("$.data.targetKey").value(TARGET_KEY))
+                .andExpect(jsonPath("$.data.blocked").value(true))
+                .andExpect(jsonPath("$.data.memberId").doesNotExist())
+                .andExpect(jsonPath("$.data.blockedId").doesNotExist());
+    }
+
+    @Test
+    void 이미_차단_중이면_409_ALREADY_BLOCKED() throws Exception {
+        when(runningTeammateService.block(102L, 101L, TARGET_KEY)).thenThrow(new ConflictException("ALREADY_BLOCKED"));
+
+        mockMvc.perform(post("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/block")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("ALREADY_BLOCKED"));
+    }
+
+    @Test
+    void 동료_차단을_해제하면_204_본문_없음() throws Exception {
+        mockMvc.perform(delete("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/block")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        verify(runningTeammateService).unblock(102L, 101L, TARGET_KEY);
+    }
+
+    @Test
+    void 토큰_없이_차단하거나_해제하면_401_JSON() throws Exception {
+        mockMvc.perform(post("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/block"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+        mockMvc.perform(delete("/api/crews/102/running-records/teammates/" + TARGET_KEY + "/block"))
+                .andExpect(status().isUnauthorized());
+        verify(runningTeammateService, never()).block(anyLong(), anyLong(), any());
+        verify(runningTeammateService, never()).unblock(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -241,7 +290,7 @@ class CrewRunningRecordControllerTest {
         when(runningRecordService.getReady(102L, 101L))
                 .thenReturn(new RunningReadyResponse(102L, 7L, startAt, startAt.minusMinutes(5), startAt.plusHours(4),
                         new CoordinateResponse(37.510, 127.100), new CoordinateResponse(37.520, 127.100),
-                        15, 15, startAt.minusMinutes(10), "달리는 치타"));
+                        30, 30, startAt.minusMinutes(10), "달리는 치타"));
 
         mockMvc.perform(get("/api/crews/102/running-records/ready")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.createAccessToken(101L)))
@@ -255,8 +304,8 @@ class CrewRunningRecordControllerTest {
                 .andExpect(jsonPath("$.data.startPoint.longitude").value(127.100))
                 .andExpect(jsonPath("$.data.endPoint.latitude").value(37.520))
                 .andExpect(jsonPath("$.data.endPoint.longitude").value(127.100))
-                .andExpect(jsonPath("$.data.allowedRadiusMeters").value(15.0))
-                .andExpect(jsonPath("$.data.finishRadiusMeters").value(15.0))
+                .andExpect(jsonPath("$.data.allowedRadiusMeters").value(30.0))
+                .andExpect(jsonPath("$.data.finishRadiusMeters").value(30.0))
                 .andExpect(jsonPath("$.data.serverTime").value("2026-11-01T06:50:00+09:00"))
                 .andExpect(jsonPath("$.data.myNickname").value("달리는 치타"));
     }
