@@ -214,7 +214,7 @@ class CrewRepositoryTest {
     }
 
     @Test
-    @DisplayName("내가 참가 중인 모임은 목록에서 빠지고, findMyUpcomingCrews 로 출발 전인 것만 출발 빠른 순으로 나온다")
+    @DisplayName("내가 참가 중인 모임은 목록에서 빠지고, findMyActiveCrews 로 출발 + 4시간이 안 지난 것만 출발 빠른 순으로 나온다")
     void myCrews_separatedFromList() {
         Crew mineLater = saveCrew(seokchon, "내 저녁 런", NOW.plusHours(6), 4);
         join(mineLater, me, null);
@@ -224,6 +224,8 @@ class CrewRepositoryTest {
         join(canceled, me, NOW.minusHours(1));
         Crew started = saveCrew(yeouido, "이미 출발한 내 런", NOW.minusMinutes(10), 4);
         join(started, me, null);
+        Crew longAgo = saveCrew(seokchon, "출발 4시간이 지난 내 런", NOW.minusHours(5), 4);
+        join(longAgo, me, null);
         Crew othersCrew = saveCrew(yeouido, "남의 런", NOW.plusHours(3), 4);
         join(othersCrew, other, null);
         flushAndClear();
@@ -232,9 +234,10 @@ class CrewRepositoryTest {
         assertThat(search(null, "", null, true).getContent())
                 .extracting(CrewSummary::crewId).containsExactly(canceled.getId(), othersCrew.getId());
 
-        // 내 모임: 검색 조건과 상관없이, 출발 전·참가 중인 모임만
-        List<CrewSummary> mine = crewRepository.findMyUpcomingCrews(me.getId(), NOW);
-        assertThat(mine).extracting(CrewSummary::crewId).containsExactly(mineSoon.getId(), mineLater.getId());
+        // 내 모임: 검색 조건과 상관없이, 참가 중이고 출발 + 4시간이 안 지난 모임만 (10분 전 출발한 모임 포함, 5시간 전 출발은 제외)
+        List<CrewSummary> mine = crewRepository.findMyActiveCrews(me.getId(), NOW.minusHours(4));
+        assertThat(mine).extracting(CrewSummary::crewId)
+                .containsExactly(started.getId(), mineSoon.getId(), mineLater.getId());
         assertThat(mine).extracting(CrewSummary::joined).containsOnly(true);
         assertThat(mine.getFirst().currentParticipants()).isEqualTo(1L);
     }

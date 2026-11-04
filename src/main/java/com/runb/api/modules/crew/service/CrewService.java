@@ -24,6 +24,7 @@ import com.runb.api.modules.mannerscore.repository.MannerscoreRepository;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -60,6 +61,8 @@ public class CrewService {
     private static final int MAX_KEYWORD_LENGTH = 30;
     // 모임 목록 한 페이지 최대 개수
     private static final int MAX_PAGE_SIZE = 20;
+    // 참가 중인 모임(myCrews)은 출발 뒤에도 이 시간 동안 보여준다 (모임 러닝 시작 마감 = 출발 + 4시간, RunningRecordService 와 같은 기준)
+    private static final Duration MY_CREW_VISIBLE_AFTER_START = Duration.ofHours(4);
 
     private final CrewRepository crewRepository;
     private final CrewParticipantRepository crewParticipantRepository;
@@ -78,7 +81,8 @@ public class CrewService {
      *    참가확정시간(출발 confirmMinute 분 전)이 지난 모임도 출발 전까지는 보여준다 (모집 상태 CLOSED)
      * 4. DB에서 조건에 맞는 모임을 정렬 기준대로 한 페이지만 가져와서 응답 모양으로 바꿈 (내가 참가 중인 모임은 빠짐)
      *    거리순(DISTANCE)이면 내 위치(latitude·longitude)에서 모임 출발지까지 거리로 정렬하고 거리도 함께 돌려줌
-     * 5. 첫 페이지(page=0)이고 로그인했으면 참가 중인 출발 전 모임(myCrews)을 필터와 상관없이 함께 돌려줌
+     * 5. 첫 페이지(page=0)이고 로그인했으면 참가 중인 모임(myCrews)을 필터와 상관없이 함께 돌려줌
+     *    이미 출발한 모임도 출발 + 4시간까지는 넣는다 (대기화면으로 돌아가 모임 러닝을 시작할 수 있게, 모집 상태는 CLOSED)
      *
      * @param memberId    로그인한 회원 (차단 여부·참가 여부·참가 중인 모임 계산용, 비로그인이면 null)
      * @param includeFull false 면 참가할 수 없는 모임(정원 참 FULL, 참가 확정 시간 지남 CLOSED) 제외
@@ -128,7 +132,7 @@ public class CrewService {
 
         // 참가 중인 모임은 일반 목록에서 빠지고, 첫 페이지에만 필터와 상관없이 따로 준다 (비로그인이면 없음)
         List<CrewSummaryResponse> myCrews = (page == 0 && memberId != null)
-                ? crewRepository.findMyUpcomingCrews(memberId, now).stream()
+                ? crewRepository.findMyActiveCrews(memberId, now.minus(MY_CREW_VISIBLE_AFTER_START)).stream()
                         .map(crew -> CrewSummaryResponse.from(crew, now))
                         .toList()
                 : List.of();

@@ -3,7 +3,7 @@ package com.runb.api.modules.crew.repository;
 import java.time.OffsetDateTime;
 
 /**
- * 모임 목록 조회(CrewRepository.searchCrews / searchCrewsByDistance / findMyUpcomingCrews)에서 DB에서 꺼낸 모임 카드 한 장의 원본 값
+ * 모임 목록 조회(CrewRepository.searchCrews / searchCrewsByDistance / findMyActiveCrews)에서 DB에서 꺼낸 모임 카드 한 장의 원본 값
  * 응답 모양(서울 시간, "mm:ss" 페이스, 모집 상태)으로 바꾸는 일은 CrewSummaryResponse.from 에서 한다
  *
  * @param currentParticipants   참가 취소하지 않은 참가자 수 (방장 포함)
