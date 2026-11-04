@@ -213,8 +213,8 @@ class RunningRecordServiceTest {
             assertThat(response.startPoint().longitude()).isEqualTo(START_LNG);
             assertThat(response.endPoint().latitude()).isEqualTo(END_LAT);
             assertThat(response.endPoint().longitude()).isEqualTo(END_LNG);
-            assertThat(response.allowedRadiusMeters()).isEqualTo(15);
-            assertThat(response.finishRadiusMeters()).isEqualTo(15);
+            assertThat(response.allowedRadiusMeters()).isEqualTo(30);
+            assertThat(response.finishRadiusMeters()).isEqualTo(30);
             assertThat(response.serverTime()).isEqualTo(now);
             assertThat(response.myNickname()).isEqualTo(MY_NICKNAME);
             // 준비 정보는 기록을 만들지 않는다
@@ -402,29 +402,29 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("출발지 15m 경계 안(14.999m)이면 시작할 수 있다")
+        @DisplayName("출발지 30m 경계 안(29.999m)이면 시작할 수 있다")
         void justInsideRadius_success() {
             givenStartable();
 
             RunningStartResponse response = serviceAt(CREW_START_AT)
-                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 14.999), START_LNG));
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 29.999), START_LNG));
 
-            assertThat(response.distanceToStartMeters()).isEqualTo(15); // 14.999m를 반올림하면 15
+            assertThat(response.distanceToStartMeters()).isEqualTo(30); // 29.999m를 반올림하면 30
         }
 
         @Test
-        @DisplayName("출발지 15m 경계 밖(15.001m)이면 시작할 수 없다")
+        @DisplayName("출발지 30m 경계 밖(30.001m)이면 시작할 수 없다")
         void justOutsideRadius_badRequest() {
             givenParticipant();
 
             assertThatThrownBy(() -> serviceAt(CREW_START_AT)
-                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 15.001), START_LNG)))
+                    .start(CREW_ID, MEMBER_ID, startRequest(latNorthOf(START_LAT, 30.001), START_LNG)))
                     .isInstanceOf(BadRequestException.class);
             verify(runningRecordRepository, never()).save(any());
         }
 
         @Test
-        @DisplayName("요청 출발지가 내 위치와 같아도 모임 출발지에서 15m 밖이면 시작할 수 없다")
+        @DisplayName("요청 출발지가 내 위치와 같아도 모임 출발지에서 30m 밖이면 시작할 수 없다")
         void requestStartPointIgnored_badRequest() {
             givenParticipant();
             // 예전 방식(요청 좌표로 판정)이면 거리 0m라 통과했을 요청
@@ -676,20 +676,20 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("도착지 15m 경계 안(14.999m)이면 완주")
+        @DisplayName("도착지 30m 경계 안(29.999m)이면 완주")
         void justInsideRadius_completed() {
             givenStartedRecord();
 
             given(courseMatchService.isCompleted(eq(COURSE_ID), anyList())).willReturn(true); // 경로도 코스를 지나감
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
-                    finishRequest(latNorthOf(END_LAT, 14.999), END_LNG, 1800, 5000));
+                    finishRequest(latNorthOf(END_LAT, 29.999), END_LNG, 1800, 5000));
 
             assertThat(response.completionStatus()).isEqualTo(CompletionStatus.COMPLETED);
         }
 
         @Test
-        @DisplayName("도착지 15m 안이어도 경로가 코스와 다르면 완주 불인정, 완주 수는 그대로")
+        @DisplayName("도착지 30m 안이어도 경로가 코스와 다르면 완주 불인정, 완주 수는 그대로")
         void arrivedButPathMismatch_incomplete() {
             givenStartedRecord();
 
@@ -708,12 +708,12 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("도착지 15m 경계 밖(15.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
+        @DisplayName("도착지 30m 경계 밖(30.001m)이면 거절하지 않고 완주 불인정으로 저장한다")
         void justOutsideRadius_incomplete() {
             givenStartedRecord();
 
             RunningFinishResponse response = finishAt(STARTED_AT.plusMinutes(31),
-                    finishRequest(latNorthOf(END_LAT, 15.001), END_LNG, 1800, 5000));
+                    finishRequest(latNorthOf(END_LAT, 30.001), END_LNG, 1800, 5000));
 
             assertThat(response.saved()).isTrue();
             assertThat(response.completionStatus()).isEqualTo(CompletionStatus.INCOMPLETE);
@@ -731,7 +731,7 @@ class RunningRecordServiceTest {
         }
 
         @Test
-        @DisplayName("요청 도착지가 내 위치와 같아도 모임 도착지 15m 밖이면 완주 불인정")
+        @DisplayName("요청 도착지가 내 위치와 같아도 모임 도착지 30m 밖이면 완주 불인정")
         void requestEndPointIgnored_incomplete() {
             givenStartedRecord();
             // 예전 방식(요청 좌표로 판정)이면 도착지까지 0m라 완주 판정까지 갔을 요청
