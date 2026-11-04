@@ -29,10 +29,7 @@ import { claimRunTab } from '@/utils/crewRunTabLock'
 import { formatDayTime, formatElapsed, formatPace } from '@/utils/format'
 import {
   getDistanceM,
-  formatKm,
   getFinishMode,
-  getMinSaveDistanceM,
-  toDistanceMeters,
   getResumeAvailability,
   getServerNowMs,
   getStartAvailability,
@@ -403,10 +400,6 @@ function RunInProgress({ info, course, run }) {
   const radiusM = info.allowedRadiusMeters ?? RUN_ALLOWED_RADIUS_M // 멈춘 곳에서 다시 달릴 수 있는 반경 (출발 반경과 같음)
   const finishRadiusM = info.finishRadiusMeters ?? RUN_FINISH_RADIUS_M // 도착 반경 (서버 값이 없을 때만 상수)
   const finishMode = getFinishMode({ position, endPoint: info.endPoint, radiusM: finishRadiusM })
-  // 코스의 80%보다 짧게 달리면 끝내도 기록이 저장되지 않아요 (판정은 서버가 종료 요청의 거리로 — 같은 반올림)
-  const minSaveM = getMinSaveDistanceM({ minSaveDistanceMeters: info.minSaveDistanceMeters, courseDistanceM: course?.distanceM })
-  const willSave = toDistanceMeters(distanceKm) >= minSaveM
-  const minSaveKm = formatKm(minSaveM)
   const distanceToEndM = position ? Math.round(getDistanceM(position, info.endPoint)) : null
   // 일시정지 중에는 멈춘 곳 반경 안에서만 [다시 달리기]가 켜져요 (종료는 위치와 상관없이 가능)
   const resumeAvailability = isPaused
@@ -533,8 +526,6 @@ function RunInProgress({ info, course, run }) {
             <>
               {distanceToEndM === null ? '도착지까지 거리를 확인하고 있어요.' : `도착지까지 ${distanceToEndM}m`} · 마감{' '}
               {new Date(run.finishDeadlineAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
-              {/* 코스의 80%를 채우기 전까지만: 이만큼 더 달려야 끝냈을 때 기록이 저장돼요 */}
-              {!willSave && ` · 저장까지 ${formatKm(minSaveM - toDistanceMeters(distanceKm))}km`}
             </>
           )}
         </p>
@@ -605,16 +596,10 @@ function RunInProgress({ info, course, run }) {
             <p className={styles.summary}>
               지금까지 <strong>{distanceKm.toFixed(2)}km</strong>를 <strong>{formatElapsed(elapsedSec)}</strong> 동안 달렸어요.
               <br />
-              {willSave
-                ? '도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)'
-                : `도착지에 도착했지만 코스의 80%(${minSaveKm}km)를 달리지 않아 기록이 저장되지 않아요.`}
+              도착지에 도착했어요. 코스를 따라 달렸다면 완주로 기록돼요. (경로가 코스와 다르면 완주로 인정되지 않을 수 있어요)
             </p>
           ) : (
-            <p className={styles.summary}>
-              {willSave
-                ? '지금까지 달린 기록은 미완주로 저장돼요.'
-                : `코스의 80%(${minSaveKm}km)를 달리지 않아 기록이 저장되지 않아요. 포기할까요?`}
-            </p>
+            <p className={styles.summary}>지금까지 달린 기록은 미완주로 저장돼요.</p>
           )}
         </Modal>
       </div>
@@ -667,28 +652,6 @@ function RunResult({ crewId, result }) {
     { label: '시간', value: formatElapsed(result.elapsedSeconds) },
     { label: '평균 페이스', value: result.averagePaceSeconds ? formatPace(result.averagePaceSeconds) : `-'--"` },
   ]
-
-  // 코스의 80% 미만으로 끝나 서버가 저장하지 않았어요 (마감 자동 종료 포함)
-  if (result.saved === false) {
-    return (
-      <>
-        <SubHeader title="러닝 결과" />
-        <div className={styles.page}>
-          <EmptyState
-            icon="info"
-            title="기록이 저장되지 않았어요 (코스의 80% 미만)"
-            description={
-              Number.isFinite(result.minSaveDistanceMeters)
-                ? `코스의 80%(${formatKm(result.minSaveDistanceMeters)}km) 이상 달려야 러닝 기록이 남아요.`
-                : '코스의 80% 이상 달려야 러닝 기록이 남아요.'
-            }
-          />
-          <StatGrid items={stats} />
-        </div>
-        {roomButton}
-      </>
-    )
-  }
 
   // 완주 여부는 서버 판정(completionStatus)을 그대로 따라요. 완주면 러닝기록 화면, 아니면 이유와 기록만
   if (result.completionStatus === 'COMPLETED') return <RunCompletedResult result={result} />

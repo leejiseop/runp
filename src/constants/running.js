@@ -12,10 +12,6 @@ export const RUN_START_OPEN_BEFORE_MIN = 5
 // 마감 = 약속 시간 + 이 시간. 마감 전까지 시작할 수 있고, 종료 마감도 모두 이 시각이에요 (시간)
 export const RUN_TIME_LIMIT_HOURS = 4
 
-// 코스 길이의 이 비율(%)보다 짧게 달리고 끝내면 기록이 저장되지 않아요 (마감 자동 종료 포함)
-// 서버 RunningRecordService.MIN_SAVE_DISTANCE_PERCENT 와 같은 값. 준비 정보의 minSaveDistanceMeters 가 없을 때만 써요
-export const RUN_MIN_SAVE_PERCENT = 80
-
 // 종료 요청에 담는 경로(path): 이 간격(m)으로 줄여서 보내요. 서버는 2~2000개만 받아요
 export const RUN_PATH_STEP_M = 20
 export const RUN_PATH_MIN_POINTS = 2

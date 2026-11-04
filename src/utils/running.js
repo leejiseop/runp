@@ -1,7 +1,6 @@
 import {
   RUN_ALLOWED_RADIUS_M,
   RUN_FINISH_RADIUS_M,
-  RUN_MIN_SAVE_PERCENT,
   RUN_PATH_MAX_POINTS,
   RUN_PATH_MIN_POINTS,
   RUN_PATH_STEP_M,
@@ -92,22 +91,6 @@ export const getFinishMode = ({ position, endPoint, radiusM = RUN_FINISH_RADIUS_
   return 'GIVE_UP'
 }
 
-/**
- * 기록 저장 최소 거리(m) — 이보다 짧게 달리고 끝내면 서버가 기록을 저장하지 않아요
- * 준비 정보의 minSaveDistanceMeters 를 쓰고, 없으면(서버 배포 전) 코스 길이 × 80% 를 서버와 같이 올림해요. 둘 다 모르면 0(규칙 없음)
- */
-export const getMinSaveDistanceM = ({ minSaveDistanceMeters, courseDistanceM }) => {
-  if (Number.isFinite(minSaveDistanceMeters)) return minSaveDistanceMeters
-  if (!courseDistanceM) return 0
-  return Math.ceil((courseDistanceM * RUN_MIN_SAVE_PERCENT) / 100)
-}
-
-/** 종료 요청에 보낼 거리(m) — 서버는 이 값으로 저장 여부를 판정해요 (toFinishBody 와 같은 반올림) */
-export const toDistanceMeters = (distanceKm) => Math.round(distanceKm * 1000)
-
-/** m → "4.00" (km, 소수 둘째 자리) */
-export const formatKm = (meters) => (meters / 1000).toFixed(2)
-
 const toCoordinate = (point) => ({ latitude: point.lat, longitude: point.lng })
 
 /**
@@ -152,6 +135,6 @@ export const toFinishBody = ({ position, endPoint, elapsedSec, distanceKm, path 
   endLatitude: endPoint.lat,
   endLongitude: endPoint.lng,
   elapsedSeconds: Math.max(1, Math.floor(elapsedSec)), // 서버는 1초 이상만 받아요
-  distanceMeters: toDistanceMeters(distanceKm),
+  distanceMeters: Math.round(distanceKm * 1000),
   path,
 })
