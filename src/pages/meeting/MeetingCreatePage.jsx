@@ -26,11 +26,11 @@ import { formatDistance, formatDuration, formatPace, toPaceText } from '@/utils/
 import { getTodayString } from '@/utils/meeting'
 import styles from './MeetingCreatePage.module.css'
 
-// 목표 페이스: 3'00" ~ 12'00" 를 30초 단위로 골라요
+// 목표 페이스: 3'00" ~ 12'00" 를 30초 단위로 골라요 (기본 7'00")
 const MIN_PACE_SEC = 180
 const MAX_PACE_SEC = 720
 const PACE_STEP_SEC = 30
-const DEFAULT_PACE_SEC = 330
+const DEFAULT_PACE_SEC = 420
 const PACE_OPTIONS = Array.from({ length: (MAX_PACE_SEC - MIN_PACE_SEC) / PACE_STEP_SEC + 1 }, (_, i) => {
   const sec = MIN_PACE_SEC + i * PACE_STEP_SEC
   return { value: sec, label: formatPace(sec) }
