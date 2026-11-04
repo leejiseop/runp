@@ -1,5 +1,5 @@
-import { getDistanceKm } from './geo'
-// getDistanceKm: 두 좌표 사이 거리(km), 하버사인 공식 (utils/geo.js)
+import { getDistanceKm, getTotalDistanceKm } from './geo'
+// getDistanceKm: 두 좌표 사이 거리(km), getTotalDistanceKm: 좌표 목록을 이은 총 거리(km) (utils/geo.js)
 
 /**
  * ======== GPS 코스 생성용 도우미 ========
@@ -132,6 +132,24 @@ export const refineRunPath = (points) => {
   // 4. 화면 형식 { lat, lng, time } -> 서버 형식 { latitude, longitude, time }
   //    time: 위치를 잰 시각 (ISO 문자열, 서버 OffsetDateTime). 시각이 없는 점(지도 그리기)은 null
   return refined.map(({ lat, lng, time }) => ({ latitude: lat, longitude: lng, time: toIsoTime(time) }))
+}
+
+/**
+ * 정제한 경로의 거리(m)
+ * 코스 확인 화면(CourseConfirmPage)의 1km 검사와 같은 방법으로 계산해서,
+ * 기록 화면에서 [기록 완료]를 누를 때 미리 확인할 수 있게 함
+ *
+ * [부르는 곳] CourseGpsRecordPage.jsx complete ([기록 완료])
+ * @param {Array<{lat: number, lng: number}>} points 기록한 좌표 (화면 형식)
+ * @returns {number} 정제한 경로의 거리(m, 반올림)
+ */
+export const getRefinedDistanceM = (points) => {
+  const path = refineRunPath(points)  // 서버로 보낼 때와 똑같이 정제
+  // 정제 결과는 서버 형식 { latitude, longitude } -> 거리 함수가 받는 { lat, lng }로 바꿈
+  const latLngs = path.map(({latitude, longitude}) =>
+    ({lat: latitude, lng: longitude}))
+
+  return Math.round(getTotalDistanceKm(latLngs) * 1000) // km -> m
 }
 
 /**

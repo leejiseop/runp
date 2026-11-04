@@ -85,6 +85,14 @@
   color: var(--color-text-sub);
 }
 
+/* 안내 창의 작은 보충 설명 */
+.modalNote {
+  margin-top: calc(-1 * var(--space-2)); /* 위 문단(modalText)의 아래 여백을 조금 줄여서 붙여 보이게 */
+  padding-bottom: var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
 .modalButtons {
   display: flex;
   gap: var(--space-2);

@@ -4,13 +4,14 @@ import { Button, Modal, Notice, StatGrid } from '@/components/common'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
 import SlideToUnlock from '@/components/course/SlideToUnlock'
 import SubHeader from '@/components/layout/SubHeader'
+import { MIN_COURSE_DISTANCE_M, SERVER_MIN_DISTANCE_RATIO } from '@/constants/gpsCourse' // 코스 최소 거리(1km), 서버 통과 비율(90%)
 import { PATHS } from '@/constants/navigation'
 import useGpsCourseRecorder, { MIN_COURSE_KM, RESUME_RADIUS_M } from '@/hooks/useGpsCourseRecorder'
 import useWakeLock from '@/hooks/useWakeLock'
 import useCourseDraftStore from '@/stores/useCourseDraftStore'
 import useScreenLockStore from '@/stores/useScreenLockStore'
 import { formatElapsed } from '@/utils/format'
-import { LOOP_RADIUS_M } from '@/utils/gpsCourse'
+import { getRefinedDistanceM, LOOP_RADIUS_M } from '@/utils/gpsCourse'
 import styles from './CourseGpsRecordPage.module.css'
 
 const RELOCK_MS = 5000 // 잠금을 풀고 이 시간 동안 화면을 터치하지 않으면 다시 잠겨요
@@ -22,6 +23,7 @@ const NO_MARKERS = []
 const STATUS_LABELS = { paused: '일시정지', waiting: '위치 찾는 중', weak: '위치 신호 약함', stopped: '자동 정지', recording: '기록 중' }
 const POSITION_MESSAGES = { weak: '위치 신호가 약해요', stopped: '자동 정지 상태예요' }
 const CIRCLE_FOCUS_LEVEL = 2 // 원 중심(출발점·일시정지 지점) 근처에서 확대할 수준 (15m 원이 잘 보이도록)
+const MIN_REFINED_DISTANCE_M = MIN_COURSE_DISTANCE_M * SERVER_MIN_DISTANCE_RATIO  // 정제 거리가 이보다 짧으면 코스 확인 화면에서 막힘 (1000m * 0.9 = 900m) -> 기록 완료 때 미리 안내
 
 /**
  * GPS 코스 생성 2단계: 코스 기록 (3초마다 지점 기록 · 일시정지/재시작)
@@ -44,7 +46,8 @@ export default function CourseGpsRecordPage() {
   const recorder = useGpsCourseRecorder()
   const wakeLockSupported = useWakeLock() // 기록하는 동안 화면 꺼짐 방지
   const setDraftElapsedSec = useCourseDraftStore((state) => state.setElapsedSec)
-  const [modal, setModal] = useState(null) // null | 'quit'
+  const [modal, setModal] = useState(null) // null | 'quit' | 'tooShort'
+  const [refinedDistanceM, setRefinedDistanceM] = useState(0) // 안내 창에 보여 줄 정제 거리(m)
 
   // 화면 잠금 — 하단 탭(BottomNav)도 같이 보도록 store 에 둬요
   const isLocked = useScreenLockStore((state) => state.isLocked)
@@ -86,6 +89,13 @@ export default function CourseGpsRecordPage() {
 
   // 기록 완료 → 걸린 시간도 넘겨서 러닝 기록 화면으로
   const complete = () => {
+    // 정제 거리를 먼저 확인 - 순환으로 닫기(closeLoop) 전에 해야 막혔을 때 그대로 이어서 기록 할 수 있음
+    const refinedM = getRefinedDistanceM(recorder.points)
+    if (refinedM < MIN_REFINED_DISTANCE_M) {
+      setRefinedDistanceM(refinedM)   // 안내 창에 보여 줄 거리
+      setModal('tooShort')  // 안내 창 열기
+      return  // 다음 화면으로 넘어가지 않음 (기록 계속)
+    }
     if (recorder.isLoop) recorder.closeLoop()
     setDraftElapsedSec(recorder.elapsedSec)
     allowLeaveRef.current = true
@@ -209,6 +219,23 @@ export default function CourseGpsRecordPage() {
         }
       >
         <p className={styles.modalText}>지금까지 기록한 경로({recorder.distanceKm.toFixed(2)}km)는 저장되지 않아요.</p>
+      </Modal>
+
+      {/* 정제 거리가 900m 미만이라 기록 완료를 막았을 때 */}
+      <Modal
+        open={modal === 'tooShort'}
+        onClose={() => setModal(null)}
+        title="조금 더 달려주세요"
+        footer={
+          <Button fullWidth onClick={() => setModal(null)}>이어서 기록하기</Button>
+        }
+      >
+        <p className={styles.modalText}>
+          GPS 오차를 보정한 거리는 {refinedDistanceM}m예요.
+          <br />
+          코스로 만들려면 약 {MIN_REFINED_DISTANCE_M - refinedDistanceM}m 이상 더 달려야 해요.
+        </p>
+        <p className={styles.modalNote}>코스는 GPS 흔들림을 빼고 저장해서 화면 거리보다 짧아질 수 있어요.</p>
       </Modal>
 
       {/* 하단 탭·뒤로 가기 등으로 화면을 벗어나려 할 때 */}
