@@ -27,7 +27,7 @@ const currentMemberId = () => useAuthStore.getState().user?.id ?? null
  *
  * run: {
  *   crewId, runningRecordId, startedAt, finishDeadlineAt  ← 서버 시작 응답
- *   courseId, startPoint, endPoint, allowedRadiusMeters, finishRadiusMeters  ← 시작할 때의 준비 정보
+ *   courseId, startPoint, endPoint, allowedRadiusMeters, finishRadiusMeters, minSaveDistanceMeters  ← 시작할 때의 준비 정보
  *                    진행 화면은 이 값으로 그려서, 새로고침 뒤 준비 정보 API 가 실패해도(마감 뒤 모임 삭제 등) 계속 달릴 수 있어요
  *   startPosition    시작 요청에 보낸 내 위치 (경로가 2개 미만일 때 path 를 채우는 데 써요)
  *   localStartMs     시작 응답을 받은 기기 시각. 마감 시각을 기기 시계로 바꿀 때 써요
@@ -76,6 +76,7 @@ const useCrewRunStore = create(
             endPoint: ready.endPoint,
             allowedRadiusMeters: ready.allowedRadiusMeters,
             finishRadiusMeters: ready.finishRadiusMeters,
+            minSaveDistanceMeters: ready.minSaveDistanceMeters,
             startPosition,
             localStartMs,
             timerStartMs: localStartMs + RUN_COUNTDOWN_SEC * 1000,
@@ -157,6 +158,7 @@ const useCrewRunStore = create(
           result: {
             crewId: run?.crewId ?? response.crewId,
             finishRadiusMeters: run?.finishRadiusMeters,
+            minSaveDistanceMeters: run?.minSaveDistanceMeters,
             courseId: run?.courseId ?? null,
             positions: run?.positions ?? [],
             memberId: run?.memberId,

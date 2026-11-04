@@ -11,6 +11,7 @@ const toPoint = (coordinate) => (coordinate ? { lat: coordinate.latitude, lng: c
  *   crewId, courseId,
  *   startAt(약속), startOpensAt(시작 가능, 약속 5분 전), finishDeadlineAt(마감, 약속 + 4시간),
  *   startPoint { lat, lng }, endPoint { lat, lng } (모임 출발지·도착지), allowedRadiusMeters(출발 반경 m), finishRadiusMeters(도착 반경 m),
+ *   minSaveDistanceMeters (기록 저장 최소 거리 m = 코스 길이 × 80% 올림 — 서버 배포 전에는 없을 수 있어요),
  *   serverTime (서버 현재 시각 — 화면은 serverTime + 응답 뒤 흐른 시간으로 지금 시각을 계산해요),
  *   myNickname (이 모임에서 내 랜덤 닉네임, 출발 인사 화면용 — 서버 배포 전에는 없을 수 있어요)
  * }
@@ -69,7 +70,8 @@ export const abandonRun = (runningRecordId) => client.post(`/api/members/me/runn
  *                path ([{ latitude, longitude }] 달린 경로, 시간 순서, 2~2000개 필수 — 짧게 끝내도 필수) }
  * @returns { saved, runningRecordId, crewId, startedAt, endedAt, elapsedSeconds, distanceMeters,
  *            averagePaceSeconds (초/km), completionStatus ('COMPLETED' | 'INCOMPLETE'), distanceToEndMeters }
- *          종료하면 거리와 상관없이 항상 저장돼요 (saved 는 항상 true, 하위 호환용). 거리 0 이면 averagePaceSeconds 는 null
+ *          saved=false 면 distanceMeters 가 코스의 80%(minSaveDistanceMeters) 미만이라 저장하지 않은 것
+ *          (runningRecordId·averagePaceSeconds·completionStatus 는 null). 마감 자동 종료도 같아요
  *          COMPLETED = 도착지 반경(finishRadiusMeters, 지금 30m) 안에서 종료 + 코스의 80% 이상을 판정 범위(getCourseArea) 안으로 지나감
  *                      (둘 중 하나라도 아니면 INCOMPLETE)
  * 실패: 400(운동 시간이 너무 김, 경로 개수·형식, 이 모임 기록이 아님) · 403(본인 기록 아님) · 404(기록 없음·정리됨) · 409(이미 종료)
