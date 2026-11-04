@@ -83,12 +83,17 @@ function StartRunButton({ crewId, crewDate, serverTime, receivedAt }) {
   )
 }
 
-/** 참가자 한 명: 닉네임 아래에 매너점수, 그 아래에 "차단한 유저", "나", 방장 */
+/** 참가자 한 명: 방장이면 아바타 위에 노란 왕관, 닉네임 아래에 매너점수, 그 아래에 "차단한 유저", "나" */
 function Participant({ participant }) {
   const { nickname, isHost, isMe, isBlocked, mannerScore } = participant
   return (
     <li className={styles.member}>
-      <Avatar name={nickname} />
+      <span className={styles.avatarWrap}>
+        <Avatar name={nickname} />
+        {isHost && (
+          <Icon name="crown" size={18} filled className={styles.crown} role="img" aria-hidden={false} aria-label="방장" />
+        )}
+      </span>
       <span className={styles.memberName}>{nickname}</span>
       {mannerScore != null && (
         <span className={styles.mannerScore} aria-label={`매너점수 ${mannerScore}점`}>
@@ -97,11 +102,6 @@ function Participant({ participant }) {
       )}
       {isBlocked && <span className={`${styles.memberName} ${styles.blocked}`}>차단한 유저</span>}
       {isMe && <span className={`${styles.memberName} ${styles.me}`}>나</span>}
-      {isHost && (
-        <Badge variant="soft" className={styles.host}>
-          방장
-        </Badge>
-      )}
     </li>
   )
 }

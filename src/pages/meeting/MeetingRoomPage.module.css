@@ -145,8 +145,18 @@
   color: var(--color-danger);
 }
 
-.host {
-  height: 20px;
+/* 방장 왕관: 아바타 위쪽 가운데에 살짝 걸치게 */
+.avatarWrap {
+  position: relative;
+  display: flex;
+}
+
+.crown {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--color-star);
 }
 
 .emptySlot {
