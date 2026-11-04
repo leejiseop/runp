@@ -19,9 +19,8 @@ export default function MyPage() {
   // 로그인 전에 주소(/mypage)로 바로 들어온 경우, 그리고 로그아웃한 직후 → 로그인 화면으로
   if (!user) return <Navigate to={PATHS.LOGIN} replace />
 
-  // 하단 탭 화면은 <Activity>로 숨겨 둘 뿐 사라지지 않아요(TabPanels). 화면 상태를 여기(MyPage)에 두면
-  // 로그아웃해도 남아 있다가 다시 로그인했을 때 그대로 보여요 ("로그아웃 중…" 확인 창 등).
-  // 그래서 상태는 로그인한 동안에만 그리는 MyPageContent 에 두고, 회원이 바뀌면 key 로 새로 그려요.
+  // 화면 상태는 로그인한 동안에만 그리는 MyPageContent 에 둬요. 회원이 바뀌면 key 로 새로 그려요.
+  // 로그아웃하면 Navigate 로 로그인 화면에 가고, 이 탭은 숨겨지지 않고 사라져요 (TabPanels)
   return <MyPageContent key={user.id} user={user} />
 }
 
