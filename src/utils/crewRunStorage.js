@@ -6,7 +6,8 @@ import { getDistanceKm } from '@/utils/geo'
  * 모임 러닝 진행 상태 저장소 (useCrewRunStore 의 persist storage)
  * GPS 코스 기록 임시저장(utils/courseDraftBackup.js)과 같은 방식이에요:
  * - 탭을 닫았다 다시 열어도 이어 달릴 수 있게 localStorage 에 저장해요 (키는 모임 러닝용으로 따로)
- * - 회원 ID 를 같이 저장해서 다른 계정의 진행 상태는 복구하지 않아요
+ * - 진행 기록·결과에는 처음 시작한 회원 ID(memberId)가 붙어 있어요. 저장·복구 모두 지금 로그인한 회원과 같을 때만 해요
+ *   (로그아웃하면 저장하지 않아요 → 로그아웃 뒤에 다른 계정으로 로그인해도 앞 사람의 기록이 그 계정 것으로 저장되지 않아요)
  * - 저장소를 못 쓰면(용량 초과, 사생활 보호 모드) 경로를 줄여 한 번 더 저장해 보고, 그래도 안 되면 조용히 넘어가요 (달리기는 계속돼요)
  * 위치를 받을 때마다 쓰지 않고 RUN_SAVE_INTERVAL_MS 마다 마지막 값만 써요. 중요한 순간에는 flushCrewRunStorage() 로 바로 써요
  * 4시간(약 43km, 경로 약 14,000점)이면 약 600KB 예요
@@ -20,6 +21,9 @@ let timer = null
 let writable = true // 다른 탭이 러닝을 가져갔으면 false (그 탭의 저장을 덮어쓰지 않게)
 
 const currentMemberId = () => useAuthStore.getState().user?.id ?? null
+
+// 기록에 붙은 회원이 지금 로그인한 회원인지 (회원 ID 가 없는 예전 기록은 저장소의 회원 ID 로만 봐요)
+const isMine = (item) => !item || item.memberId === undefined || item.memberId === currentMemberId()
 
 // 마감 시각(기기 시계) — useCrewRunStore.getRunDeadlineLocalMs 와 같은 계산 (서로 import 하지 않으려고 여기 따로 둬요)
 const getDeadlineLocalMs = (run) => run.localStartMs + (Date.parse(run.finishDeadlineAt) - Date.parse(run.startedAt))
@@ -45,6 +49,7 @@ const thinPositions = (positions) => {
 
 const write = (value) => {
   const { run, result } = value.state
+  if (!isMine(run) || !isMine(result)) return // 다른 회원(로그아웃 포함)의 기록은 저장하지 않아요
   try {
     if (!run && !result) {
       localStorage.removeItem(CREW_RUN_STORAGE_KEY)
@@ -81,10 +86,14 @@ export const crewRunStorage = {
       const raw = readWithMigration()
       if (!raw) return null
       const saved = JSON.parse(raw)
-      if (saved.memberId !== currentMemberId()) return null // 다른 계정 (지우지는 않아요 — 다시 로그인하면 이어가요)
       const nowMs = Date.now()
-      const run = saved.state?.run && !isExpiredRun(saved.state.run, nowMs) ? saved.state.run : null
-      const result = saved.state?.result && !isExpiredResult(saved.state.result, saved.savedAt, nowMs) ? saved.state.result : null
+      // 다른 계정(로그아웃 포함)의 기록은 복구하지 않고 지워요. 서버의 진행 중 기록은 그대로라 다시 로그인하면 [정리하고 다시 시작] 안내로 이어져요
+      const sameMember = saved.memberId === currentMemberId()
+      const savedRun = saved.state?.run
+      const savedResult = saved.state?.result
+      const run = sameMember && savedRun && isMine(savedRun) && !isExpiredRun(savedRun, nowMs) ? savedRun : null
+      const result =
+        sameMember && savedResult && isMine(savedResult) && !isExpiredResult(savedResult, saved.savedAt, nowMs) ? savedResult : null
       if (!run && !result) {
         localStorage.removeItem(CREW_RUN_STORAGE_KEY)
         return null
@@ -117,6 +126,19 @@ export function flushCrewRunStorage() {
   timer = null
   if (pending && writable) write(pending)
   pending = null
+}
+
+/** 로그아웃·계정 변경: 기다리던 값을 버리고 저장된 진행 기록·결과를 지워요 (다른 탭이 진행 중이어도) */
+export const clearCrewRunStorage = () => {
+  pending = null
+  clearTimeout(timer)
+  timer = null
+  try {
+    localStorage.removeItem(CREW_RUN_STORAGE_KEY)
+    sessionStorage.removeItem(LEGACY_SESSION_KEY)
+  } catch {
+    // 저장소를 못 쓰면 지울 것도 없어요
+  }
 }
 
 /** 다른 탭이 러닝을 가져가면 false — 이 탭의 오래된 상태로 덮어쓰지 않게 기다리던 값도 버려요 */

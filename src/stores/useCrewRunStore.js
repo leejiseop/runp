@@ -1,7 +1,13 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { RUN_ALIVE_INTERVAL_MS, RUN_AWAY_PAUSE_MS, RUN_COUNTDOWN_SEC } from '@/constants/running'
-import { CREW_RUN_STORAGE_KEY, crewRunStorage, flushCrewRunStorage, setCrewRunStorageWritable } from '@/utils/crewRunStorage'
+import {
+  CREW_RUN_STORAGE_KEY,
+  clearCrewRunStorage,
+  crewRunStorage,
+  flushCrewRunStorage,
+  setCrewRunStorageWritable,
+} from '@/utils/crewRunStorage'
 import { claimRunTab, isTabLockSupported, releaseRunTab, setRunTabListener } from '@/utils/crewRunTabLock'
 import useAuthStore from '@/stores/useAuthStore'
 import { getDistanceKm } from '@/utils/geo'
@@ -9,6 +15,7 @@ import { getDistanceKm } from '@/utils/geo'
 const MIN_MOVE_KM = 0.003 // 3m 미만 이동은 무시 (useRunTracker 와 같은 기준)
 
 const now = () => Date.now()
+const currentMemberId = () => useAuthStore.getState().user?.id ?? null
 
 /**
  * 진행 중인 모임 러닝 기록 + 종료 결과
@@ -33,6 +40,7 @@ const now = () => Date.now()
  *   distanceKm       멈춘 동안을 뺀 누적 거리
  *   positions        지도에 그릴 경로 [{ lat, lng }]
  *   lastPoint        거리 계산의 이전 지점. 다시 달리기를 누르면 비워서 멈춘 동안 이동한 거리는 더하지 않아요
+ *   memberId         처음 시작한 회원 ID — 이 회원이 로그인해 있을 때만 저장·복구·살아 있음 표시를 해요
  *   lastAliveMs      화면이 마지막으로 보였던 기기 시각 (자동 일시정지 판단용)
  *   autoPaused       화면이 꺼져 있거나 닫혀 있어서 자동으로 일시정지했는지 (안내 문구용, 다시 달리면 false)
  * }
@@ -76,6 +84,7 @@ const useCrewRunStore = create(
             distanceKm: 0,
             positions: [],
             lastPoint: null,
+            memberId: currentMemberId(),
             lastAliveMs: localStartMs,
             autoPaused: false,
           },
@@ -109,6 +118,7 @@ const useCrewRunStore = create(
       markAlive: () => {
         const { run, tabStatus } = get()
         if (!run || tabStatus !== 'owner') return
+        if (run.memberId !== undefined && run.memberId !== currentMemberId()) return // 로그아웃·다른 계정
         set({ run: { ...run, lastAliveMs: now() } })
       },
 
@@ -149,6 +159,7 @@ const useCrewRunStore = create(
             finishRadiusMeters: run?.finishRadiusMeters,
             courseId: run?.courseId ?? null,
             positions: run?.positions ?? [],
+            memberId: run?.memberId,
             localStartMs: run?.localStartMs,
             finishDeadlineAt: run?.finishDeadlineAt,
             ...response,
@@ -166,6 +177,7 @@ const useCrewRunStore = create(
           result: {
             crewId: run?.crewId,
             errorMessage,
+            memberId: run?.memberId,
             localStartMs: run?.localStartMs,
             startedAt: run?.startedAt,
             finishDeadlineAt: run?.finishDeadlineAt,
@@ -189,6 +201,15 @@ const useCrewRunStore = create(
       },
 
       setTabStatus: (tabStatus) => set({ tabStatus }),
+
+      // 로그아웃·다른 계정: 메모리와 저장소의 진행 기록·결과를 모두 지우고 탭 잠금도 풀어요 (서버의 진행 중 기록은 그대로)
+      clearForAccountChange: () => {
+        clearCrewRunStorage()
+        set({ run: null, result: null, tabStatus: 'owner' })
+        clearCrewRunStorage() // set 이 다시 맡긴 저장도 버려요
+        setCrewRunStorageWritable(true)
+        releaseRunTab()
+      },
     }),
     // 예전 sessionStorage(runp-crew-run-v1) 값은 처음 읽을 때 옮겨요 (utils/crewRunStorage.js). tabStatus 는 탭마다 달라서 저장하지 않아요
     {
@@ -277,9 +298,12 @@ if (typeof window !== 'undefined') {
     flushCrewRunStorage()
   })
 
-  // 4) 로그아웃하거나 다른 계정으로 바뀌면 남아 있던 결과를 지워요 (다른 사람의 결과가 보이지 않게)
+  // 4) 로그아웃하거나 다른 계정으로 바뀌면 진행 기록·결과를 모두 지워요 (다른 사람의 기록이 보이거나 그 계정으로 저장되지 않게)
+  //    진행 화면은 로그인 필요 화면(RequireLogin)으로 바뀌어요
   useAuthStore.subscribe((state, prev) => {
-    if (state.user?.id !== prev.user?.id && store.getState().result) store.getState().clearResult()
+    if (state.user?.id === prev.user?.id) return
+    const { run, result } = store.getState()
+    if (run || result) store.getState().clearForAccountChange()
   })
 
   // 5) 다른 탭이 진행 중일 때 그 탭의 저장을 따라가요 (종료하면 이 탭도 결과·준비 화면으로)
