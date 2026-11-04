@@ -8,19 +8,20 @@ import styles from './MoreMenu.module.css'
 /**
  * 햄버거 버튼으로 여는 더보기 메뉴 (이용안내 / 고객센터 / 약관상세)
  * 메뉴 항목을 누르면 다른 주소로 이동하면서 자연스럽게 닫혀요. (열림 여부는 AppLayout 참고)
- * @param animate  true면 나타날 때 살짝 떠오르는 애니메이션
+ * 로고와 X 버튼은 헤더와 같은 자리에 고정되고, 아래 목록만 스크롤돼요.
+ * @param animate  true면 나타날 때 목록이 살짝 떠오르는 애니메이션
  */
 export default function MoreMenu({ open, onClose, animate = true }) {
   useOverlay(open, onClose)
   if (!open) return null
 
   return (
-    <aside className={`${styles.panel} ${animate ? styles.animated : ''}`} role="dialog" aria-modal="true" aria-label="더보기 메뉴">
+    <aside className={styles.panel} role="dialog" aria-modal="true" aria-label="더보기 메뉴">
       <div className={styles.top}>
         <Logo />
         <IconButton icon="close" label="메뉴 닫기" onClick={onClose} className={styles.close} />
       </div>
-      <div className={styles.groups}>
+      <div className={`${styles.groups} ${animate ? styles.animated : ''}`}>
         {MORE_MENU.map((group) => (
           <Card key={group.title} padding="none">
             <h2 className={styles.groupTitle}>
