@@ -8,6 +8,7 @@ import { Button, Checkbox, EmptyState, IconButton, Input, Modal, Notice, PageTit
 import Icon from '@/components/icons/Icon'
 import AlreadyJoinedModal from '@/components/meeting/AlreadyJoinedModal'
 import MeetingListCard from '@/components/meeting/MeetingListCard'
+import LocationConsentModal from '@/components/terms/LocationConsentModal'
 import {
   CREW_JOIN_ERROR_MESSAGES,
   CREW_JOIN_FALLBACK_MESSAGE,
@@ -15,6 +16,7 @@ import {
   CREW_LEAVE_FALLBACK_MESSAGE,
 } from '@/constants/meeting'
 import { meetingRoomPath, PATHS } from '@/constants/navigation'
+import useLocationConsent from '@/hooks/useLocationConsent'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './MeetingListPage.module.css'
 
@@ -67,6 +69,9 @@ export default function MeetingListPage() {
   const [locationOptions, setLocationOptions] = useState([ALL_LOCATIONS_OPTION])
   const [myPosition, setMyPosition] = useState(null) // 거리순에서 쓰는 내 위치 { lat, lng }
   const [positionError, setPositionError] = useState(null) // 내 위치를 못 가져왔을 때 안내 문구
+  // 거리순은 위치기반서비스 약관에 동의해야 쓸 수 있어요 (브라우저 위치 권한 허용은 약관 동의가 아님)
+  const locationConsent = useLocationConsent()
+  const [consentOpen, setConsentOpen] = useState(false) // 위치 정보 이용 동의 창
 
   const [crews, setCrews] = useState([])
   // 내가 참가 중인 출발 전 모임 — 첫 페이지 응답에만 와요. 검색·필터와 상관없이 목록 맨 위에 보여줘요
@@ -182,12 +187,43 @@ export default function MeetingListPage() {
     setStatus('refreshing')
   }
 
+  // 거리순으로 바꾸고, 내 위치를 아직 모르면 가져옴 (이때 브라우저 위치 권한 창이 뜰 수 있어요)
+  const changeToDistance = () => {
+    setSort('DISTANCE')
+    setStatus('refreshing')
+    if (!myPosition) requestMyPosition()
+  }
+
+  // 거리순 전에 약관 동의를 먼저 확인해요. 동의 전이면 정렬은 그대로 두고 안내만 해요
+  const askDistanceSort = () => {
+    switch (locationConsent.status) {
+      case 'agreed':
+        changeToDistance()
+        return
+      case 'needed':
+        setConsentOpen(true)
+        return
+      case 'loggedOut':
+        setPositionError('로그인하고 위치 정보 이용에 동의하면 가까운 모임부터 볼 수 있어요.')
+        return
+      case 'error':
+        locationConsent.retry()
+        setPositionError('위치 정보 이용 동의 여부를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+        return
+      default: // loading: 동의 내역을 불러오는 중
+        setPositionError('위치 정보 이용 동의 여부를 확인하고 있어요. 잠시 후 다시 눌러 주세요.')
+    }
+  }
+
   const toggleSort = () => {
     const next = nextSort(sort)
-    setSort(next)
     setPositionError(null)
+    if (next === 'DISTANCE') {
+      askDistanceSort()
+      return
+    }
+    setSort(next)
     setStatus('refreshing')
-    if (next === 'DISTANCE' && !myPosition) requestMyPosition()
   }
 
   const changeHideFull = (checked) => {
@@ -469,6 +505,17 @@ export default function MeetingListPage() {
         <p className={styles.modalText}>{joinError}</p>
       </Modal>
       <AlreadyJoinedModal open={alreadyInOtherCrew} onClose={() => setAlreadyInOtherCrew(false)} />
+
+      {/* [취소]면 정렬은 그대로, 동의하면 거리순으로 바꾸고 내 위치를 가져와요 */}
+      <LocationConsentModal
+        open={consentOpen}
+        onClose={() => setConsentOpen(false)}
+        onAgree={locationConsent.agree}
+        onAgreed={() => {
+          setConsentOpen(false)
+          changeToDistance()
+        }}
+      />
 
       {/* [아니오]는 창만 닫아요. 목록은 다시 불러오지 않아요 */}
       <Modal
