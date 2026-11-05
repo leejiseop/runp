@@ -40,7 +40,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr)); /* minmax: 이름이 길어도 칸이 늘어나지 않고 말줄임돼요 */
   gap: var(--space-3);
 }
 
