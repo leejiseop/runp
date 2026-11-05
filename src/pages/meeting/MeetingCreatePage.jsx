@@ -301,7 +301,13 @@ export default function MeetingCreatePage() {
         }
       >
         {pointDraft && course && (
-          <MeetingPointPicker path={course.path} courseType={course.courseType} value={pointDraft} onChange={setPointDraft} />
+          <MeetingPointPicker
+            path={course.path}
+            courseType={course.courseType}
+            thumbnailUrl={course.thumbnailUrl}
+            value={pointDraft}
+            onChange={setPointDraft}
+          />
         )}
       </Modal>
     </>

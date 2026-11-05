@@ -11,6 +11,17 @@
   border-radius: var(--radius-lg);
 }
 
+/* 코스 썸네일 위에서 고를 때: 썸네일 비율(600 x 360) 그대로 */
+.wide {
+  aspect-ratio: 5 / 3;
+}
+
+/* 지도 출처: 지도 바로 아래 오른쪽 */
+.attribution {
+  margin-top: calc(var(--space-2) * -1);
+  text-align: right;
+}
+
 .tappable {
   cursor: pointer;
 }
