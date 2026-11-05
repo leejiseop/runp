@@ -33,7 +33,7 @@ export default function BlockListPage() {
 }
 
 /**
- * 차단 목록 (무한 스크롤) — 리뷰 목록(ReviewModal)과 같은 방식
+ * 차단 목록 (무한 스크롤) — 후기 목록(ReviewModal)과 같은 방식
  * 화면에 생길 때 첫 페이지를 불러오고, 맨 아래(sentinel)가 보이면 다음 페이지를 이어 붙여요
  */
 function BlockList() {

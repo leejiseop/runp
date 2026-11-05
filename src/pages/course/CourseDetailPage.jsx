@@ -48,7 +48,7 @@ export default function CourseDetailPage() {
     const navigate = useNavigate()
     const [course, setCourse] = useState(null) // 코스 상세 API 응답
     const [status, setStatus] = useState('loading') // loading | idle | notFound | error
-    const [courseVersion, setCourseVersion] = useState(0) // 바뀌면 코스를 다시 불러옴 (다시 시도, 리뷰 모달 닫기)
+    const [courseVersion, setCourseVersion] = useState(0) // 바뀌면 코스를 다시 불러옴 (다시 시도, 후기 모달 닫기)
     const [latestReviews, setLatestReviews] = useState([]) // 최신 후기 3개
     const [reviewOpen, setReviewOpen] = useState(false)
     const isLoggedIn = useAuthStore((state) => state.user !== null) // 로그인했는지
@@ -128,7 +128,7 @@ export default function CourseDetailPage() {
         setCourseVersion((version) => version + 1)
     }
 
-    // 리뷰 모달에서 후기를 쓰거나 지웠을 수 있어서, 닫을 때 후기 수와 최신 후기를 다시 불러옴
+    // 후기 모달에서 후기를 쓰거나 지웠을 수 있어서, 닫을 때 후기 수와 최신 후기를 다시 불러옴
     const closeReview = () => {
         setReviewOpen(false)
         setCourseVersion((version) => version + 1)

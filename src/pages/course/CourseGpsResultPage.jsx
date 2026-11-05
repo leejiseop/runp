@@ -25,7 +25,7 @@ import { createCourseRecord, findSimilarCourse } from "@/api/gpsCourses"  // 완
 import { Button, Card, Modal, Notice } from '@/components/common'
 import CourseMatchCard from '@/components/course/CourseMatchCard'
 import KakaoRouteMap from '@/components/course/KakaoRouteMap'
-import ReviewModal from "@/components/course/ReviewModal" // 후기 목록/작성 모달 (서버 리뷰 API 사용)
+import ReviewModal from "@/components/course/ReviewModal" // 후기 목록/작성 모달 (서버 후기 API 사용)
 import SubHeader from '@/components/layout/SubHeader'
 import { GPS_COURSE_ERROR_MESSAGES } from "@/constants/gpsCourse"
 import { courseConfirmPath, myRecordsPath, PATHS } from '@/constants/navigation'
@@ -264,7 +264,7 @@ export default function CourseGpsResultPage() {
         )}
       </Modal>
 
-    {/* 후기 모달 (ReviewModal): 이 코스의 후기 목록 -> [리뷰 작성하기] -> 서버 리뷰 API */}
+    {/* 후기 모달 (ReviewModal): 이 코스의 후기 목록 -> [후기 작성하기] -> 서버 후기 API */}
       {record && <ReviewModal open={reviewOpen} onClose={() => setReviewOpen(false)} courseId={record.courseId} />}
     </>
   )

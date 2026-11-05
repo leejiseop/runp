@@ -5,7 +5,7 @@ import client, { toApiError } from './client'
  * 이미지 업로드 → imageKey
  * 1. 서버에서 S3 업로드 주소(presigned URL)를 받고
  * 2. 브라우저가 S3에 파일을 직접 PUT 한 뒤
- * 3. 받은 imageKey 를 각 API(리뷰 작성 등)에 넘겨요
+ * 3. 받은 imageKey 를 각 API(후기 작성 등)에 넘겨요
  * @param purpose  constants/image.js 의 IMAGE_PURPOSE
  */
 export const uploadImage = async (file, purpose) => {

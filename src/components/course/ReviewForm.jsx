@@ -8,8 +8,8 @@ import CourseTagPicker from './CourseTagPicker'
 import styles from './ReviewForm.module.css'
 
 /**
- * 리뷰 작성·수정 폼
- * @param initialReview  수정할 때 기존 리뷰 (작성할 때는 없음)
+ * 후기 작성·수정 폼
+ * @param initialReview  수정할 때 기존 후기 (작성할 때는 없음)
  * @param onSave         저장 시 { content, tags, image } 를 넘겨줘요. 실패하면 에러를 던지면 폼에 문구가 떠요
  *                       tags: 고른 태그 { tags, etcTag } (CourseTagPicker 의 value, 코스 확인 화면과 같은 태그)
  *                       image: 기존 사진이면 { url }, 새로 고른 사진이면 { url, file }, 사진 없음이면 null
@@ -51,7 +51,7 @@ export default function ReviewForm({ initialReview, onCancel, onSave }) {
       await onSave({ content: content.trim(), tags, image })
       // 성공하면 모달이 목록으로 돌아가면서 이 폼은 사라져요
     } catch (err) {
-      setError(getErrorMessage(err, REVIEW_ERROR_MESSAGES, '리뷰를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'))
+      setError(getErrorMessage(err, REVIEW_ERROR_MESSAGES, '후기를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'))
       setSubmitting(false)
     }
   }

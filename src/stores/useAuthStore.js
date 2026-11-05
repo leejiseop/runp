@@ -23,7 +23,7 @@ try {
  * 화면에서는 이렇게 꺼내 써요:
  *   const isLoggedIn = useAuthStore((state) => state.user !== null)
  *
- * 다른 화면(모임·리뷰·코스)은 아직 CURRENT_USER.name으로 '나'를 구분해요.
+ * 다른 화면(모임·후기·코스)은 아직 CURRENT_USER.name으로 '나'를 구분해요.
  */
 const useAuthStore = create(
   persist(
