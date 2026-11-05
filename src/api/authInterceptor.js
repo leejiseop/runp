@@ -4,6 +4,7 @@ import useAuthStore from '@/stores/useAuthStore'
 // 로그인 전에 부르는 API — 401이 나도 토큰 재발급을 시도하지 않아요 (로그인 실패 401 등)
 const AUTH_FREE_URLS = [
   '/api/auth/login',
+  '/api/auth/guest',
   '/api/auth/refresh',
   '/api/members',
   // 회원가입 이메일 인증 (api/auth.js)
