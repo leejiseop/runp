@@ -4,7 +4,8 @@ import { meetingRoomPath } from '@/constants/navigation'
 import styles from './AlreadyJoinedModal.module.css'
 
 /**
- * 서버 ALREADY_IN_OTHER_CREW 안내: 여러 모임에 참가할 수 있지만, 참가 중인 모임과 출발 시간이 4시간 이상 차이 나야 해요
+ * 서버 ALREADY_IN_OTHER_CREW 안내: 모임은 한 번에 하나만 참가할 수 있어요.
+ * 참가 중인 모임을 완주하면 바로, 아니면 그 모임의 약속 시간 4시간 뒤에 다음 모임에 참가할 수 있어요
  * @param myMeetingId  참가 중인 모임 ID. 모르면(서버 ALREADY_IN_OTHER_CREW 는 ID 를 주지 않아요) [참가 중인 모임 보기]를 숨겨요
  */
 export default function AlreadyJoinedModal({ open, onClose, myMeetingId }) {
@@ -14,7 +15,7 @@ export default function AlreadyJoinedModal({ open, onClose, myMeetingId }) {
     <Modal
       open={open}
       onClose={onClose}
-      title="참가 중인 모임과 시간이 가까워요"
+      title="이미 참가 중인 모임이 있어요"
       footer={
         <div className={styles.buttons}>
           <Button variant="outline" fullWidth onClick={onClose}>
@@ -29,9 +30,9 @@ export default function AlreadyJoinedModal({ open, onClose, myMeetingId }) {
       }
     >
       <p className={styles.message}>
-        참가 중인 모임과 출발 시간이 4시간 이상 차이 나는 모임만 참가할 수 있어요.
+        모임은 한 번에 하나만 참가할 수 있어요.
         <br />
-        다른 시간대의 모임을 골라 주세요.
+        참가 중인 모임을 완주하거나, 약속 시간 4시간이 지난 뒤 참가할 수 있어요.
       </p>
     </Modal>
   )
