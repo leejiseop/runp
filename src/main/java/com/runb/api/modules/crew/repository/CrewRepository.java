@@ -165,7 +165,7 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
      * 검색어·자치구·날짜·마감 제외 조건과 상관없이 목록 맨 위 "참가 중인 모임" 칸에 보여준다 (일반 목록에서는 빠짐)
      * :visibleFrom 을 지금보다 이르게 주면 이미 출발한 모임도 들어온다 (출발 뒤에도 대기화면 -> 모임 러닝 시작으로 갈 수 있게)
      * 시각 계산은 호출하는 쪽에서 한다 ("startAt - n hour" 는 Hibernate 가 시간대 없는 timestamp 로 바꿔서 어긋남)
-     * 4시간 간격 규칙 때문에 하루에 몇 개 안 되므로 페이지 없이 전부 가져온다
+     * 모임은 한 번에 하나만 참가할 수 있어서 몇 개 안 되므로 페이지 없이 전부 가져온다
      */
     @Query("SELECT new com.runb.api.modules.crew.repository.CrewSummary(" + CREW_LIST_SELECT + ") "
             + """

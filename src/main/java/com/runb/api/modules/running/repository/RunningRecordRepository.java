@@ -4,6 +4,7 @@ import com.runb.api.modules.running.entity.CompletionStatus;
 import com.runb.api.modules.running.entity.RunningRecord;
 import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -49,6 +50,14 @@ public interface RunningRecordRepository extends JpaRepository<RunningRecord, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<RunningRecord> findAllByMemberIdAndCourseIdAndCompletionStatusAndDeletedAtIsNull(
             Long memberId, Long courseId, CompletionStatus completionStatus);
+
+    /**
+     * [모임 하나만 참여 규칙] 이 회원이 이 코스들에서 시작 시각이 from ~ to(양 끝 포함)인, 완주 상태가 status 인 기록 (삭제 제외)
+     * OngoingCrewChecker 가 참가 중인 모임들의 코스·시간대를 한 번에 넘겨 완주 기록을 찾는다 (모임마다 따로 조회하지 않음)
+     */
+    List<RunningRecord> findByMemberIdAndCourseIdInAndCompletionStatusAndStartedAtBetweenAndDeletedAtIsNull(
+            Long memberId, Collection<Long> courseIds, CompletionStatus completionStatus,
+            OffsetDateTime from, OffsetDateTime to);
 
     /**
      * [매너 평가용] 이 회원이 이 코스에서 endedAt 이후에 러닝을 종료한 기록이 있는지

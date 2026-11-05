@@ -26,6 +26,9 @@ import com.runb.api.modules.member.dto.MemberWithdrawRequest;
 import com.runb.api.modules.member.entity.Member;
 import com.runb.api.modules.member.repository.MemberRepository;
 import com.runb.api.modules.member.service.MemberService;
+import com.runb.api.modules.running.entity.CompletionStatus;
+import com.runb.api.modules.running.entity.RunningRecord;
+import com.runb.api.modules.running.repository.RunningRecordRepository;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -84,6 +87,8 @@ class CrewParticipantServiceIntegrationTest {
     @Autowired
     private MemberRepository memberRepository;
     @Autowired
+    private RunningRecordRepository runningRecordRepository;
+    @Autowired
     private JdbcTemplate jdbcTemplate;
     @MockitoBean
     private RefreshTokenRepository refreshTokenRepository; // 탈퇴의 로그아웃이 진짜 Redis 를 부르지 않게
@@ -116,6 +121,7 @@ class CrewParticipantServiceIntegrationTest {
         String courseIds = "SELECT co.course_id FROM course co JOIN location l ON l.location_id = co.location_id"
                 + " WHERE l.code = '" + LOCATION_CODE + "'";
         String crewIds = "SELECT crew_id FROM crew WHERE course_id IN (" + courseIds + ")";
+        jdbcTemplate.update("DELETE FROM running_record WHERE course_id IN (" + courseIds + ")");
         jdbcTemplate.update("DELETE FROM crew_comment WHERE crew_id IN (" + crewIds + ")");
         jdbcTemplate.update("DELETE FROM crew_participant WHERE crew_id IN (" + crewIds + ")");
         jdbcTemplate.update("DELETE FROM crew WHERE course_id IN (" + courseIds + ")");
@@ -187,25 +193,36 @@ class CrewParticipantServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("여러 모임에 참가할 수 있고, 참가 중인 모든 모임과 출발 시각이 앞뒤 4시간 이상(정확히 4시간 포함) 떨어져야 한다")
-    void joinMultipleCrewsWithFourHourGap() {
-        // 기준: 이틀 뒤 15:00, 19:00 모임에 참가 중 -> 11:00 이전·23:00 이후만 가능
-        OffsetDateTime base = OffsetDateTime.now().plusDays(2).withHour(15).withMinute(0).withSecond(0).withNano(0);
-        Member runner = saveMember("crew-join-gap-runner");
-        crewParticipantService.join(saveCrewWithHostAt(base).getId(), runner.getId());
-        crewParticipantService.join(saveCrewWithHostAt(base.plusHours(4)).getId(), runner.getId()); // 19:00, 정확히 4시간
+    @DisplayName("모임은 한 번에 하나만: 날짜가 멀어도 다른 모임에 참가 중이면 막고, 완주하면 바로 다음 모임에 참가할 수 있다")
+    void joinOneCrewAtATime() {
+        Member runner = saveMember("crew-join-one-runner");
+        // 날짜가 멀리 떨어진 모임이어도 참가 중이면 다른 모임에 참가할 수 없다 (예전 4시간 간격 규칙과 다름)
+        crewParticipantService.join(saveCrewWithHostAt(OffsetDateTime.now().plusDays(1)).getId(), runner.getId());
+        Crew farAway = saveCrewWithHostAt(OffsetDateTime.now().plusDays(5));
+        assertThatThrownBy(() -> crewParticipantService.join(farAway.getId(), runner.getId()))
+                .isInstanceOf(ConflictException.class).hasMessage("ALREADY_IN_OTHER_CREW");
 
-        for (OffsetDateTime tooClose : List.of(
-                base.minusHours(4).plusMinutes(5),   // 11:05 (15:00 과 3시간 55분)
-                base.plusHours(2),                   // 17:00 (둘 다와 2시간)
-                base.plusHours(8).minusMinutes(5))) { // 22:55 (19:00 과 3시간 55분)
-            Crew crew = saveCrewWithHostAt(tooClose);
-            assertThatThrownBy(() -> crewParticipantService.join(crew.getId(), runner.getId()))
-                    .isInstanceOf(ConflictException.class).hasMessage("ALREADY_IN_OTHER_CREW");
-        }
+        // 1시간 전에 출발한 모임에 참가 중: 미완주면 막히고, 완주하면 마감(약속 + 4시간) 전이라도 바로 참가할 수 있다
+        Member finisher = saveMember("crew-join-one-finisher");
+        Crew ran = saveEmptyCrew(OffsetDateTime.now().minusHours(1));
+        saveParticipant(ran, finisher, true, OffsetDateTime.now().minusDays(1), null);
+        saveRecord(finisher, ran.getStartAt().plusMinutes(1), CompletionStatus.INCOMPLETE);
+        assertThatThrownBy(() -> crewParticipantService.join(farAway.getId(), finisher.getId()))
+                .isInstanceOf(ConflictException.class).hasMessage("ALREADY_IN_OTHER_CREW");
 
-        crewParticipantService.join(saveCrewWithHostAt(base.minusHours(4)).getId(), runner.getId()); // 11:00
-        crewParticipantService.join(saveCrewWithHostAt(base.plusHours(8)).getId(), runner.getId());  // 23:00
+        saveRecord(finisher, ran.getStartAt().plusMinutes(30), CompletionStatus.COMPLETED); // 다시 뛰어서 완주
+        assertThat(crewParticipantService.join(farAway.getId(), finisher.getId()).currentParticipants()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("완주하지 못했어도 참가 중인 모임의 약속 + 4시간이 지나면 다음 모임에 참가할 수 있다")
+    void joinAfterDeadlineWithoutCompletion() {
+        Member noShow = saveMember("crew-join-one-noshow");
+        Crew missed = saveEmptyCrew(OffsetDateTime.now().minusHours(4).minusMinutes(1));
+        saveParticipant(missed, noShow, true, OffsetDateTime.now().minusDays(1), null);
+
+        assertThat(crewParticipantService.join(saveCrewWithHost(4).getId(), noShow.getId()).currentParticipants())
+                .isEqualTo(2);
     }
 
     @Test
@@ -386,6 +403,15 @@ class CrewParticipantServiceIntegrationTest {
         crewParticipantRepository.save(CrewParticipant.builder()
                 .crew(crew).member(member).isHost(isHost).randomNickname("참가자 " + member.getId())
                 .joinedAt(joinedAt).canceledAt(canceledAt)
+                .build());
+    }
+
+    private void saveRecord(Member member, OffsetDateTime startedAt, CompletionStatus status) {
+        runningRecordRepository.save(RunningRecord.builder()
+                .member(member).course(course)
+                .startedAt(startedAt).endedAt(startedAt.plusMinutes(20))
+                .elapsedSeconds(1200).distanceMeters(920)
+                .completionStatus(status)
                 .build());
     }
 
