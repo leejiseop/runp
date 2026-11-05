@@ -20,14 +20,12 @@ import useLocationConsent from '@/hooks/useLocationConsent'
 import useAuthStore from '@/stores/useAuthStore'
 import styles from './MeetingListPage.module.css'
 
-// 정렬 값은 서버 CrewSort 와 같은 이름. 버튼을 누를 때마다 이 순서대로 바뀜
-const SORT_ORDER = ['START_ASC', 'START_DESC', 'DISTANCE']
-const SORT_LABELS = {
-  START_ASC: '출발 예정순',
-  START_DESC: '늦은 출발순',
-  DISTANCE: '거리 가까운순',
-}
-const nextSort = (sort) => SORT_ORDER[(SORT_ORDER.indexOf(sort) + 1) % SORT_ORDER.length]
+// 정렬 값은 서버 CrewSort 와 같은 이름. 코스 목록처럼 [정렬] 선택 창에서 골라요
+const SORT_OPTIONS = [
+  { value: 'START_ASC', label: '출발 예정순' },
+  { value: 'START_DESC', label: '늦은 출발순' },
+  { value: 'DISTANCE', label: '거리 가까운순' },
+]
 
 // 거리순에서 쓰는 내 위치는 한 번만 가져와요 (1분 안에 받은 위치가 있으면 그걸 다시 씀)
 const POSITION_OPTIONS = { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
@@ -215,14 +213,15 @@ export default function MeetingListPage() {
     }
   }
 
-  const toggleSort = () => {
-    const next = nextSort(sort)
+  // 정렬 선택 창에서 고름. 거리순은 약관 동의를 먼저 확인해요
+  const changeSort = (value) => {
+    if (value === sort) return
     setPositionError(null)
-    if (next === 'DISTANCE') {
+    if (value === 'DISTANCE') {
       askDistanceSort()
       return
     }
-    setSort(next)
+    setSort(value)
     setStatus('refreshing')
   }
 
@@ -379,19 +378,7 @@ export default function MeetingListPage() {
             onChange={changeLocation}
             className={styles.region}
           />
-          <button
-            type="button"
-            className={styles.sort}
-            onClick={toggleSort}
-            aria-label={`정렬: ${SORT_LABELS[sort]} (누르면 ${SORT_LABELS[nextSort(sort)]})`}
-          >
-            {SORT_LABELS[sort]}
-            {sort === 'DISTANCE' ? (
-              <Icon name="mapPin" size={16} strokeWidth={2.4} />
-            ) : (
-              <Icon name="chevronDown" size={16} strokeWidth={2.4} className={sort === 'START_DESC' ? styles.flipped : ''} />
-            )}
-          </button>
+          <SelectSheet title="정렬" options={SORT_OPTIONS} value={sort} onChange={changeSort} className={styles.sort} />
         </div>
       </div>
         {/* 코스 필터 칩: 코스 상세의 전체보기로 들어왔을 때만 보여요. ✕를 누르면 전체 모임 */}
