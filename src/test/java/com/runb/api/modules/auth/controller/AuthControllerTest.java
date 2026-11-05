@@ -12,6 +12,7 @@ import com.runb.api.modules.auth.dto.OAuthLoginRequest;
 import com.runb.api.modules.auth.dto.OAuthTicketResponse;
 import com.runb.api.modules.auth.dto.TokenResponse;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.GuestLoginService;
 import com.runb.api.modules.auth.service.KakaoOAuthService;
 import com.runb.api.modules.auth.service.OAuthLoginService;
 import com.runb.api.modules.terms.entity.TermsType;
@@ -69,6 +70,9 @@ class AuthControllerTest {
     @MockitoBean
     private KakaoOAuthService kakaoOAuthService;
 
+    @MockitoBean
+    private GuestLoginService guestLoginService;
+
     private static final String LOGIN_BODY = """
             { "loginId": "runner01", "password": "runP@1234" }
             """;
@@ -122,6 +126,25 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.code").value(401))
                 .andExpect(jsonPath("$.message").value("아이디 또는 비밀번호가 올바르지 않습니다."))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void 게스트_로그인은_본문과_로그인_없이_호출하고_아이디_로그인과_같은_응답과_refresh_token_쿠키를_받는다() throws Exception {
+        TokenResponse token = TokenResponse.of("access", Duration.ofMinutes(30));
+        when(guestLoginService.login()).thenReturn(new AuthResult<>(
+                new LoginResponse(token, new LoginResponse.MemberInfo(1L, "guest_3f9a0c1b7e2d", "guest_3f9a0c1b7e2d@runp.com", true)),
+                "refresh"
+        ));
+
+        mockMvc.perform(post("/api/auth/guest"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token.accessToken").value("access"))
+                .andExpect(jsonPath("$.data.member.loginId").value("guest_3f9a0c1b7e2d"))
+                .andExpect(jsonPath("$.data.member.hasPassword").value(true))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                        containsString("refresh_token=refresh"),
+                        containsString("HttpOnly")
+                )));
     }
 
     @Test

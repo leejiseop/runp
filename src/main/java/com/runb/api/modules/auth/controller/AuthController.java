@@ -9,6 +9,7 @@ import com.runb.api.modules.auth.dto.OAuthLoginRequest;
 import com.runb.api.modules.auth.dto.OAuthTicketResponse;
 import com.runb.api.modules.auth.dto.TokenResponse;
 import com.runb.api.modules.auth.service.AuthService;
+import com.runb.api.modules.auth.service.GuestLoginService;
 import com.runb.api.modules.auth.service.KakaoOAuthService;
 import com.runb.api.modules.auth.service.OAuthLoginService;
 import com.runb.api.response.DataResponse;
@@ -38,6 +39,7 @@ public class AuthController {
     private final AuthService authService;
     private final OAuthLoginService oAuthLoginService;
     private final KakaoOAuthService kakaoOAuthService;
+    private final GuestLoginService guestLoginService;
     private final RefreshTokenCookie refreshTokenCookie;
 
     /**
@@ -84,6 +86,16 @@ public class AuthController {
     @PostMapping("/oauth/kakao/code")
     public DataResponse<OAuthTicketResponse> issueKakaoTicket(@Valid @RequestBody KakaoCodeRequest request) {
         return DataResponse.of(kakaoOAuthService.issueTicket(request));
+    }
+
+    /**
+     * 게스트로 로그인 (인증 불필요, 시연용) — 부를 때마다 임의의 계정을 새로 만들고 로그인시킨다.
+     * 요청: POST /api/auth/guest (본문 없음)
+     * 응답: 아이디 로그인과 같다. HTTP 200 + { "code": 200, "message": "OK", "data": LoginResponse } + Set-Cookie: refresh_token
+     */
+    @PostMapping("/guest")
+    public ResponseEntity<DataResponse<LoginResponse>> guestLogin() {
+        return withRefreshTokenCookie(guestLoginService.login());
     }
 
     /**

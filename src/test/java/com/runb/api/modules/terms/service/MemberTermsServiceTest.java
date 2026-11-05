@@ -91,6 +91,23 @@ class MemberTermsServiceTest {
     }
 
     @Test
+    void 게스트_가입은_선택_약관까지_모두_동의하고_개인정보_처리방침은_저장하지_않는다() {
+        givenLatestRevisions(
+                revision(1L, TermsType.SERVICE, true),
+                revision(2L, TermsType.PRIVACY_COLLECTION, true),
+                revision(3L, TermsType.LOCATION, false),
+                revision(4L, TermsType.PRIVACY_POLICY, true)
+        );
+
+        memberTermsService.agreeAllOnSignup(member);
+
+        verify(memberTermsRepository).saveAll(savedCaptor.capture());
+        assertThat(savedCaptor.getValue())
+                .extracting(agreement -> agreement.getTermsRevision().getId())
+                .containsExactly(1L, 2L, 3L);
+    }
+
+    @Test
     void 필수_약관에_동의하지_않으면_400() {
         assertThatThrownBy(() -> memberTermsService.agreeOnSignup(member, EnumSet.of(TermsType.SERVICE)))
                 .isInstanceOf(BadRequestException.class)
