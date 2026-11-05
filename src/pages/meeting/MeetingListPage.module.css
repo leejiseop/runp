@@ -6,35 +6,18 @@
   margin-bottom: var(--space-3);
 }
 
+/* 지역·정렬 선택: 코스 목록(CourseListPage.module.css)과 같은 모양·비율 */
 .filters {
   display: flex;
-  align-items: center;
   gap: var(--space-2);
 }
 
 .region {
-  flex: 1;
-  min-width: 0;
+  flex: 1.4;
 }
 
-/* 정렬 버튼: 누를 때마다 출발 예정순 ↔ 늦은 출발순 */
 .sort {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex-shrink: 0;
-  height: 44px;
-  padding: 0 var(--space-4);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--color-text-inverse);
-  background: var(--color-navy);
-  border-radius: var(--radius-full);
-}
-
-.flipped {
-  transform: rotate(180deg);
+  flex: 1;
 }
 
 .listHeader {
