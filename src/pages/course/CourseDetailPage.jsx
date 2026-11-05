@@ -188,7 +188,7 @@ export default function CourseDetailPage() {
                     navigate(meetingRoomPath(crew.crewId))
                     return
                 }
-                // 출발 전인 다른 모임에 이미 참가 중 -> 안내 창
+                // 끝나지 않은 다른 모임에 이미 참가 중 -> 안내 창
                 if (error.serverMessage === 'ALREADY_IN_OTHER_CREW') {
                     setAlreadyInOtherCrew(true)
                     return

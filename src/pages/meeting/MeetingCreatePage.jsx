@@ -83,7 +83,7 @@ export default function MeetingCreatePage() {
   // 코스는 코스 상세 API(GET /api/courses/:id)에서 받아요: courseName · distanceM · courseType · startPoint · endPoint · path
   const { course, status: courseStatus } = useCourseDetail(Number(searchParams.get('courseId')))
   const isLoggedIn = useAuthStore((state) => state.user !== null)
-  // 참가 중인 모임과의 4시간 간격 규칙은 서버가 개설할 때 검사하고, 걸리면 그 이유를 submitError 로 보여줘요
+  // 모임은 한 번에 하나만 참가하는 규칙(완주하거나 약속 + 4시간이 지나야 풀림)은 서버가 개설할 때 검사하고, 걸리면 그 이유를 submitError 로 보여줘요
 
   const today = getTodayString() // 날짜 입력의 최솟값
   const [defaultStart] = useState(getDefaultStart)
