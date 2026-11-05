@@ -1,8 +1,8 @@
 package com.runb.api.modules.crew.repository;
 
+import com.runb.api.modules.crew.entity.Crew;
 import com.runb.api.modules.crew.entity.CrewParticipant;
 import com.runb.api.modules.crew.entity.CrewParticipantId;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -39,33 +39,22 @@ public interface CrewParticipantRepository extends JpaRepository<CrewParticipant
             """)
     List<CrewParticipant> findAllByCrewIdsInJoinOrder(@Param("crewIds") Collection<Long> crewIds);
 
-    // 한 회원이 참가하는 모임끼리 떨어져 있어야 하는 출발 시각 간격 (정확히 4시간 차이는 허용)
-    Duration MIN_GAP_BETWEEN_JOINED_CREWS = Duration.ofHours(4);
-
     /**
-     * [모임 참가·개설용] 참가 중인 모임 중 출발 시각이 startAt 과 4시간 미만으로 가까운 모임이 있는지 (앞뒤 모두)
-     * 예: 16:00 모임에 참가 중이면 12:00 이전·20:00 이후에 출발하는 모임만 새로 참가할 수 있다
-     */
-    default boolean existsJoinedCrewNear(Long memberId, OffsetDateTime startAt) {
-        return existsJoinedCrewStartingBetween(memberId,
-                startAt.minus(MIN_GAP_BETWEEN_JOINED_CREWS), startAt.plus(MIN_GAP_BETWEEN_JOINED_CREWS));
-    }
-
-    /**
-     * 참가 중인 모임 중 출발 시각이 :from 과 :to 사이(양 끝 제외)인 모임이 있는지
-     * 삭제된 모임과 참가 취소한 모임은 세지 않는다. 이미 출발한 모임도 삭제(출발 + 4시간) 전까지는 센다
+     * [모임 하나만 참여 규칙] 내가 참가 중이고(참가 취소 안 함) 출발 시각이 :startAfter 보다 늦은 모임 (삭제된 모임 제외)
+     * OngoingCrewChecker 가 :startAfter = 지금 - 4시간(모임 러닝 마감)으로 불러 "아직 마감 전인 참가 모임"을 찾는다
+     * 시각 계산은 호출하는 쪽에서 한다 ("startAt - n hour" 는 Hibernate 가 시간대 없는 timestamp 로 바꿔서 어긋남)
+     * 참가는 한 번에 하나뿐이라 결과는 거의 0~1개다
      */
     @Query("""
-            SELECT COUNT(p) > 0 FROM CrewParticipant p
+            SELECT c FROM CrewParticipant p
             JOIN p.crew c
             WHERE p.member.id = :memberId
               AND p.canceledAt IS NULL
               AND c.deletedAt IS NULL
-              AND c.startAt > :from
-              AND c.startAt < :to
+              AND c.startAt > :startAfter
             """)
-    boolean existsJoinedCrewStartingBetween(@Param("memberId") Long memberId, @Param("from") OffsetDateTime from,
-                                            @Param("to") OffsetDateTime to);
+    List<Crew> findJoinedCrewsStartingAfter(@Param("memberId") Long memberId,
+                                            @Param("startAfter") OffsetDateTime startAfter);
 
     /**
      * [모임 대기화면용] 참가 취소하지 않은 참가자를 참여한 순서대로 (참가 시각이 같으면 회원 ID 순)

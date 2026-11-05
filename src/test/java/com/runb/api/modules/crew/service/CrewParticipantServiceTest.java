@@ -59,6 +59,8 @@ class CrewParticipantServiceTest {
     @Mock
     private CrewNicknameGenerator crewNicknameGenerator;
     @Mock
+    private OngoingCrewChecker ongoingCrewChecker;
+    @Mock
     private Clock clock;
 
     @InjectMocks
@@ -102,7 +104,7 @@ class CrewParticipantServiceTest {
 
         private void givenMemberCanJoin() {
             given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(Member.builder().id(ME).build()));
-            given(crewParticipantRepository.existsJoinedCrewNear(ME, START_AT)).willReturn(false);
+            given(ongoingCrewChecker.hasOngoingCrew(ME)).willReturn(false);
         }
 
         @Test
@@ -211,7 +213,7 @@ class CrewParticipantServiceTest {
             assertThatThrownBy(() -> crewParticipantService.join(CREW_ID, ME))
                     .isInstanceOf(ForbiddenException.class)
                     .hasMessage("MANNER_SCORE_TOO_LOW");
-            verify(crewParticipantRepository, never()).existsJoinedCrewNear(anyLong(), any());
+            verify(ongoingCrewChecker, never()).hasOngoingCrew(anyLong());
         }
 
         @Test
@@ -229,13 +231,13 @@ class CrewParticipantServiceTest {
         }
 
         @Test
-        @DisplayName("참가 중인 모임과 출발 시각이 4시간 미만으로 가까우면 ALREADY_IN_OTHER_CREW")
+        @DisplayName("끝나지 않은 다른 모임에 참가 중이면 ALREADY_IN_OTHER_CREW (모임은 한 번에 하나만)")
         void join_alreadyInOtherCrew() {
             Crew crew = crew(4, null);
             givenCrew(crew, List.of(participant(crew, 2L, true, "달리는 치타", 30, null)));
             givenNow(NOW);
             given(memberRepository.findByIdForUpdate(ME)).willReturn(Optional.of(Member.builder().id(ME).build()));
-            given(crewParticipantRepository.existsJoinedCrewNear(ME, START_AT)).willReturn(true);
+            given(ongoingCrewChecker.hasOngoingCrew(ME)).willReturn(true);
 
             assertThatThrownBy(() -> crewParticipantService.join(CREW_ID, ME))
                     .isInstanceOf(ConflictException.class)

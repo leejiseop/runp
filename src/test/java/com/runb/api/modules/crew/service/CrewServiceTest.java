@@ -87,6 +87,8 @@ class CrewServiceTest {
     @Mock
     private CrewNicknameGenerator crewNicknameGenerator;
     @Mock
+    private OngoingCrewChecker ongoingCrewChecker;
+    @Mock
     private Clock clock;
 
     @InjectMocks
@@ -289,15 +291,14 @@ class CrewServiceTest {
     }
 
     @Test
-    @DisplayName("참가 중인 모임과 출발 시각이 4시간 미만으로 가까우면 409, 방장 참가 행도 만들지 않는다")
-    void createCrew_tooCloseToJoinedCrew() {
+    @DisplayName("끝나지 않은 다른 모임에 참가 중이면 409, 방장 참가 행도 만들지 않는다 (모임은 한 번에 하나만)")
+    void createCrew_alreadyInOngoingCrew() {
         givenCourseAndMember();
-        OffsetDateTime startAt = FUTURE_DATE.atZone(SEOUL).toOffsetDateTime();
-        given(crewParticipantRepository.existsJoinedCrewNear(MEMBER_ID, startAt)).willReturn(true);
+        given(ongoingCrewChecker.hasOngoingCrew(MEMBER_ID)).willReturn(true);
 
         assertThatThrownBy(() -> crewService.createCrew(MEMBER_ID, basicRequest(FUTURE_DATE)))
                 .isInstanceOf(ConflictException.class)
-                .hasMessageContaining("4시간");
+                .hasMessageContaining("참가 중인 모임을 완주");
         verify(crewRepository, never()).save(any());
         verify(crewParticipantRepository, never()).save(any());
     }

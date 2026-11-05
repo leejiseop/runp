@@ -60,10 +60,10 @@ public class RunningRecordService {
     // 도착지에서 이 거리(m) 안이어야 완주 인정. 지금은 출발과 같은 30m (나중에 따로 조절할 수 있게 상수를 나눠 둔다)
     // 완주 판정 띠(CourseMatchService.BUFFER_M 15m)와는 다른 값이다
     static final double FINISH_RADIUS_METERS = 30;
-    // 약속 시간 이만큼 전부터 시작 가능
-    static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
-    // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님)
-    static final Duration RUNNING_TIME_LIMIT = Duration.ofHours(4);
+    // 약속 시간 이만큼 전부터 시작 가능 (OngoingCrewChecker 도 "그 모임의 러닝 기록인지" 판단할 때 같은 값을 쓴다)
+    public static final Duration START_OPEN_BEFORE = Duration.ofMinutes(5);
+    // 마감 시각 = 약속 시간 + 4시간 (개인 시작 시각 기준 아님). 모임 하나만 참여 규칙에서도 이 시각이 지나면 참가 제한이 풀린다
+    public static final Duration RUNNING_TIME_LIMIT = Duration.ofHours(4);
     // 프론트 운동 시간이 서버가 잰 경과 시간보다 이만큼(초)까지는 길어도 허용 (네트워크 지연 등)
     static final long ELAPSED_TOLERANCE_SECONDS = 60;
     // 마감 후 이 시간까지는 늦게 도착한 종료 요청을 받고, 지나면 끝나지 않은 기록을 정리한다
