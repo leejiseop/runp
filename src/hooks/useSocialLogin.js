@@ -16,6 +16,7 @@ const LOGIN_FAILED_MESSAGE = '로그인에 실패했어요. 다시 시도해 주
 export default function useSocialLogin() {
   const navigate = useNavigate()
   const loginWithOAuth = useAuthStore((state) => state.loginWithOAuth)
+  const loginAsGuest = useAuthStore((state) => state.loginAsGuest)
   const [pending, setPending] = useState(null) // 약관 동의를 기다리는 { provider, token }
   const [submitting, setSubmitting] = useState(false) // 요청 중에는 버튼을 막아 두 번 보내지 않게
   const [error, setError] = useState('')
@@ -42,8 +43,22 @@ export default function useSocialLogin() {
     }
   }
 
+  // 게스트로 로그인 (시연용) — 약관 동의 없이 서버가 계정을 만들고 바로 로그인시켜요
+  const submitGuest = async () => {
+    setSubmitting(true)
+    setError('')
+    try {
+      await loginAsGuest()
+      navigate(PATHS.HOME, { replace: true })
+    } catch (e) {
+      setSubmitting(false)
+      setError(getErrorMessage(e, null, LOGIN_FAILED_MESSAGE))
+    }
+  }
+
   return {
     submit,
+    submitGuest,
     submitting,
     error,
     setError,

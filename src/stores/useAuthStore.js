@@ -44,6 +44,12 @@ const useAuthStore = create(
         set({ user: member, accessToken: tokens.accessToken })
       },
 
+      // POST /api/auth/guest — 게스트로 로그인 (시연용). 서버가 임의의 계정을 새로 만들어요. 응답 모양은 아이디 로그인과 같아요.
+      loginAsGuest: async () => {
+        const { token, member } = await apiClient.post('/api/auth/guest')
+        set({ user: member, accessToken: token.accessToken })
+      },
+
       // POST /api/members ({ loginId, password, email, emailVerificationToken, phone, agreedTerms: ['SERVICE', ...] })
       // emailVerificationToken 은 이메일 인증을 마치고 받은 값이에요 (components/auth/SignupEmailVerification.jsx)
       // 가입에 성공하면 같은 아이디·비밀번호로 바로 로그인해요.

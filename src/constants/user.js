@@ -14,7 +14,8 @@ export const CURRENT_USER = {
 
 // 소셜 로그인으로 가입하면 서버가 만들어 주는 아이디 (runp-api Member.socialSignup, 예: kakao_bf4b210d6f91)
 // 직접 만든 아이디는 영문 소문자·숫자만 쓰므로 "_" 가 있는 이 형식과 겹치지 않아요.
-export const GENERATED_LOGIN_ID_RULE = /^[a-z]+_[0-9a-f]{12}$/
+// 게스트 아이디(guest_난수)도 서버가 만들지만 소셜 로그인이 아니라서 뺐어요.
+export const SOCIAL_LOGIN_ID_RULE = /^(?!guest_)[a-z]+_[0-9a-f]{12}$/
 
 // 비밀번호 규칙 — 서버 검증(runp-api MemberSignupRequest)과 같은 값. 회원가입·비밀번호 변경에서 같이 써요.
 // 영문·숫자·특수문자를 각각 1자 이상 포함한 8~64자 (공백·한글 불가)
