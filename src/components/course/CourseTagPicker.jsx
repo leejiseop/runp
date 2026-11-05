@@ -5,7 +5,7 @@ import styles from './CourseTagPicker.module.css'
 
 /**
  * 코스 태그 고르기 (서버 태그 목록의 지형·노면·화장실 + 직접 입력하는 기타)
- * 코스 확인 화면과 리뷰 작성 폼이 같이 써요.
+ * 코스 확인 화면과 후기 작성 폼이 같이 써요.
  * 카테고리마다 하나만 고를 수 있어요. 같은 태그를 다시 누르면 선택이 풀리고, 다른 태그를 누르면 바뀌어요
  * @param value     { tags: { TERRAIN: { tagId, name }, ... }, etcTag } (constants/courseTags.js 의 EMPTY_TAG_SELECTION 모양)
  * @param onChange  새 value 를 넘겨줘요

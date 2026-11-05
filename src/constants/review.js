@@ -1,17 +1,17 @@
-// 리뷰 작성 규칙 (서버 리뷰 API 명세와 같은 값)
+// 후기 작성 규칙 (서버 후기 API 명세와 같은 값)
 export const MAX_REVIEW_CONTENT = 100 // 내용 1~100자
 export const MAX_REVIEW_PHOTOS = 1 // 사진 1장
 export const REVIEW_PAGE_SIZE = 10 // 목록 한 번에 불러오는 개수 (서버 최대 20)
 
-// 리뷰 태그는 코스 태그와 같은 서버 목록(GET /api/tags)에서 골라요 (components/course/CourseTagPicker)
+// 후기 태그는 코스 태그와 같은 서버 목록(GET /api/tags)에서 골라요 (components/course/CourseTagPicker)
 
 // 서버 에러 message → 화면 문구
 export const REVIEW_ERROR_MESSAGES = {
   COURSE_NOT_FOUND: '존재하지 않는 코스예요.',
-  COURSE_NOT_COMPLETED: '이 코스를 완주한 기록이 있어야 리뷰를 쓸 수 있어요.',
-  REVIEW_LIMIT_EXCEEDED: '완주한 횟수만큼 리뷰를 이미 썼어요. 한 번 더 완주하면 또 쓸 수 있어요.',
-  REVIEW_NOT_FOUND: '이미 삭제된 리뷰예요.',
-  REVIEW_FORBIDDEN: '내가 쓴 리뷰만 수정하거나 삭제할 수 있어요.',
+  COURSE_NOT_COMPLETED: '이 코스를 완주한 기록이 있어야 후기를 쓸 수 있어요.',
+  REVIEW_LIMIT_EXCEEDED: '완주한 횟수만큼 후기를 이미 썼어요. 한 번 더 완주하면 또 쓸 수 있어요.',
+  REVIEW_NOT_FOUND: '이미 삭제된 후기예요.',
+  REVIEW_FORBIDDEN: '내가 쓴 후기만 수정하거나 삭제할 수 있어요.',
   NO_CHANGES: '바뀐 내용이 없어요.',
   TAG_NOT_FOUND: '없어진 태그가 있어요. 태그를 다시 골라 주세요.',
   INVALID_TAG_CATEGORY: '태그를 다시 골라 주세요.',

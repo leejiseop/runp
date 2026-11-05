@@ -23,7 +23,7 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* 작성일 · 내 리뷰 · 수정/삭제 */
+/* 작성일 · 내 후기 · 수정/삭제 */
 .head {
   display: flex;
   align-items: center;
@@ -81,7 +81,7 @@
   line-height: 1.6;
 }
 
-/* 리뷰 태그 (내용 아래) */
+/* 후기 태그 (내용 아래) */
 .tags {
   display: flex;
   flex-wrap: wrap;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getTags } from '@/api/tags'
 
-// 태그는 잘 바뀌지 않아서 한 번 받은 목록을 화면끼리 같이 써요 (코스 확인 화면 · 리뷰 작성 폼)
+// 태그는 잘 바뀌지 않아서 한 번 받은 목록을 화면끼리 같이 써요 (코스 확인 화면 · 후기 작성 폼)
 // 실패하면 비워 둬서 다음에 다시 요청해요
 let tagRequest = null
 let cachedCategories = null

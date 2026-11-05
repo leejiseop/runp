@@ -78,9 +78,9 @@ src/
 │  ├─ navigation.js         화면 주소(PATHS) · 하단 탭 · 더보기 메뉴 ★
 │  ├─ user.js               현재 사용자 (로그인 전 임시)
 │  ├─ meeting.js            모임 인원 규칙 (최소 2명 ~ 최대 4명)
-│  ├─ review.js             리뷰 글자 수·사진 장수 규칙 · 서버 에러 문구
+│  ├─ review.js             후기 글자 수·사진 장수 규칙 · 서버 에러 문구
 │  ├─ image.js              이미지 업로드 규칙 (용도 · JPG/PNG · 5MB)
-│  ├─ courseTags.js         코스·리뷰 태그 규칙 (기타 10자 · 요청 칸 이름). 태그 목록은 GET /api/tags
+│  ├─ courseTags.js         코스·후기 태그 규칙 (기타 10자 · 요청 칸 이름). 태그 목록은 GET /api/tags
 │  ├─ courseDraw.js         코스 직접 그리기 규칙 (순환 15m · 지점 최대 20개 · 구간 최대 3km · 총 1km~40km) · 경로 에러 문구
 │  ├─ regions.js            서울 25개 구 + 지역 선택 옵션
 │  ├─ inquiry.js            문의 글자 수 규칙 (제목 50자 · 내용 1000자) · 상태 뱃지
@@ -107,7 +107,7 @@ src/
 | `/runs/share` | 공유 이미지 만들기 (기본 그라데이션 · 내 사진 + 스티커 · 투명 스티커 → 저장·공유·복사). 러닝 기록 화면 [이미지 생성하기]에서 기록을 화면 이동 state로 받아요 | `pages/run/RunSharePage` | 전체 화면 (하단 탭 없음) |
 | `/courses/new/confirm?method=draw` | 코스 확인 (카카오맵 위 경로·지역/거리 + 이름·설명·이미지 1장·태그 → 코스 생성) | `pages/course/CourseConfirmPage` | 뒤로가기 |
 | `/courses` | 코스 목록 (검색·지역·정렬) | `pages/course/CourseListPage` | 로고 + 햄버거 |
-| `/courses/:id` | 코스 상세 + 리뷰 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
+| `/courses/:id` | 코스 상세 + 후기 모달(보기·작성·수정) | `pages/course/CourseDetailPage` | 뒤로가기 |
 | `/meetings` | 개설된 모임 목록 (지역 · 거리 가까운순/출발 예정순 · 마감 제외). [참가]는 `api/crewParticipants.js` (POST `/api/crews/{crewId}/participants`) → 성공하면 모임방으로 이동, 실패하면 안내창(정원 참·모집 종료·매너점수 미달 등). 로그인 전이면 로그인 화면으로 | `pages/meeting/MeetingListPage` | 로고 + 햄버거 |
 | `/meetings/new?courseId=1` | 모임 개설 | `pages/meeting/MeetingCreatePage` | 뒤로가기 |
 | `/meetings/:id` | 모임방 (참가자·댓글). [모임 나가기] → 안내창 [예] → DELETE `/api/crews/{crewId}/participants/me` → 모임 목록으로. 방장 위임·마지막 사람이면 모임 삭제는 서버가 해요. 참가 확정 시간이 지나면 버튼 대신 안내만 보여요 | `pages/meeting/MeetingRoomPage` | 뒤로가기 |
@@ -145,7 +145,7 @@ src/
 - **모임 인원은 방장 포함 최대 4명**이에요 (`constants/meeting.js`의 `MAX_MEETING_MEMBERS`). 숫자를 바꿀 때는 이 파일만 고치면 돼요.
 - 모임 목록의 **거리 가까운순**은 이 정렬을 처음 눌렀을 때 내 위치를 한 번 가져와서, 코스 출발 지점(`startLat`, `startLng`)까지 거리로 정렬해요. 위치 권한이 없으면 안내를 띄우고 출발 예정순으로 보여줘요.
 - **출발 예정순**은 출발 일시가 빠른(임박한) 모임이 맨 위예요. **마감된 모임 제외** 체크박스를 켜면 정원이 찬 모임이 빠져요.
-- **리뷰는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 리뷰는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 리뷰(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
+- **후기는 그 코스를 완주한 횟수만큼** 쓸 수 있어요(서버가 판단, 안 되면 폼에 이유가 떠요). 후기는 내용(100자)·사진 1장·태그(작성 때만)이고 별점은 없어요. 태그는 코스 확인 화면과 같은 `CourseTagPicker`로 고르고, 작성할 때 `terrainTagId`·`surfaceTagId`·`restroomTagId`·`etcTag`로 서버에 보내요(`utils/tag.js`의 `toTagRequest`). 목록은 최신순 무한 스크롤이고, 내가 쓴 후기(`mine`)에만 [수정]·[삭제] 버튼이 생겨요.
 - **위치기반서비스 이용약관 동의** (`hooks/useLocationConsent.js`, `components/terms/LocationConsentModal.jsx`): 브라우저의 위치 권한 허용은 약관 동의가 아니라서, 위치를 쓰는 기능은 우리 약관 동의를 **먼저** 받고 그다음에 위치를 읽어요(그래야 브라우저 권한 요청이 동의 뒤에 떠요).
 - [GPS 기반 코스 생성]·[러닝 시작하기]·[러닝 화면으로 이동]을 누르면, 동의하지 않은 회원에게는 그 화면 위에 동의 모달이 떠요. 동의하면 하려던 동작을 이어서 해요.
 - 주소로 바로 들어오는 경우는 `components/layout/RequireLocationConsent`(GPS 코스 준비·기록, 모임 러닝 Route)가 막아요. 동의 전에는 화면을 그리지 않아 위치도 읽지 않아요.
@@ -252,7 +252,7 @@ src/
 | `Tabs` | 탭(`segment`) / 필터 칩(`chip`) | `<Tabs items={[...]} value={v} onChange={setV} />` |
 | `Input` / `TextArea` | 입력칸 (라벨, 글자 수, 에러, 왼쪽 아이콘) | `<Input label="제목" leftIcon="search" />` |
 | `SelectSheet` | 누르면 아래에서 선택 창이 뜨는 셀렉트 | 지역 선택, 정렬 |
-| `Modal` | 아래에서 올라오는 모달 (ESC·바깥 클릭 시 닫힘) | 리뷰, 러닝 종료 확인 |
+| `Modal` | 아래에서 올라오는 모달 (ESC·바깥 클릭 시 닫힘) | 후기, 러닝 종료 확인 |
 | `Stepper` | − 숫자 + (`step` 간격, `size="sm"` 작은 크기, `format` 표시 글자) | 모집 인원, 매너점수 제한(±5), 참가확정시간(`30분`) |
 | `Checkbox` | 체크박스 + 라벨 | 마감된 모임 제외 |
 | `ListItem` | 한 줄 목록 + `>` 또는 오른쪽 요소 | 더보기 메뉴, 공지 목록 |
@@ -260,9 +260,9 @@ src/
 | `Notice` | 노란/파란 안내 박스 | 인원 제한, GPS 오류 |
 | `StatGrid` | 라벨 + 큰 숫자 가로 나열 | 거리·시간·완주·별점 |
 | `StatItem` | 아이콘 + 작은 수치 | 카드 안 `5.0km` |
-| `Rating` | 별점 (읽기 전용) | 리뷰 |
-| `ImagePicker` | 이미지 첨부 (최대 장수 지정). `onChange`의 두 번째 값으로 새로 고른 파일을 받아 업로드해요 | 리뷰 사진(1장), 코스 이미지(1장) |
-| `TagChip` | 눌러서 고르는 태그 버튼 | 리뷰 태그, 코스 태그 |
+| `Rating` | 별점 (읽기 전용) | 후기 |
+| `ImagePicker` | 이미지 첨부 (최대 장수 지정). `onChange`의 두 번째 값으로 새로 고른 파일을 받아 업로드해요 | 후기 사진(1장), 코스 이미지(1장) |
+| `TagChip` | 눌러서 고르는 태그 버튼 | 후기 태그, 코스 태그 |
 | `Avatar` | 프로필 동그라미 (이름 첫 글자) | 참가자, 댓글 |
 | `PageTitle` / `SectionHeader` | 페이지 제목 / 섹션 제목 + 전체보기 | |
 | `ScrollRow` | 화면 끝까지 이어지는 가로 스크롤 | (지금은 쓰는 화면 없음) |
@@ -276,17 +276,17 @@ src/
 ## 6. 데이터와 상태
 
 ### 임시 데이터 (`src/mocks/`)
-- `courses.js`, `meetings.js`, `support.js` — **API 연동 전까지만** 사용해요. (리뷰는 API로 연동돼서 임시 데이터를 지웠어요)
+- `courses.js`, `meetings.js`, `support.js` — **API 연동 전까지만** 사용해요. (후기는 API로 연동돼서 임시 데이터를 지웠어요)
 - 백엔드 API를 만들 때 **이 파일의 필드 이름과 구조를 참고**하면 프론트 수정이 최소화돼요.
 
   | 데이터 | 주요 필드 |
   |---|---|
   | 코스 | `id, title, district, dong, startLat, startLng, distanceKm, paceSec, likes, completions, tags[{label, highlight}], recommended, limitNotice?, createdAt` |
-  | 리뷰 (API) | `reviewId, content, imageUrl, createdAt("2026-10-21T19:20:00+09:00"), mine, tags?[{tagId, category, name}]` — 작성자 이름·별점은 응답에 없어요. `tags`는 백엔드 추가 예정이라 오기 전까지 리뷰 내용 아래 태그가 안 보여요 |
+  | 후기 (API) | `reviewId, content, imageUrl, createdAt("2026-10-21T19:20:00+09:00"), mine, tags?[{tagId, category, name}]` — 작성자 이름·별점은 응답에 없어요. `tags`는 백엔드 추가 예정이라 오기 전까지 후기 내용 아래 태그가 안 보여요 |
   | 모임 | `id, courseId, date("2026-10-24"), time("06:30"), paceSec, max(2~4), status(OPEN/RUNNING/FINISHED), host, participants[], comments[]` |
 
 - **단위:** 페이스는 **초/km 숫자**(`330`)로 저장하고, 화면 표시는 `formatPace(330)` → `5'30"`로 해요. 거리는 km 숫자예요.
-- 코스의 **리뷰 수**는 서버 코스 데이터의 `reviewCount`를 써요 (코스 API 연동 전이라 지금은 0).
+- 코스의 **후기 수**는 서버 코스 데이터의 `reviewCount`를 써요 (코스 API 연동 전이라 지금은 0).
 - 모임의 "마감"은 따로 저장하지 않아요. **참가자 수 ≥ 최대 인원**이면 마감으로 계산해요(`utils/meeting.js`).
 
 ### 전역 상태 (`src/stores/`, zustand)
@@ -380,8 +380,8 @@ const joinMeeting = useMeetingStore((state) => state.joinMeeting)
 - [ ] 공유 버튼 누른 뒤 "링크 복사됨" 안내 (Toast 컴포넌트 필요)
 - [ ] 러닝 중 다른 화면 이동 시 처리 정책 — 모임 러닝(`RunningPage`)은 아직 그대로. GPS 코스 기록은 이동 확인창으로 결정·적용
 - [x] 하단 탭 슬라이드 전환 · 탭 화면 유지 · 처음 열 때만 로딩
-- [x] 리뷰 API 연동 (목록·작성·수정·삭제, 사진 업로드)
-- [x] 리뷰 지형·노면·화장실·기타 태그 (태그 목록 API 연동)
+- [x] 후기 API 연동 (목록·작성·수정·삭제, 사진 업로드)
+- [x] 후기 지형·노면·화장실·기타 태그 (태그 목록 API 연동)
 - [ ] 마이페이지 "내가 쓴 후기" API 연동
 - [ ] 코스 이미지 업로드 — `uploadImage(file, IMAGE_PURPOSE.COURSE)`로 연결 가능
 - [x] 코스 직접 그리기 — 보행자 경로 구간 이어붙이기 · 순환 코스 · 구간 되돌리기 (프론트)
