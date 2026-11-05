@@ -46,9 +46,28 @@ public class Member extends BaseEntity {
      */
     public static Member socialSignup(String loginIdPrefix, String email) {
         return Member.builder()
-                .loginId(loginIdPrefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12))
+                .loginId(randomLoginId(loginIdPrefix))
                 .email(email)
                 .build();
+    }
+
+    /**
+     * 게스트로 가입 (시연용): 아이디는 "guest_{난수 12자}", 이메일은 "{아이디}@runp.com", 휴대폰 번호는 모두 같다.
+     * 일반 가입 아이디에는 "_" 가 없어서 겹치지 않고, 게스트끼리는 난수(48비트)로 구분한다. 이메일도 아이디를 따르므로 함께 유일하다.
+     * @param encodedPassword 해시한 비밀번호 (평문 저장 금지)
+     */
+    public static Member guestSignup(String encodedPassword, String phone) {
+        String loginId = randomLoginId("guest");
+        return Member.builder()
+                .loginId(loginId)
+                .password(encodedPassword)
+                .email(loginId + "@runp.com")
+                .phone(phone)
+                .build();
+    }
+
+    private static String randomLoginId(String prefix) {
+        return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
     public boolean hasPassword() {

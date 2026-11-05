@@ -36,6 +36,10 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class MemberService {
 
+    // 게스트 계정은 모두 같은 비밀번호·휴대폰 번호로 만든다 (휴대폰 번호는 일반 가입처럼 숫자만 저장한다)
+    private static final String GUEST_PASSWORD = "pass1234!";
+    private static final String GUEST_PHONE = "01012341234";
+
     private final MemberRepository memberRepository;
     private final MemberSocialAccountRepository memberSocialAccountRepository;
     private final MannerscoreRepository mannerscoreRepository;
@@ -88,6 +92,18 @@ public class MemberService {
         Member savedMember = saveMember(Member.socialSignup(provider.loginIdPrefix(), email));
         mannerscoreRepository.save(Mannerscore.createDefault(savedMember));
         memberTermsService.agreeOnSignup(savedMember, toTermsTypes(agreedTerms));
+        return savedMember;
+    }
+
+    /**
+     * 게스트로 가입 (시연용, GuestLoginService 가 부른다): 임의의 아이디로 회원 저장 → 매너 점수 초기값 → 선택 약관까지 모두 동의
+     * 서버가 만든 이메일이라 이메일 인증은 받지 않는다.
+     */
+    @Transactional
+    public Member guestSignup() {
+        Member savedMember = saveMember(Member.guestSignup(passwordEncoder.encode(GUEST_PASSWORD), GUEST_PHONE));
+        mannerscoreRepository.save(Mannerscore.createDefault(savedMember));
+        memberTermsService.agreeAllOnSignup(savedMember);
         return savedMember;
     }
 

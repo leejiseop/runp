@@ -52,9 +52,7 @@ public class MemberTermsService {
      */
     @Transactional
     public void agreeOnSignup(Member member, Set<TermsType> agreedTypes) {
-        List<TermsRevision> latestRevisions = termsRevisionRepository.findLatestRevisions().stream()
-                .filter(revision -> revision.getTerms().getType() != TermsType.PRIVACY_POLICY)
-                .toList();
+        List<TermsRevision> latestRevisions = findLatestConsentRevisions();
 
         Set<TermsType> registeredTypes = latestRevisions.stream()
                 .map(revision -> revision.getTerms().getType())
@@ -75,9 +73,29 @@ public class MemberTermsService {
             throw new BadRequestException("필수 약관에 동의해야 합니다: " + missingMandatory);
         }
 
-        OffsetDateTime agreedAt = OffsetDateTime.now();
-        List<MemberTerms> agreements = latestRevisions.stream()
+        saveSignupAgreements(member, latestRevisions.stream()
                 .filter(revision -> agreedTypes.contains(revision.getTerms().getType()))
+                .toList());
+    }
+
+    /**
+     * 게스트로 가입할 때: 등록된 동의 항목 약관을 선택 약관까지 모두 동의한 것으로 기록한다.
+     * 개인정보 처리방침(PRIVACY_POLICY)은 안내 문서라 agreeOnSignup 과 같이 저장하지 않는다.
+     */
+    @Transactional
+    public void agreeAllOnSignup(Member member) {
+        saveSignupAgreements(member, findLatestConsentRevisions());
+    }
+
+    private List<TermsRevision> findLatestConsentRevisions() {
+        return termsRevisionRepository.findLatestRevisions().stream()
+                .filter(revision -> revision.getTerms().getType() != TermsType.PRIVACY_POLICY)
+                .toList();
+    }
+
+    private void saveSignupAgreements(Member member, List<TermsRevision> revisions) {
+        OffsetDateTime agreedAt = OffsetDateTime.now();
+        List<MemberTerms> agreements = revisions.stream()
                 .map(revision -> MemberTerms.builder()
                         .member(member)
                         .termsRevision(revision)

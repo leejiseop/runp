@@ -39,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -158,6 +159,26 @@ class MemberServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("이미 가입된 이메일입니다.");
         verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void 게스트로_가입하면_난수_아이디와_정해진_비밀번호_이메일_휴대폰으로_저장하고_약관을_모두_동의한다() {
+        when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Member first = memberService.guestSignup();
+        Member second = memberService.guestSignup();
+
+        assertThat(first.getLoginId()).matches("guest_[0-9a-f]{12}");
+        assertThat(first.getLoginId()).isNotEqualTo(second.getLoginId());
+        assertThat(first.getEmail()).isEqualTo(first.getLoginId() + "@runp.com");
+        assertThat(first.getPhone()).isEqualTo("01012341234");
+        assertThat(first.getPassword()).isNotEqualTo("pass1234!");
+        assertThat(passwordEncoder.matches("pass1234!", first.getPassword())).isTrue();
+
+        verify(mannerscoreRepository, times(2)).save(any(Mannerscore.class));
+        verify(memberTermsService).agreeAllOnSignup(first);
+        verify(memberTermsService).agreeAllOnSignup(second);
+        verify(signupEmailService, never()).checkVerified(any(), any());
     }
 
     @Test

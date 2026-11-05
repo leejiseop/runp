@@ -41,8 +41,8 @@ public class SecurityConfig {
                         // 회원가입 이메일 인증 (가입 전에 쓰는 화면)
                         .requestMatchers(HttpMethod.POST, "/api/auth/signup-email/code", "/api/auth/signup-email/verify").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/reviews").permitAll()
-                        // 로그인, 소셜 로그인(/api/auth/oauth/google 등), access token 재발급 (로그아웃은 access token 이 필요하다)
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/oauth/*", "/api/auth/oauth/kakao/code", "/api/auth/refresh").permitAll()
+                        // 로그인, 소셜 로그인(/api/auth/oauth/google 등), 게스트 로그인, access token 재발급 (로그아웃은 access token 이 필요하다)
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/oauth/*", "/api/auth/oauth/kakao/code", "/api/auth/guest", "/api/auth/refresh").permitAll()
                         // 아이디 찾기 · 비밀번호 찾기 (로그인 전에 쓰는 화면, 본인 확인은 이메일 인증번호)
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/find-login-id/code", "/api/auth/find-login-id",
