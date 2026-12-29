@@ -1,0 +1,18 @@
+# 80 포트: Let's Encrypt HTTP-01 인증 + HTTPS 리다이렉트.
+# 인증서 발급 전에도 이 파일만으로 nginx 가 뜬다 (deploy/README.md 3단계 참고).
+#   sudo env API_DOMAIN=api.example.com envsubst '${API_DOMAIN}' \
+#     < runp-api-http.conf.template > /etc/nginx/sites-available/runp-api-http.conf
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${API_DOMAIN};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}

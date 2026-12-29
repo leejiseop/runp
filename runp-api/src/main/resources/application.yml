@@ -1,0 +1,189 @@
+# 공통 설정. 환경별 값은 application-{local,dev,prod}.yml 과 환경변수로 주입한다.
+# 비밀값(${...} 에 기본값이 없는 항목)은 반드시 환경변수로 넣어야 기동된다.
+spring:
+  application:
+    name: api
+  profiles:
+    # SPRING_PROFILES_ACTIVE 가 없으면 local 로 뜬다. 서버(compose)에서는 항상 명시한다.
+    default: local
+
+  jackson:
+    time-zone: Asia/Seoul
+
+  mvc:
+    # DevTools 가 로컬에서 true 로 켜는 값. 켜지면 GlobalExceptionHandler 가 처리한 예외마다
+    # "Resolved [...]" WARN 이 한 번 더 찍혀서(dev 프로필이면 Discord 로도) 끈다. 서버는 원래 false.
+    log-resolved-exception: false
+
+  servlet:
+    multipart:
+      # 후기 사진 1장 기준. nginx client_max_body_size(12m)와 맞춘다.
+      max-file-size: 10MB
+      max-request-size: 12MB
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # 서버 메모리가 작아 풀을 작게 유지한다. postgres max_connections(30) 안에서 조절.
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      # Hikari 는 Duration 이 아니라 밀리초(long)로 바인딩된다.
+      connection-timeout: 5000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  jpa:
+    open-in-view: false
+    show-sql: false
+    hibernate:
+      # 스키마는 Flyway(src/main/resources/db/migration)로만 바꾸고, Hibernate 는 일치 여부만 검사한다.
+      ddl-auto: validate
+
+  flyway:
+    locations: classpath:db/migration
+    # PostGIS 이미지는 초기화 때 spatial_ref_sys 를 만들어 두므로, 이력 테이블이 없으면 0 으로 baseline 후 V1 부터 적용한다.
+    baseline-on-migrate: true
+    baseline-version: 0
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: 2s
+      connect-timeout: 2s
+
+  # 아이디·비밀번호 찾기 인증번호 메일 (EmailSender). 계정·비밀번호는 환경변수로만 넣는다.
+  # Gmail 이면 MAIL_USERNAME 은 Gmail 주소, MAIL_PASSWORD 는 Google 계정의 "앱 비밀번호"(16자리)다.
+  # 값이 없어도 앱은 뜨고, 메일만 보내지 못한다 (ERROR 로그).
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      # SMTP 서버가 응답하지 않을 때 메일 스레드가 오래 묶이지 않게 (밀리초)
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: 8080
+  shutdown: graceful
+  # nginx 가 넘겨주는 X-Forwarded-* 로 scheme/host/client IP 를 판단한다.
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    min-response-size: 1KB
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:50}
+  error:
+    include-stacktrace: never
+    include-exception: false
+    include-message: never
+    include-binding-errors: never
+
+# Actuator 는 아직 의존성에 없다. 추가하면 health 만 노출되도록 미리 막아 둔다.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+logging:
+  level:
+    root: INFO
+
+cors:
+  # 쉼표로 구분한 origin 목록 (예: https://front.example.com,http://localhost:5173)
+  allowed-origins: ${CORS_ALLOWED_ORIGINS}
+
+admin:
+  # 관리자 API(민원 답변, 약관 생성·개정)를 호출할 수 있는 회원 id. 쉼표로 구분 (예: 1,2)
+  # 비워 두면 아무도 호출할 수 없다 (403).
+  member-ids: ${ADMIN_MEMBER_IDS:}
+
+jwt:
+  secret: ${JWT_SECRET}
+  # java.time.Duration 형식 (30m, 14d 등)
+  access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:30m}
+  refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:14d}
+  # refresh token 은 JS 가 읽을 수 없는 HttpOnly 쿠키로 내려준다 (RefreshTokenCookie).
+  refresh-cookie:
+    # HTTPS 에서만 쿠키를 보낸다. 로컬(http)은 application-local.yml 에서 끈다.
+    secure: ${JWT_REFRESH_COOKIE_SECURE:true}
+    # 프론트와 API 가 같은 사이트(예: runp.kr / api.runp.kr)면 Lax.
+    # 완전히 다른 도메인이면 None(secure=true 필수). 단, iOS Safari 등은 다른 사이트 쿠키를 막을 수 있다.
+    same-site: ${JWT_REFRESH_COOKIE_SAME_SITE:Lax}
+
+signup:
+  # 아이디 회원가입 때 이메일 인증번호 확인 (SignupEmailService). 개발·시연 중에는 꺼 둔다 (기본값 false).
+  # 끄면 남의 이메일로도 가입할 수 있고, 그 이메일 주인이 구글로 로그인하면 그 계정에 자동 연동된다 → 운영 전에 켠다.
+  # 프론트의 VITE_SIGNUP_EMAIL_VERIFICATION 과 같이 켜고 끈다 (서버만 켜면 가입이 400 "이메일 인증을 해 주세요.").
+  email-verification-enabled: ${SIGNUP_EMAIL_VERIFICATION_ENABLED:false}
+
+oauth:
+  # 소셜 로그인 (POST /api/auth/oauth/{provider}). 애플·카카오도 같은 모양으로 아래에 추가한다.
+  # client-id 를 비워 두면 앱은 뜨고, 그 제공사 로그인만 400 을 낸다 (ERROR 로그).
+  # 제공사 공개키(JWKS)를 받아 올 때의 시간 제한. 공개키는 캐시해 두므로 매 요청마다 부르지 않는다.
+  connect-timeout: 2s
+  read-timeout: 3s
+  google:
+    # Google Cloud Console > API 및 서비스 > 사용자 인증 정보 > OAuth 2.0 클라이언트 ID (웹 애플리케이션).
+    # 프론트(runp-web)의 구글 버튼과 같은 값을 쓴다. 비밀값은 아니지만 환경마다 달라서 환경변수로 넣는다.
+    client-id: ${OAUTH_GOOGLE_CLIENT_ID:}
+    jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+  kakao:
+    # 카카오디벨로퍼스 > 앱 > 플랫폼 키 > REST API 키. 프론트(runp-web)의 카카오 버튼과 같은 값을 쓴다. 비밀값은 아니다.
+    client-id: ${OAUTH_KAKAO_CLIENT_ID:}
+    # 같은 화면의 클라이언트 시크릿. 비밀값이라 환경변수로만 넣는다. 콘솔에서 시크릿을 끈 앱은 비워 둔다.
+    client-secret: ${OAUTH_KAKAO_CLIENT_SECRET:}
+    token-uri: https://kauth.kakao.com/oauth/token
+    user-info-uri: https://kapi.kakao.com/v2/user/me
+
+aws:
+  # Lightsail 은 IAM Role 을 붙일 수 없어서 자격증명은 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY 환경변수로 받는다 (S3Config 참고).
+  region: ${AWS_REGION:ap-northeast-2}
+  s3:
+    bucket: ${S3_BUCKET}
+    # 이미지 업로드용 presigned PUT URL 유효 시간 (java.time.Duration 형식)
+    presigned-url-expiration: 5m
+  cloudfront:
+    domain: ${CLOUDFRONT_DOMAIN}
+
+ors:
+  # OpenRouteService 보행자 경로 (코스 직접 그리기). 키는 환경변수로만 넣는다 (코드·Git 에 넣지 않는다).
+  # 키가 없어도 앱은 뜨고, 경로 API 만 502 ROUTE_FAILED 를 낸다.
+  api-key: ${ORS_API_KEY:}
+  base-url: https://api.openrouteservice.org
+  # 연결 + 응답 대기 합계가 프론트 타임아웃(10초)보다 짧은 8초가 되도록 둔다.
+  connect-timeout: 2s
+  read-timeout: 6s
+  # 회원 1명의 분당 경로 요청 상한. ORS 무료 플랜 한도를 한 회원이 다 쓰지 않게 막는다.
+  rate-limit-per-minute: ${ORS_RATE_LIMIT_PER_MINUTE:20}
+
+mail:
+  # 보내는 사람. "런팟 <noreply@runp.kr>" 처럼 이름을 붙일 수 있다. 비우면 MAIL_USERNAME 으로 보낸다.
+  # Gmail 은 로그인한 계정(또는 등록한 별칭) 주소로만 보낼 수 있다.
+  from: ${MAIL_FROM:${MAIL_USERNAME:}}
+
+discord:
+  # dev/prod 에서 로그를 Discord 채널로 보내는 웹훅 (logback-spring.xml 참고). URL 자체가 비밀값이라 환경변수로만 넣는다.
+  # 비워 두면 그 채널로는 보내지 않는다.
+  webhook:
+    error-url: ${DISCORD_ERROR_WEBHOOK_URL:}  # ERROR (500 등)
+    warn-url: ${DISCORD_WARN_WEBHOOK_URL:}    # WARN (4xx 등)

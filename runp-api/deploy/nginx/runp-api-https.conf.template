@@ -1,0 +1,50 @@
+# 443 포트: TLS 종료 후 127.0.0.1:8080(app 컨테이너)으로 프록시.
+# 인증서(/etc/letsencrypt/live/${API_DOMAIN}/)가 발급된 뒤에 활성화한다 (deploy/README.md 3단계 참고).
+#   sudo env API_DOMAIN=api.example.com envsubst '${API_DOMAIN}' \
+#     < runp-api-https.conf.template > /etc/nginx/sites-available/runp-api-https.conf
+# envsubst 에 '${API_DOMAIN}' 을 꼭 지정해야 $host 같은 nginx 변수가 지워지지 않는다.
+
+upstream runp_api {
+    server 127.0.0.1:8080;
+    keepalive 16;
+}
+
+server {
+    # Ubuntu 24.04 기본 nginx(1.24)는 `http2 on;` 지시어가 없어 listen 옵션으로 켠다.
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name ${API_DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${API_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${API_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    # 후기 사진 1장(10MB) + 나머지 폼 필드. spring.servlet.multipart.max-request-size(12MB)와 맞춘다.
+    client_max_body_size 12m;
+    client_body_timeout 60s;
+
+    access_log /var/log/nginx/runp-api.access.log;
+    error_log  /var/log/nginx/runp-api.error.log warn;
+
+    # 외부에는 /actuator/health 만 연다. 나머지 actuator 경로는 앱 설정과 별개로 한 번 더 막는다.
+    location = /actuator/health {
+        proxy_pass http://runp_api;
+        include /etc/nginx/snippets/runp-proxy.conf;
+    }
+
+    location ^~ /actuator/ {
+        return 404;
+    }
+
+    location / {
+        proxy_pass http://runp_api;
+        include /etc/nginx/snippets/runp-proxy.conf;
+    }
+}

@@ -1,0 +1,195 @@
+# dev 푸시 → dev 서버, main 푸시 → main 서버.
+# 테스트 → 이미지 빌드 → GHCR 푸시(커밋 SHA + dev/prod 태그) → SSH 로 서버에서 deploy.sh 실행.
+# 필요한 Secrets/Variables 는 deploy/README.md 9장 참고.
+name: deploy
+
+on:
+  push:
+    branches: [dev, main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".claude/**"
+
+# 같은 브랜치 배포는 한 번에 하나씩. 진행 중인 배포는 끊지 않는다.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # 임베디드 DB 대신 실제 PostgreSQL/Redis 인스턴스로 테스트한다.
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5-alpine
+        env:
+          POSTGRES_DB: runp
+          POSTGRES_USER: runp
+          # CI 일회용 컨테이너라 비밀번호 없이 접속을 허용한다.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U runp -d runp"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7.4.11-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/runp
+      DB_USERNAME: runp
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ""
+      # 실제 S3/CDN을 쓰지 않는 테스트용 값 (앱 기동에 필요)
+      S3_BUCKET: runp-ci-test
+      CLOUDFRONT_DOMAIN: cdn.ci.test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # 필수 비밀값은 테스트용으로 매번 새로 만든다 (저장소에 값을 두지 않음).
+      - name: Generate test secrets
+        run: |
+          echo "DB_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: build/reports/tests/
+          retention-days: 7
+
+  image:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve image name and tags
+        id: meta
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/runp-backend"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then env_tag=prod; else env_tag=dev; fi
+          {
+            echo "image=$image"
+            echo "tags=$image:$GITHUB_SHA,$image:$env_tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          # source 라벨로 GHCR 패키지가 이 저장소에 연결된다. revision 은 배포/롤백 확인용.
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=runp-backend
+          cache-to: type=gha,scope=runp-backend,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Environment 별(dev/prod) Secrets·Variables 를 쓴다. prod 는 main 브랜치만 배포하도록 보호 규칙을 건다.
+    environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/runp' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          for v in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS; do
+            [ -n "${!v}" ] || { echo "::error::Environment secret $v 가 없습니다"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # 호스트 키를 미리 등록해 두고 검증한다 (StrictHostKeyChecking 을 끄지 않음).
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            Port $DEPLOY_PORT
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 15
+          EOF
+
+      # compose 파일과 스크립트는 저장소 기준으로 맞춘다. .env 와 nginx 설정은 건드리지 않는다.
+      # 아래 ssh 명령의 변수는 러너 쪽 값을 의도적으로 넘기는 것이다 (SC2029).
+      - name: Upload compose file and scripts
+        run: |
+          # shellcheck disable=SC2029
+          ssh deploy-target "mkdir -p '$DEPLOY_PATH/scripts'"
+          scp -p deploy/docker-compose.yml "deploy-target:$DEPLOY_PATH/docker-compose.yml.new"
+          scp -p deploy/scripts/deploy.sh deploy/scripts/backup-db.sh "deploy-target:$DEPLOY_PATH/scripts/"
+
+      # 이 job 동안만 유효한 GITHUB_TOKEN 으로 로그인하고, 끝나면 로그아웃한다.
+      - name: Log in to GHCR on server
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          # shellcheck disable=SC2029
+          printf '%s' "$GHCR_TOKEN" | ssh deploy-target "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+
+      - name: Deploy
+        run: |
+          # shellcheck disable=SC2029
+          ssh deploy-target "bash '$DEPLOY_PATH/scripts/deploy.sh'"
+
+      - name: Log out of GHCR on server
+        if: always()
+        run: ssh deploy-target "docker logout ghcr.io" || true
