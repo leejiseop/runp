@@ -1,0 +1,52 @@
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.filters {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.region {
+  flex: 1.4;
+}
+
+.sort {
+  flex: 1;
+}
+
+.count {
+  margin: var(--space-4) 0 var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.count strong {
+  color: var(--color-primary);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); /* minmax: 이름이 길어도 칸이 늘어나지 않고 말줄임돼요 */
+  gap: var(--space-3);
+}
+
+/* 검색 조건을 바꾼 뒤 새 결과가 올 때까지 이전 목록을 흐리게 */
+.refreshing {
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.status {
+  padding: var(--space-5) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+/* 무한 스크롤: 이 줄이 화면에 보이면 다음 페이지를 부르기 */
+.sentinel {
+  height: 1px;
+}

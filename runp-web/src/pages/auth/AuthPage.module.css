@@ -1,0 +1,29 @@
+/* 로그인 · 회원가입 화면 */
+.tabs {
+  margin-bottom: var(--space-5);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* 서버에서 거절했을 때 문구 (로그인 실패, 중복 아이디 등) */
+.formError {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+/* 로그인 버튼 아래 [아이디 찾기 | 비밀번호 찾기] */
+.findLinks {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.findLinks a {
+  padding: var(--space-1) 0;
+}

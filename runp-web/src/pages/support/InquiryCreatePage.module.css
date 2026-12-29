@@ -1,0 +1,11 @@
+/* 문의 작성 화면 */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.formError {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}

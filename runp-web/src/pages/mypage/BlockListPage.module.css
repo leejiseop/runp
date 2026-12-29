@@ -1,0 +1,96 @@
+/* 차단 목록 화면 */
+.notice {
+  margin-bottom: var(--space-5);
+}
+
+.count {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.count strong {
+  color: var(--color-text);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 한 줄: 아바타 · 내용 · [차단 해제] */
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.body {
+  flex: 1;
+  min-width: 0; /* 긴 코스 이름이 버튼을 밀어내지 않게 */
+}
+
+.nickname {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+}
+
+.course {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: 2px;
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.courseEmpty {
+  margin-top: 2px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.meta {
+  margin-top: 2px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.dot {
+  margin: 0 var(--space-1);
+}
+
+/* 불러오는 중 · 다시 불러오기 */
+.status {
+  padding: var(--space-5) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+/* 이 줄이 화면에 보이면 다음 페이지를 불러와요 */
+.sentinel {
+  height: 1px;
+}
+
+.formError {
+  padding-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}

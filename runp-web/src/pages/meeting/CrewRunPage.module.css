@@ -1,0 +1,151 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.live,
+.paused {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text-inverse);
+  border-radius: var(--radius-full);
+}
+
+.live {
+  background: var(--color-danger);
+}
+
+.paused {
+  background: var(--color-text-sub);
+}
+
+/* 점은 두 상태 모두 두어 배지 폭이 같아요 (러닝 중에만 깜빡여요) */
+.live::before,
+.paused::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.live::before {
+  animation: blink 1s infinite;
+}
+
+/* StableLabel: 상태별 글자를 같은 칸에 겹쳐 두고, 보이지 않는 글자도 자리는 차지해요 */
+.stack {
+  display: inline-grid;
+}
+
+.stack > * {
+  grid-area: 1 / 1;
+  justify-self: center;
+  white-space: nowrap;
+}
+
+.hiddenLabel {
+  visibility: hidden;
+}
+
+/* 버튼 안 아이콘 + 글자 (공통 Button 의 아이콘 간격과 같게) */
+.withIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 매초 바뀌는 숫자(거리·시간·페이스·남은 거리)는 숫자 폭을 고정 */
+.numbers {
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+/* 하단 버튼 줄: [일시정지] 칸은 두 상태 중 긴 글자 폭으로 고정, 종료 버튼이 남은 폭을 써요
+   상태·종료 문구가 바뀌어도 칸 크기가 바뀌지 않아요 */
+.buttons {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* 버튼 글자는 한 줄 (두 클래스로 공통 Button 의 크기 규칙보다 우선) */
+.buttons .control {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 완주 결과 하단 버튼 줄: [이미지 생성하기] [내 기록 보기] 정확히 반반 */
+.resultButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.resultButtons .control {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 좁은 화면(360px 등): 글자·여백을 줄여 "종료하는 중…", "이미지 생성하기"도 한 줄에 다 보이게 해요 */
+@media (max-width: 400px) {
+  .buttons .control,
+  .resultButtons .control {
+    padding: 0 var(--space-2);
+    font-size: var(--font-size-md);
+  }
+}
+
+/* 확인창 버튼 줄: 두 버튼이 같은 폭 */
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.summary {
+  padding: var(--space-2) 0 var(--space-4);
+  line-height: 1.6;
+}
+
+@keyframes blink {
+  50% { opacity: 0.2; }
+}

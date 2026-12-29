@@ -1,0 +1,74 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-top: var(--space-2);
+}
+
+/* 계정정보 */
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* 이름 자리에 긴 이메일이 올 수 있어서 카드 안에서 줄을 바꿔요 */
+.accountInfo {
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+/* 매너점수 */
+.manner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 매너점수 불러오는 중 · 불러오기 실패 (게이지 자리) */
+.mannerStatus {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.mannerCaption {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.mannerLink {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-primary);
+}
+
+/* 로그아웃 확인 창 */
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}

@@ -1,0 +1,105 @@
+/* GPS 코스 생성 — 코스 기록 */
+.map {
+  position: relative;
+  height: max(300px, 44dvh);
+  margin-bottom: var(--space-4);
+}
+
+/* 지도 왼쪽 위 상태 표시 */
+.status {
+  position: absolute;
+  top: var(--space-5);
+  left: var(--space-5);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--color-text-inverse);
+  background: var(--color-danger);
+  border-radius: var(--radius-full);
+}
+
+.status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: blink 1s infinite;
+}
+
+.paused {
+  background: var(--color-text-sub);
+}
+
+.paused::before {
+  animation: none;
+}
+
+/* 일시정지 지점에서 벗어났을 때: 지도 위쪽 고정 안내 (상태 표시 아래) */
+.resumeNotice {
+  position: absolute;
+  top: calc(var(--space-5) + 40px);
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - var(--space-5) * 2);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-align: center;
+  text-wrap: balance; /* 폰에서 두 줄이 될 때 고르게 나눠요 */
+  color: var(--color-text-inverse);
+  background: var(--color-primary);
+  border-radius: var(--radius-lg);
+  transform: translateX(-50%);
+  pointer-events: none; /* 지도 터치를 가로채지 않게 */
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.hint {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  text-align: center;
+  color: var(--color-text-sub);
+}
+
+.quitButton {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+}
+
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
+
+/* 안내 창의 작은 보충 설명 */
+.modalNote {
+  margin-top: calc(-1 * var(--space-2)); /* 위 문단(modalText)의 아래 여백을 조금 줄여서 붙여 보이게 */
+  padding-bottom: var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}

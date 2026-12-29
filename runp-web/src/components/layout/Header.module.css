@@ -1,0 +1,18 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-height);
+  padding: var(--space-3) var(--page-padding-x) 0; /* 위쪽 여백: 로고가 화면 위에 붙어 보이지 않게 */
+  background: var(--color-bg);
+}
+
+.edge {
+  margin-right: calc(var(--space-2) * -1);
+  /* 햄버거 버튼 1.2배: 오른쪽 아래를 기준으로 왼쪽 위 방향으로 커지게 (레이아웃은 그대로) */
+  transform: scale(1.2);
+  transform-origin: right bottom;
+}

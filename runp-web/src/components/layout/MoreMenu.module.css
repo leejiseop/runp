@@ -1,0 +1,101 @@
+.panel {
+  position: fixed;
+  top: 0;
+  bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  z-index: var(--z-drawer);
+  width: 100%;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* 스크롤은 .groups 만: 상단은 고정 */
+  background: var(--color-bg);
+}
+
+/* 패널 페이드: 아래 헤더의 햄버거 버튼과 X 버튼이 같은 자리에서 겹치며 바뀌어요 */
+.panelIn {
+  animation: panelFadeIn 0.2s ease;
+}
+
+.panelOut {
+  pointer-events: none; /* 사라지는 동안 아래 화면을 바로 누를 수 있게 */
+  animation: panelFadeOut 0.2s ease forwards; /* 끝나면 MoreMenu 의 onAnimationEnd 가 없애요 */
+}
+
+.animated {
+  animation: fadeIn 0.2s ease;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  height: var(--header-height);
+  padding: var(--space-3) var(--page-padding-x) 0; /* 헤더(Header.module.css)와 같은 위치에 로고가 오도록 */
+}
+
+/* 햄버거 버튼(Header.module.css .edge)과 같은 위치·크기 */
+.close {
+  margin-right: calc(var(--space-2) * -1);
+  transform: scale(1.2);
+  transform-origin: right bottom;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--page-padding-x) var(--space-6);
+  overflow-y: auto;
+}
+
+/* 화면이 좁아도 카드가 눌리지 않고 스크롤되게 */
+.groups > * {
+  flex-shrink: 0;
+}
+
+/* 그룹 제목 (아이콘 + 이용안내 등) */
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  color: var(--color-navy);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.groupIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes panelFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}

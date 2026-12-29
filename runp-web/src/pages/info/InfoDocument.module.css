@@ -1,0 +1,30 @@
+/* 이용안내 / 약관 본문 공용 스타일 */
+.document {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.heading {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+.body {
+  font-size: var(--font-size-sm);
+  line-height: 1.7;
+  color: var(--color-text-sub);
+  white-space: pre-line; /* 본문의 \n을 줄바꿈으로 */
+}
+
+.meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-disabled);
+}
+
+.tabs {
+  margin-bottom: var(--space-4);
+}
+

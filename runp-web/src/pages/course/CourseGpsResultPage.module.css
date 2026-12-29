@@ -1,0 +1,48 @@
+/* GPS 코스 생성 — 러닝 기록 */
+.map {
+  height: max(240px, 34dvh);
+  margin-bottom: var(--space-4);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.summary {
+  padding: var(--space-4);
+}
+
+.summary dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.summary dt {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.summary dd {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr; /* 두 버튼 정확히 반반 */
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* 결과 창 아래 버튼 두 개 (후기 쓰기 / 내 러닝 기록 보기) 나란히 */
+.modalButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}

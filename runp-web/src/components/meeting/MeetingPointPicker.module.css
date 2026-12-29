@@ -1,0 +1,80 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.map {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-lg);
+}
+
+/* 코스 썸네일 위에서 고를 때: 썸네일 비율(600 x 360) 그대로 */
+.wide {
+  aspect-ratio: 5 / 3;
+}
+
+/* 지도 출처: 지도 바로 아래 오른쪽 */
+.attribution {
+  margin-top: calc(var(--space-2) * -1);
+  text-align: right;
+}
+
+.tappable {
+  cursor: pointer;
+}
+
+.ground {
+  fill: var(--color-fill);
+}
+
+.routeOutline,
+.route {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.routeOutline {
+  stroke: var(--color-surface);
+  stroke-width: 10;
+}
+
+.route {
+  stroke: var(--color-primary);
+  stroke-width: 6;
+}
+
+/* 출발지·도착지 표시 */
+.startMarker circle,
+.endMarker circle {
+  stroke: var(--color-surface);
+  stroke-width: 3;
+}
+
+.startMarker circle {
+  fill: var(--color-danger);
+}
+
+.endMarker circle {
+  fill: var(--color-navy);
+}
+
+.startMarker text,
+.endMarker text {
+  font-size: 11px;
+  font-weight: 800;
+  fill: var(--color-surface);
+  pointer-events: none;
+}
+
+.guide {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.warning {
+  color: var(--color-danger);
+}

@@ -1,0 +1,101 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 360px 에서도 한 줄: [아바타] [닉네임(남은 폭, 길면 말줄임) / 차단됨] [좋아요 싫어요] [차단]
+   버튼은 글자·아이콘 폭으로 고정이라 상태가 바뀌어도 줄이 흔들리지 않아요 */
+.item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.nickname {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* 닉네임 아래 작은 "차단됨" (공통 Badge 보다 낮게) */
+.who .blockedTag {
+  height: auto;
+  padding: 0 var(--space-1);
+}
+
+.statusText,
+.errorText {
+  font-size: var(--font-size-xs);
+}
+
+.statusText {
+  color: var(--color-text-sub);
+}
+
+.errorText {
+  color: var(--color-danger);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* 좋아요·싫어요·차단 버튼 높이 40px (누르는 영역 최소 40px) — 두 클래스로 공통 Button sm(36px)보다 우선 */
+.buttons .evalButton {
+  height: calc(var(--space-8) + var(--space-2));
+  white-space: nowrap;
+}
+
+/* 고른 버튼(primary)에도 테두리 두께를 줘서 고르기 전(outline)과 폭이 같아요 → 눌러도 줄이 흔들리지 않아요 */
+.buttons .evalButton[aria-pressed='true'] {
+  border: 1px solid var(--color-primary);
+}
+
+/* 평가를 마치면 두 버튼 다 눌리지 않지만(disabled), 고른 쪽은 선택 색을 그대로 보여줘요 (안 고른 쪽만 공통 회색)
+   공통 Button 의 :disabled 회색보다 우선하려고 클래스 2개 + 속성으로 써요. 테두리 두께는 그대로라 폭이 같아요 */
+.buttons .evalButton[aria-pressed='true']:disabled {
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  border-color: var(--color-primary);
+}
+
+/* 좁은 화면(360px 등): 버튼 좌우 여백을 줄여 닉네임 칸을 넓혀요 */
+@media (max-width: 400px) {
+  .buttons .evalButton {
+    padding: 0 var(--space-2);
+  }
+}
+
+/* 차단: 40px 정사각형. 싫어요와의 간격을 좋아요-싫어요 간격(--space-1)보다 넓게 (열 간격 + --space-2) */
+.item .blockButton {
+  width: calc(var(--space-8) + var(--space-2));
+  height: calc(var(--space-8) + var(--space-2));
+  margin-left: var(--space-2);
+  padding: 0;
+}

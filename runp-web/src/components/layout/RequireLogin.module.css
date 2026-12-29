@@ -1,0 +1,38 @@
+/* 헤더 아래 ~ 하단 탭 위 공간을 꽉 채워서, 그 공간의 정가운데에 안내 표시 */
+.wrap {
+  position: fixed;
+  top: var(--header-height);
+  bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--page-padding-x);
+  text-align: center;
+}
+
+/* 탭 화면 안(TabPanels, children으로 사용): 탭 화면 기준으로 채워요.
+   fixed 로 두면 탭 슬라이드 중(transform)에는 탭 화면 기준으로 바뀌어서 안내가 위아래로 튀어요 */
+.inTab {
+  position: absolute;
+  top: 0;
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+}
+
+.description {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.button {
+  margin-top: var(--space-5);
+}

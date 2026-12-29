@@ -1,0 +1,95 @@
+.card {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+/* 날짜·시간 + 정보. 참가 중인 모임 칸에서는 눌러서 대기화면으로 가는 버튼 */
+.body {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-4);
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+/* 왼쪽: 날짜 + 시간 */
+.when {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 72px;
+}
+
+.day {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.time {
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+}
+
+.ampm {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+/* 가운데: 코스 정보 */
+.info {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.metaItem {
+  white-space: nowrap;
+}
+
+.blocked {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+.count {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  color: var(--color-primary);
+}
+
+/* 오른쪽: 상태 + 버튼 */
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+/* [참가중] 버튼: 참가 버튼 파란색에 회색을 섞은 색 (.card 를 붙여 Button 의 기본 파란색보다 우선) */
+.card .joined {
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-text-sub));
+  color: var(--color-text-inverse);
+}

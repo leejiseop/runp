@@ -1,0 +1,182 @@
+.map {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+.mapOverlay {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  height: 100%;
+}
+
+.distanceChip {
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text-inverse);
+  background: rgba(25, 31, 40, 0.75);
+  border-radius: var(--radius-sm);
+}
+
+.info {
+  margin: var(--space-5) 0 var(--space-4);
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  color: var(--color-navy);
+}
+
+/* 위치 + 좋아요 한 줄 */
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+/* 좋아요 버튼 + 모집하기 버튼 한 줄 */
+.ctaRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* 좋아요 버튼 (흰 동그란 버튼 + 하트 + 개수, 옆 모집하기 버튼과 같은 높이) */
+.likeButton {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 80px;
+  height: 56px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 var(--space-4);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+}
+
+/* 내가 좋아요 누른 상태 (하트·숫자 빨강, 바탕 연한 빨강) */
+.likeOn {
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-danger) 25%, var(--color-surface));
+}
+
+/* 좋아요 요청 중 (응답을 기다리는 동안) */
+.likeButton:disabled {
+  cursor: default;
+}
+
+.description {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.image {
+  width: 100%;
+  max-height: 240px;
+  margin-top: var(--space-3);
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.section {
+  margin-top: var(--space-8);
+}
+
+.highlight {
+  color: var(--color-primary);
+}
+
+.meetings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.emptyText {
+  padding: var(--space-5);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  color: var(--color-text-sub);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+
+.reviewButton {
+  margin-top: var(--space-4);
+}
+
+/* 코스를 불러오는 중 안내 */
+.status {
+  padding: var(--space-8) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+/* 최신 후기 3개 */
+.reviews {
+  display: flex;
+  flex-direction: column;
+}
+
+.review {
+  padding: var(--space-3) 0;
+}
+
+.review + .review {
+  border-top: 1px solid var(--color-border);
+}
+
+.reviewDate {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
+}
+
+.reviewContent {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+/* 모임 참가 실패·참가 취소 안내 창 문구 */
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
+
+/* 참가 취소 확인 창의 [아니오] [예] 버튼 (반반) */
+.modalButtons {
+  display: flex;
+  gap: var(--space-2);
+}

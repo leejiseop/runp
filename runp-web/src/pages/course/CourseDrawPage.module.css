@@ -1,0 +1,133 @@
+/* 코스 직접 그리기 화면 */
+.hint {
+  min-height: 3em; /* 두 줄 높이로 고정: 문구가 짧아져도 지도가 위아래로 움직이지 않게 */
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-text-sub);
+}
+
+.mapArea {
+  position: relative;
+  height: max(360px, 58dvh);
+}
+
+/* 지도 위에 떠 있는 거리 표시 + 되돌리기 버튼 */
+.toolbar {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  right: var(--space-3);
+  z-index: 1; /* 카카오맵 위로 */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  pointer-events: none; /* 빈 곳은 지도 터치가 되도록 */
+}
+
+.toolbar > * {
+  pointer-events: auto;
+}
+
+.summary {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  background: var(--color-surface);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-card);
+}
+
+.summary strong {
+  color: var(--color-primary);
+}
+
+/* 처음 5초 동안 지도 가운데에 떴다가 서서히 사라지는 그리기 규칙 안내 (지도 터치는 그대로 돼요) */
+.guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1; /* 카카오맵 위로 */
+  width: calc(100% - var(--space-6) * 2);
+  padding: var(--space-4) var(--space-5);
+  color: #fff;
+  background: rgba(17, 24, 39, 0.65);
+  border-radius: var(--radius-lg);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: guideFade 5s ease forwards; /* 끝나면 CourseDrawPage 의 onAnimationEnd 가 숨겨요 */
+}
+
+.guideList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  list-style: disc;
+}
+
+/* 5초 중: 앞 0.2초 나타나고, 뒤 0.5초 사라져요 */
+@keyframes guideFade {
+  0% {
+    opacity: 0;
+  }
+  4%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 경로 서비스 장애로 직선으로 이었을 때 안내: 3초 중 앞 0.2초 나타나고, 뒤 0.5초 사라져요 (그리기 규칙 안내와 같은 페이드) */
+.routeNotice {
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  text-align: center;
+  animation: routeNoticeFade 3s ease forwards;
+}
+
+@keyframes routeNoticeFade {
+  0% {
+    opacity: 0;
+  }
+  6.67%,
+  83.33% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 경로를 찾는 중 */
+.routing {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* [그리기 완료] 아래: 최소 거리까지 남은 거리 */
+.remaining {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  text-align: center;
+  color: var(--color-text-sub);
+}
+
+/* 경로 요청 실패 안내창 */
+.modalText {
+  padding: var(--space-2) 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-sub);
+}
+
+/* 비슷한 코스 안내 모달 버튼: 두 개를 반반 나란히 (러닝 기록 화면 결과 창과 같은 모양) */
+.similarButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
